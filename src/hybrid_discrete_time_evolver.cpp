@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "evolution/hybrid_discrete_time_predicate_evaluator.hpp"
+#include "evolution/hybrid_discrete_time_step_executor.hpp"
 #include "evolution/hybrid_discrete_time_step_image.hpp"
 #include "evolution/hybrid_discrete_time_step_planner.hpp"
 #include "hybrid_discrete_time_inclusion_capability.hpp"
@@ -76,6 +77,31 @@ Bool has_certified_lower_source(const Enclosure& source) {
     return has_certified_lower_source_on_box(source, source.reduced_domain());
 }
 
+Bool has_only_carried_witness_coordinates(const Enclosure& source) {
+    for (const auto kind: source.variable_kinds()) {
+        if (kind != EnclosureVariableKind::INITIAL &&
+            kind != EnclosureVariableKind::PARAMETER)
+            return false;
+    }
+    return true;
+}
+
+Bool same_branch(const HybridDiscreteTimePlannedBranch& first,
+                 const HybridDiscreteTimePlannedBranch& second) {
+    return first.kind == second.kind && first.target == second.target &&
+           first.event == second.event;
+}
+
+Bool has_certain_matching_branch(
+    const HybridDiscreteTimeStepPlan& plan,
+    const HybridDiscreteTimePlannedBranch& branch) {
+    for (const auto& candidate: plan.branches) {
+        if (candidate.certain && same_branch(candidate, branch))
+            return true;
+    }
+    return false;
+}
+
 // LOWER may not independently select a parameter child of a
 // witness-bearing outer enclosure, in line with hybrid continuous LOWER.
 
@@ -83,10 +109,13 @@ Bool has_certified_lower_source(const Enclosure& source) {
 // single branch whose precondition is certified for the entire source.
 // Unlike UPPER, UNKNOWN evidence never yields a LOWER witness. In particular
 // we do not impose an arbitrary priority on competing transitions.
-// Each branch that is certain on the WHOLE current LOWER enclosure
-// carries a real reachable source subset to a legal successor.
-// Aggregate all such branches, preserving provenance and without ever
-// splitting the numerical enclosure or prioritising one event.
+// Each branch that is certain on the WHOLE current LOWER enclosure carries
+// a real reachable source subset to a legal successor. For equation sources
+// with no input-history coordinates, the already certified midpoint parameter
+// witness may additionally certify a branch without selecting a parameter
+// child: the numerical image retains the complete domain and attaches the
+// branch's pre-state predicate. Aggregate every certified branch without
+// prioritising an event.
 List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     const HybridEnclosure& source, const Integer& index) {
@@ -103,7 +132,7 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
     };
     const auto plan = HybridDiscreteTimeStepPlanner::plan(
         automaton, source.location(), index, evaluate);
-    List<HybridDiscreteTimePlannedBranch> certain;
+    List<HybridDiscreteTimePlannedBranch> certified;
     for (const auto& candidate: plan.branches) {
         if (!candidate.certain)
             continue;
@@ -111,10 +140,56 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
             !automaton.has_equation(candidate.target) &&
             !automaton.has_inclusion(candidate.target))
             continue;
-        certain.append(candidate);
+        certified.append(candidate);
     }
-    // UNKNOWN guards/invariants never become a certified LOWER branch.
-    return certain;
+
+    if (!automaton.has_equation(source.location()) ||
+        !has_only_carried_witness_coordinates(source.continuous_set()) ||
+        !definitely(source.continuous_set().reduced_domain().is_bounded()))
+        return certified;
+
+    const auto midpoint = source.continuous_set().reduced_domain().midpoint();
+    const ExactBoxType point(source.continuous_set().number_of_parameters(),
+                             [&](SizeType i) { return ExactIntervalType(midpoint[i]); });
+    if (!has_certified_lower_source_on_box(source.continuous_set(), point))
+        return certified;
+
+    HybridEnclosure witness = source;
+    witness.restrict(point);
+    const auto witness_evaluate = [&](DiscreteLocation, DiscreteEvent,
+                                      DiscreteTimePredicateRole,
+                                      const ContinuousPredicate& predicate) {
+        return HybridDiscreteTimePredicateEvaluator::classify(
+            automaton, witness, predicate);
+    };
+    const auto witness_plan = HybridDiscreteTimeStepPlanner::plan(
+        automaton, source.location(), index, witness_evaluate);
+    for (const auto& candidate: plan.branches) {
+        if (candidate.certain ||
+            !has_certain_matching_branch(witness_plan, candidate))
+            continue;
+        if (candidate.kind == HybridDiscreteTimeBranchKind::TRANSITION &&
+            !automaton.has_equation(candidate.target) &&
+            !automaton.has_inclusion(candidate.target))
+            continue;
+        certified.append(candidate);
+    }
+    // UNKNOWN evidence at the carried point never becomes a LOWER branch.
+    return certified;
+}
+
+HybridEnclosure restricted_lower_image(
+    const DiscreteTimeHybridAutomatonInterface& automaton,
+    const HybridEnclosure& source, const Integer& index,
+    const HybridDiscreteTimePlannedBranch& branch) {
+    const auto execution = HybridDiscreteTimeStepExecutor::execute_certified(
+        automaton, source, index);
+    for (const auto& successor: execution.successors) {
+        if (same_branch(successor.branch, branch))
+            return successor.enclosure;
+    }
+    throw std::logic_error(
+        "Discrete hybrid LOWER certified branch has no restricted image");
 }
 
 } // namespace
@@ -232,8 +307,11 @@ Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
             for (const auto& choice: choices) {
                 if (nodes >= this->configuration().maximum_nodes())
                     throw std::length_error("Discrete hybrid LOWER evolution exceeds node budget");
-                HybridEnclosure successor =
-                    HybridDiscreteTimeStepImage::apply(this->system(), source, choice);
+                HybridEnclosure successor = choice.certain
+                                              ? HybridDiscreteTimeStepImage::apply(
+                                                    this->system(), source, choice)
+                                              : restricted_lower_image(
+                                                    this->system(), source, index, choice);
                 ++nodes;
                 check_index(successor, successor_index);
                 orbit.adjoin_reach(successor);

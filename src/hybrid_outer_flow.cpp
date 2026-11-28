@@ -109,18 +109,19 @@ Void publish_lower_permissive_endpoint_resets(
     // continuous_evolution_time belongs to the shared prefix, counted once.
 }
 
-bool try_publish_lower_urgent_crossing(
+bool try_publish_lower_certified_crossings(
     const HybridEnclosure& initial, const AppliedIntegrationStep& applied,
     const Map<DiscreteEvent, TransitionData>& transitions,
     const Real& final_time, double processed_time, HybridEvolutionStepResult& result) {
-    // A single certified tube gives a constructive LOWER first-crossing
-    // witness for an URGENT transition without solving for an exact
-    // crossing time. A real trajectory starts strictly before the guard,
-    // and its hypothetical uninterrupted endpoint is strictly beyond it.
-    // Continuity gives a first zero; excluding every other blocker on
-    // the *whole tube* makes that first zero an admissible hybrid jump.
-    // The guard-equality slice of the tube contains this real witness,
-    // even though it need not be an INNER set.
+    // The original equation/inclusion tube rigorously encloses complete
+    // histories for all admissible inputs. A uniformly negative guard at
+    // source and nonnegative guard at endpoint constructively force a
+    // first boundary contact for every actual continuous trajectory.
+    // This admits URGENT and IMPACT: an IMPACT first entry approached
+    // from the negative side has a nonnegative incoming direction
+    // (possibly zero). It does NOT certify unproved grazing tangencies.
+    // All other blockers must stay inactive over the WHOLE tube.
+    // Guard equality on the outer tube does not become an INNER image.
     if (applied.reach.size() == 1u && !transitions.empty()) {
         HybridEnclosure tube = initial;
         tube.replace_continuous_set(applied.reach[0u]);
@@ -133,7 +134,8 @@ bool try_publish_lower_urgent_crossing(
             return false;
         for (const auto& entry: transitions) {
             const auto& crossing = entry.second;
-            if (crossing.event_kind != EventKind::URGENT)
+            if (crossing.event_kind != EventKind::URGENT &&
+                crossing.event_kind != EventKind::IMPACT)
                 continue;
             const auto at_start = initial.range_of(crossing.guard_function, crossing.source_arguments);
             const auto at_finish = endpoint.range_of(crossing.guard_function, crossing.source_arguments);

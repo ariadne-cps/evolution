@@ -995,7 +995,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         source, step, numerical.arguments, semantics, representation);
     const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
     if (semantics == Semantics::LOWER) {
-        if (EvolutionDetail::try_publish_lower_urgent_crossing(
+        if (EvolutionDetail::try_publish_lower_certified_crossings(
                 initial, applied, transitions, final_time, processed_time, result))
             return;
         if (!EvolutionDetail::lower_flow_step_certified(initial, applied, transitions))
@@ -1028,7 +1028,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_outer_equation(
                                                                  numerical.arguments, Semantics::UPPER);
     const auto transitions = this->_extract_transitions(initial.location());
     if (semantics == Semantics::LOWER) {
-        if (EvolutionDetail::try_publish_lower_urgent_crossing(
+        if (EvolutionDetail::try_publish_lower_certified_crossings(
                 initial, applied, transitions, final_time,
                 std::min(numerical.step.time_step().get_d(), remaining.get_d()), result))
             return;

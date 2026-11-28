@@ -4658,3 +4658,57 @@ All previous tangency rejection and UPPER coverage tests remain.
 **Acceptance gate.** All five functional CI workflows must pass on this
 commit. No hybrid LOWER family is promoted yet (4 complete + 4
 partial); Format is deliberately deferred.
+
+
+## v7.47 — Correct hybrid inclusion LOWER event-limit/terminal stopping order
+
+**Observed general capability bug.** The native hybrid continuous LOWER
+initial-event phase `_process_jumped_set` (both numerical inclusion
+backends) ran
+`validate_lower_inclusion_initial_continuation` at a positive time
+horizon **before** checking whether the current jumped enclosure had
+already reached the maximum number of hybrid events or an explicitly
+terminating event. That demanded proof of an **unrequested** following
+flow step. A perfectly valid LOWER reset arriving at a target with a
+PROGRESS/URGENT blocker could therefore throw instead of returning
+the already reached target at its actual arrival time. This is a
+simulation termination bug, not an approximation refinement.
+
+**Mathematical contract.** If a certified legal jump maps a nonempty
+`S_L` into its reached target subset, the reset's validated outer
+image `E_L` contains that subset at the actual arrival time. When
+the caller's event bound or terminating-event criterion is satisfied,
+`E_L` is already a valid final LOWER enclosure without integrating
+further. An unrelated target blocker constrains *future flow*, not the
+existence of the reset endpoint. Target invariants are still applied by
+the existing stop logic. If neither stop criterion is satisfied, the
+original full-source guard/flow proof remains mandatory and all
+unproved continuations still fail conservatively. No input sampling,
+guard priority, changed dynamics or numerical subset selection.
+
+**Implementation.** Move only the positive-horizon ODAI
+`validate_lower_inclusion_initial_continuation` call in
+`_process_jumped_set` to immediately before processing the next
+initial event/flow decision, after the checks for reached time horizon,
+event budget and terminating event. No validation policy is weakened
+for a nonterminal ODAI source; the configured solver and state/reset
+maps are unchanged.
+
+**Architecture regression.** A certain immediate URGENT reset from
+`s=1` in an equation mode into an inclusion target with `x=1`,
+`dot x=u(t), u in [-1,1]`, and an active target PROGRESS blocker
+`x>=0` must yield the reset state at time zero for
+`HybridTime(1/8,1)` and for a termination criterion naming the entry
+event, even when the global horizon is still positive. Without either
+stop (event limit two, no terminating event), it must still reject
+an uncertified following flow. Validate all four combinations of
+selected-input/first-order box integration and flat/tree scheduling.
+Guard evidence at the source and event identity/history are retained.
+
+**CI gate.** The v7.45 checkpoint
+`472f0c9bc8db3d4d95653290f8ca216145a67c00` passed Ubuntu,
+macOS, Windows, Coverage, Sanitizers. v7.46 had no workflow runs
+reported as of this audit despite its correctly updated PR head;
+do not infer success from that. This v7.47 checkpoint requires all
+five workflows on its **own SHA**, and until then remains a candidate.
+Four hybrid LOWER family entries remain partial. Format is deferred.

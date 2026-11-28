@@ -1760,6 +1760,79 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(saw_flow && saw_jump);
     }
 
+    Void test_lower_inclusion_event_termination_precedes_flow_certificate() {
+        const DiscreteLocation entry(1), inclusion(2);
+        const RealVariable s("s"), x("x"), u("u");
+        const DiscreteEvent enter("enter"), blocker("blocker");
+
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(entry, OrdinaryDifferentialAlgebraicEquation({dot(s) = 0}));
+        system.new_mode(inclusion, OrdinaryDifferentialAlgebraicInclusion(
+            {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+        system.new_transition(entry, enter, inclusion, {next(x) = 1},
+                              s >= 0, EventKind::URGENT);
+        // Upon entry x=1, this PROGRESS guard is active. A subsequent
+        // positive-duration LOWER flow cannot be justified, but a
+        // previously requested event-limit stop requires NO new flow.
+        system.new_guard(inclusion, blocker, x >= 0, EventKind::PROGRESS);
+
+        for (bool boxes: {false, true})
+            for (bool tree: {false, true}) {
+                HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                if (boxes)
+                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                else
+                    evolver.set_integrator(
+                        TaylorPicardIntegrator(step_maximum_error = 1e-7),
+                        ZeroApproximation(), ConstantApproximation());
+                if (tree)
+                    evolver.set_evolution_backend_factory(
+                        TreeHybridEvolutionBackendFactory());
+                const auto initial = HybridExactBox(
+                    entry, RealSpace({s}), ExactBoxType({{1, 1}}));
+
+                // The first real URGENT reset is at t=0 and already
+                // consumes the sole permitted event. The returned
+                // enclosure therefore remains LOWER-valid, regardless
+                // of the post-reset blocker or numerical integrator.
+                const auto by_steps = evolver.orbit(
+                    initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                ARIADNE_TESTING_REQUIRE(by_steps.final().size() == 1u);
+                const auto& final = by_steps.final()[0u];
+                ARIADNE_TESTING_PROVE(final.location() == inclusion);
+                ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                ARIADNE_TESTING_PROVE(final.previous_events()[0u] == enter);
+                ARIADNE_TESTING_PROVE(subset(
+                    ExactBoxType({{1, 1}}),
+                    cast_exact_box(final.state_bounding_box())));
+                ARIADNE_TESTING_PROVE(subset(
+                    cast_exact_interval(final.time_range()), ExactIntervalType(0, 0)));
+
+                // An explicit terminating-event criterion is a second
+                // independent legitimate stop, even with a larger budget.
+                Set<DiscreteEvent> terminating_events;
+                terminating_events.insert(enter);
+                const auto by_event = evolver.orbit(
+                    initial, HybridTerminationCriterion(
+                                 Real(0.125_x), Integer(3), terminating_events),
+                    Semantics::LOWER);
+                ARIADNE_TESTING_REQUIRE(by_event.final().size() == 1u);
+                ARIADNE_TESTING_PROVE(by_event.final()[0u].location() == inclusion);
+                ARIADNE_TESTING_REQUIRE(
+                    by_event.final()[0u].previous_events().size() == 1u);
+                ARIADNE_TESTING_PROVE(
+                    by_event.final()[0u].previous_events()[0u] == enter);
+
+                // Without either stop, positive-time evolution in the
+                // same target must still refuse the uncertified blocker;
+                // the reordering does not invent a flow witness.
+                ARIADNE_TESTING_EXPECT_THROWS(
+                    std::invalid_argument,
+                    evolver.orbit(
+                        initial, HybridTime(0.125_x, 2), Semantics::LOWER));
+            }
+    }
+
     Void test_lower_empty_constrained_source_does_not_require_guard_evidence() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), u("u");
@@ -1867,6 +1940,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_ignores_optional_jump_but_rejects_blockers);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_whole_tube_invariants);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_box_lower_inclusion_certified_hybrid_events);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_event_termination_precedes_flow_certificate);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_empty_constrained_source_does_not_require_guard_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certainly_inactive_blockers);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_full_source_urgent_reset_without_flow);

@@ -738,12 +738,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         return;
     }
 
-    // For a positive-horizon LOWER step, retain the original necessary
-    // event/flow witness policy. An empty or zero-horizon source above must
-    // not be rejected merely because no such continuation is certified.
-    if (semantics == Semantics::LOWER && this->system().inclusion(location))
-        validate_lower_inclusion_initial_continuation(initial_set, transitions);
-
     // Test if maximum number of steps has been exceeded; if so, the set should be discarded.
     // NOTE: We could also place a test for the maximum number of steps being reaches which computing jump sets
     // This is not done since the maximum_steps information is not passed to the _apply_evolution_step(...) method.
@@ -763,6 +757,14 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         result.stop_reason = HybridEvolutionStopReason::TERMINATING_EVENT;
         return;
     }
+
+    // Only a checkpoint which must actually advance needs a further
+    // LOWER guard/flow continuation certificate. A completed jump budget
+    // or a terminating event is already a legal final state at its actual
+    // arrival time, even if the target mode has an active blocker.
+    // This preserves the target's original invariant restrictions above.
+    if (semantics == Semantics::LOWER && this->system().inclusion(location))
+        validate_lower_inclusion_initial_continuation(initial_set, transitions);
 
     // Process the initially active events; cut out active points to leave initial flowable set.
     LOGGING_PRINTLN_AT(2, "initial_set has not reached the discrete termination condition");

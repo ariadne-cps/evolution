@@ -1007,8 +1007,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         // certified optional resets of the complete endpoint.
         result = EvolutionDetail::publish_outer_step(
             initial, applied, {}, final_time, processed_time);
-        EvolutionDetail::publish_lower_permissive_endpoint_resets(
-            this->system(), initial, applied.evolved, transitions, final_time, result);
+        EvolutionDetail::publish_lower_permissive_reach_resets(
+            this->system(), initial, applied, transitions, final_time, result);
     } else {
         result = EvolutionDetail::publish_outer_step(
             initial, applied, transitions, final_time, processed_time);
@@ -1043,8 +1043,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_outer_equation(
         // guard and target certificates; UPPER candidates are not reused.
         result = EvolutionDetail::publish_outer_step(initial, applied, {}, final_time,
                                                      std::min(numerical.step.time_step().get_d(), remaining.get_d()));
-        EvolutionDetail::publish_lower_permissive_endpoint_resets(
-            this->system(), initial, applied.evolved, transitions, final_time, result);
+        EvolutionDetail::publish_lower_permissive_reach_resets(
+            this->system(), initial, applied, transitions, final_time, result);
         return;
     }
     result = EvolutionDetail::publish_outer_step(initial, applied, transitions, final_time,

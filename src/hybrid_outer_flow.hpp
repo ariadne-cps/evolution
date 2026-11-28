@@ -43,15 +43,17 @@ bool lower_flow_predicate_certified(const HybridEnclosure&, const TransitionData
 bool lower_flow_step_certified(
     const HybridEnclosure&, const AppliedIntegrationStep&, const Map<DiscreteEvent, TransitionData>&);
 
-/** @brief Append all certified PERMISSIVE endpoint resets, retaining no-jump outputs.
- *  The caller must first certify the entire uninterrupted flow prefix.
- *  Only FULL_SOURCE endpoint guards and whole-image target invariants admit
- *  a reset, and all endpoint times must lie within the final horizon.
- *  No source/target restriction selects a reached subset; every reset copies
- *  the complete endpoint. The shared continuous prefix is credited once.
+/** @brief Publish certified optional LOWER resets over a complete reach tube.
+ *  After proving uninterrupted flow, a single complete reach tube with
+ *  universally active PERMISSIVE guard and universally valid target
+ *  invariants admits reset at every time in the tube. Its entire time/input
+ *  chart is retained; no specific reset time or input is selected.
+ *  Otherwise the prior whole-endpoint certificate remains available.
+ *  Uninterrupted flow is always kept, and the common prefix is counted once.
  */
-Void publish_lower_permissive_endpoint_resets(
-    const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&, const Enclosure& evolved,
+Void publish_lower_permissive_reach_resets(
+    const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&,
+    const AppliedIntegrationStep&,
     const Map<DiscreteEvent, TransitionData>&, const Real& final_time, HybridEvolutionStepResult&);
 
 /** @brief Publish certified LOWER first contacts for URGENT or IMPACT.

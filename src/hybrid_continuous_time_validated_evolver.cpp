@@ -721,13 +721,20 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     LOGGING_RUN_AT(1, auto transitions = this->_extract_transitions(location));
     Set<DiscreteEvent> events = transitions.keys();
 
-    if (semantics == Semantics::LOWER && this->system().inclusion(location))
-        validate_lower_inclusion_initial_continuation(initial_set, transitions);
-
     LOGGING_PRINTLN_AT(1, "initial_set " << initial_set);
     LOGGING_PRINTLN_AT(2, "transitions=" << transitions);
 
+    // An empty constrained source has an empty continuation. It does not
+    // have to pass a whole-source guard or flow certificate first.
+    if (definitely(initial_set.is_empty())) {
+        result.stop_reason = HybridEvolutionStopReason::EMPTY;
+        return;
+    }
+
     if (definitely(time_range.lower_bound() >= final_time)) {
+        // At zero remaining horizon, no flow/guard continuation needs
+        // certification. Apply the existing invariants and keep the
+        // resulting constrained slice, which may itself be empty.
         // The closed horizon includes points at t=T, including a reset that
         // lands exactly there. Retain its invariant-valid slice before any
         // further continuous or discrete evolution.
@@ -739,6 +746,12 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         }
         return;
     }
+
+    // For a positive-horizon LOWER step, retain the original necessary
+    // event/flow witness policy. An empty or zero-horizon source above must
+    // not be rejected merely because no such continuation is certified.
+    if (semantics == Semantics::LOWER && this->system().inclusion(location))
+        validate_lower_inclusion_initial_continuation(initial_set, transitions);
 
     // Test if maximum number of steps has been exceeded; if so, the set should be discarded.
     // NOTE: We could also place a test for the maximum number of steps being reaches which computing jump sets

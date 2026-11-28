@@ -584,8 +584,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
         blocked.set_integrator(base, ZeroApproximation(), ConstantApproximation());
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
                                       blocked.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      blocked.orbit(initial, HybridTime(0u, 1), Semantics::LOWER));
+        const auto blocked_zero = blocked.orbit(
+            initial, HybridTime(0u, 1), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(blocked_zero.initial().location() == source);
 
         ContinuousTimeHybridAutomaton constrained;
         constrained.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
@@ -660,16 +661,16 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
                                       evolver.orbit(boundary, HybridTime(0.125_x, 1), Semantics::LOWER));
 
-        // This already-invalid WHOLE source is rejected even at
-        // zero horizon: intersecting an outer LOWER enclosure with
-        // the invariant does not establish a reachable witness.
+        // At zero horizon an invalid invariant slice is represented by
+        // an empty result, rather than pre-emptively rejecting the source.
         const auto invalid = HybridExactBox(
             q, RealSpace({
                    x
         }),
             ExactBoxType({{0.25_x, 0.25_x}}));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(invalid, HybridTime(0u, 1), Semantics::LOWER));
+        const auto invalid_zero = evolver.orbit(
+            invalid, HybridTime(0u, 1), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(invalid_zero.final().size(), 0u);
     }
 
     Void test_lower_inclusion_certainly_inactive_blockers() {
@@ -749,10 +750,11 @@ class TestHybridInclusions : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
                                           evolver.orbit(near_crossing,
                                                         HybridTime(0.125_x, 1), Semantics::LOWER));
-            // At an active or undecidable blocker, an unverified flow
-            // must not be published, even at zero horizon.
-            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                          evolver.orbit(active, HybridTime(0u, 1), Semantics::LOWER));
+            // An initial slice at t=0 requires no flow certificate.
+            // Active blockers still prevent uncertified positive-time flow.
+            const auto active_zero = evolver.orbit(
+                active, HybridTime(0u, 1), Semantics::LOWER);
+            ARIADNE_TESTING_PROVE(active_zero.initial().location() == q);
         }
     }
 
@@ -1572,6 +1574,37 @@ class TestHybridInclusions : public Testing::ContextFixture {
             }
     }
 
+    Void test_lower_empty_constrained_source_does_not_require_guard_evidence() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x"), u("u");
+        const DiscreteEvent event("undecidable_on_outer_box");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                         {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        system.new_transition(source, event, target, {next(x) = x},
+                              x >= 1 / 2_q, EventKind::URGENT);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-6),
+                              ZeroApproximation(), ConstantApproximation());
+
+        auto impossible = evolver.enclosure(HybridExactBox(
+            source, RealSpace({x}), ExactBoxType({{0.0_x, 1.0_x}})));
+        Enclosure constrained = impossible.continuous_set();
+        const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
+        constrained.new_positive_state_constraint(coordinate - Real(2));
+        impossible.replace_continuous_set(constrained);
+        ARIADNE_TESTING_PROVE(definitely(impossible.is_empty()));
+
+        // The outer guard is undecidable, but an empty source does not
+        // require either a valid jump or a valid flow witness.
+        const auto at_zero = evolver.orbit(impossible, HybridTime(0u, 1), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(at_zero.final().size(), 0u);
+        const auto at_positive = evolver.orbit(impossible, HybridTime(0.125_x, 1), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(at_positive.final().size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(impossible.number_of_constraints(), 1u);
+    }
+
     Void test_unsupported_capabilities_fail_explicitly() {
         const DiscreteLocation q(1);
         const RealVariable x("x"), u("u"), t("t"), p("p");
@@ -1640,6 +1673,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_structured_lower_inclusion_preserves_complete_input_flow);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_ignores_optional_jump_but_rejects_blockers);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_whole_tube_invariants);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_empty_constrained_source_does_not_require_guard_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certainly_inactive_blockers);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_full_source_urgent_reset_without_flow);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_reset_beside_uncertain_progress);

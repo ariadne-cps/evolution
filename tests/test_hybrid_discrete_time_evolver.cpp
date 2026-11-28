@@ -831,12 +831,20 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         Enclosure contradiction = impossible.continuous_set();
         contradiction.new_positive_state_constraint(coordinate - Real(2));
         impossible.replace_continuous_set(contradiction);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(impossible,
-                                                    Termination(Integer(0), Integer(0)), Semantics::LOWER));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(impossible,
-                                                    Termination(Integer(0), Integer(1)), Semantics::LOWER));
+        // Infeasible caller constraints must remain in the model,
+        // not cause a mandatory satisfiability check at orbit entry.
+        // Once resolved, both the zero- and one-tick enclosures are empty.
+        const auto impossible_zero = evolver.orbit(
+            impossible, Termination(Integer(0), Integer(0)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(impossible_zero.final().size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(impossible_zero.final().front().number_of_constraints(), 1u);
+        ARIADNE_TESTING_PROVE(definitely(impossible_zero.final().front().is_empty()));
+        const auto impossible_one = evolver.orbit(
+            impossible, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(impossible_one.final().size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(impossible_one.final().front().number_of_constraints(), 1u);
+        ARIADNE_TESTING_PROVE(definitely(impossible_one.final().front().is_empty()));
+        ARIADNE_TESTING_EXPECT_EQUAL(impossible.number_of_constraints(), 1u);
     }
 
     Void test_lower_forced_urgent_jump_and_disabled_progression() {

@@ -42,41 +42,6 @@
 namespace Ariadne {
 namespace {
 
-// This is an existential admission certificate, not the negation of
-// Enclosure::is_empty(): that one-sided predicate can prove emptiness
-// but its indeterminate result cannot establish a LOWER witness.
-//
-// A nonempty exact parameter domain provides an initial witness when
-// no constraints are present. With constraints, certify either the entire
-// reduced domain or one explicit point in it. Both checks use validated
-// ranges: an UNKNOWN constraint result never becomes a LOWER witness.
-// This is a sufficient test, not a general existential solver.
-Bool has_certified_lower_source_on_box(
-    const Enclosure& source, const ExactBoxType& box) {
-    if (!definitely(!box.is_empty()) ||
-        !definitely(Ariadne::subset(box, source.reduced_domain())))
-        return false;
-    if (source.number_of_constraints() == 0u)
-        return true;
-
-    const auto function = source.constraint_function();
-    const ExactBoxType bounds = source.constraint_bounds();
-    if (definitely(Ariadne::subset(Ariadne::apply(function, box), bounds)))
-        return true;
-    if (!definitely(box.is_bounded()))
-        return false;
-
-    const auto midpoint = box.midpoint();
-    const ExactBoxType point(box.dimension(), [&](SizeType i) {
-        return ExactIntervalType(midpoint[i]);
-    });
-    return definitely(Ariadne::subset(Ariadne::apply(function, point), bounds));
-}
-
-Bool has_certified_lower_source(const Enclosure& source) {
-    return has_certified_lower_source_on_box(source, source.reduced_domain());
-}
-
 // A physical initial/constant parameter may be fixed to its certified
 // value; every historical or current input must remain its entire domain.
 // ERROR/NOISE/TEMPORAL/UNKNOWN are not physical witness coordinates.
@@ -302,11 +267,11 @@ Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
         // at zero horizon and when certifying auxiliary guards.
         current = EvolutionDetail::prepare_discrete_inclusion_source(this->system(), initial);
     }
-    // Prove nonempty source once; no repeated witness selection in time.
-    if (!has_certified_lower_source(current.continuous_set()))
-        throw std::invalid_argument(
-            "Discrete hybrid LOWER requires a certified feasible initial source");
-
+    // Preserve source constraints as a symbolic feasibility obligation.
+    // Neither full-box satisfaction nor a chosen feasible point is needed
+    // just to propagate the original map. If solving later proves the set
+    // empty, every image with these carried constraints is empty as well.
+    // A separate strict proof remains mandatory for uncertain event choices.
     const auto check_index = [](const HybridEnclosure& set, const Integer& index) {
         const Real expected_time(index);
         const UpperIntervalType range = set.time_range();

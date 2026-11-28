@@ -19,7 +19,7 @@ endif()
 
 
 require_same_dependency_commit(Build CHAINS
-    "build" "tree|build" "integration|build" "system|build" "equation-solving|build")
+    "build" "tree|build" "integration|build" "system|build" "equation-solving|build" "drawing|build")
 require_same_dependency_commit(Function CHAINS
     "integration|function"
     "system|hybrid|labelled|symbolic|function"
@@ -31,5 +31,9 @@ require_same_dependency_commit(Logging CHAINS
     "system|neural-set|ann|threading|logging"
     "equation-solving|logging"
     "benchmarking|logging")
+
+# Ensure direct Drawing checkout matches its pre-decoupling route via Hybrid.
+require_same_dependency_commit(Drawing CHAINS
+    "drawing" "system|hybrid|drawing")
 
 ariadne_setup_module(evolution)

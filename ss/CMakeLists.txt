@@ -11,3 +11,7 @@ if(NOT TARGET system)
     ariadne_add_submodule(system)
 endif()
 
+
+if(NOT TARGET drawing)
+    ariadne_add_submodule(drawing)
+endif()

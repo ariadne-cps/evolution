@@ -7,6 +7,8 @@ set(UNIT_TESTS
     test_hybrid_enclosure
     test_enclosure_recorded_draw
     test_hybrid_evolver
+    test_hybrid_graphics_configuration
+    test_hybrid_drawing_adapters
     test_hybrid_evolution_backend
     test_hybrid_evolution_tree
     test_hybrid_step_contracts
@@ -50,3 +52,5 @@ add_dependencies(tests ${UNIT_TESTS})
 # Sampling stays an Evolution-private implementation with no paving dependency.
 target_include_directories(test_domain_bisection_sampling PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_include_directories(test_simulator_sampling_contract PRIVATE "${PROJECT_SOURCE_DIR}/src")
+
+# test_hybrid_graphics.cpp remains unregistered: it writes image files without assertions.

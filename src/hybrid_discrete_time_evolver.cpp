@@ -97,25 +97,20 @@ ExactBoxType full_input_witness_fiber(const Enclosure& source) {
     const auto midpoint = domain.midpoint();
     const auto& kinds = source.variable_kinds();
     return ExactBoxType(domain.dimension(), [&](SizeType i) {
-        return kinds[i] == EnclosureVariableKind::INPUT
-                 ? domain[i]
-                 : ExactIntervalType(midpoint[i]);
+        return kinds[i] == EnclosureVariableKind::INPUT ? domain[i] : ExactIntervalType(midpoint[i]);
     });
 }
 
 // Do not use the ordinary existential midpoint fallback on a fiber: that
 // would silently pick an INPUT value. Every source constraint must hold
 // on the whole input fiber, not just at an admissible input sample.
-Bool has_certified_full_input_fiber(const Enclosure& source,
-                                    const ExactBoxType& fiber) {
+Bool has_certified_full_input_fiber(const Enclosure& source, const ExactBoxType& fiber) {
     if (!definitely(!fiber.is_empty()) ||
         !definitely(Ariadne::subset(fiber, source.reduced_domain())))
         return false;
     if (source.number_of_constraints() == 0u)
         return true;
-    return definitely(Ariadne::subset(
-        Ariadne::apply(source.constraint_function(), fiber),
-        source.constraint_bounds()));
+    return definitely(Ariadne::subset(Ariadne::apply(source.constraint_function(), fiber), source.constraint_bounds()));
 }
 
 Bool same_branch(const HybridDiscreteTimePlannedBranch& first,

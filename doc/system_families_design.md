@@ -4343,3 +4343,39 @@ been run in this connector-only session. Never promote the LOWER matrix
 merely for the new sufficient certificate: it remains **4 complete +
 4 partial** until a separate complete-family audit. The separate Codecov
 thresholds are not equivalent to functional Coverage CI.
+
+
+### v7.40 CI portability correction — revised public LOWER expectations
+
+The original v7.40 commit `a9799226e300e968174509b0620386995328ead1`
+compiled and ran the hybrid discrete suite on Ubuntu and macOS, exposing
+**23 passed / 2 failed out of 25**. Both failures are expectations inherited
+from the earlier policy that rejected all uncertain whole-source guards in
+inclusions and all `INPUT` coordinates for equation midpoint certificates.
+
+The old negative `undecided_reset` source `x in [1/2,1]` contains a physical
+witness `x=3/4` at which the urgent guard `x>=1/2` is strictly true
+for **every** input `u in [-1,1]`. Similarly, the old negative
+`undecided_progression` source `x in [0,1/2]` contains the strict
+progression witness `x=1/4`, again across the complete input box.
+These now have positive architectural checks for the mode, event provenance,
+pre-state guard constraint, complete historical and arrival `INPUT`
+domains, analytic endpoint witnesses and source immutability. No physical
+map or accepted input set is changed.
+
+In `test_lower_carried_parameter_witness`, an independent `INPUT` coordinate
+is appended to an equation enclosure, while neither the guard nor the reset
+depends on it. The new whole-input-fiber certificate retains this coordinate
+and rigorously certifies the same physical source midpoint without selecting
+an input. Its former negative test is replaced by positive checks for the
+entire input domain, constrained reset, event and exact witness. The
+`ERROR`-coordinate test remains negative. Input-dependent uncertain guards
+remain negative, as do unresolved exact urgent boundaries.
+
+Classification: **stale test expectations following a legitimate capability
+extension**, not numerical failures and not grounds for weakening LOWER
+semantics. No reduction in test count or removal of remaining rejection tests.
+The original SHA also failed the independent C++ Format workflow: the updated
+code adjusts C++ formatting toward the repository's shared clang-format 23
+style. This correction requires fresh exact-SHA Format and full functional
+CI; the new commit is a candidate, not an accepted change.

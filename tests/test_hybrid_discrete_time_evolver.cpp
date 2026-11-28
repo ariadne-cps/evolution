@@ -459,26 +459,61 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                      {next(x) = x + a + 3}, x >= 1 / 2_q);
         Evolver evolver(system);
 
-        // Guard-boundary sources cannot be split to publish one
-        // independently claimed LOWER witness.
+        // The complete-source guard is unresolved at its boundary, but
+        // x=3/4 strictly certifies the reset for EVERY u in [-1,1].
+        // Keep the original input box, guard restriction and provenance.
         const HybridEnclosure undecided_reset(HybridExactBox(
                                                   source_mode, RealSpace({
                                                                    x
         }),
                                                   ExactBoxType({{0.5_x, 1.0_x}})),
                                               configuration());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(undecided_reset, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER));
+        const auto certified_reset = evolver.orbit(
+            undecided_reset, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(certified_reset.final().size() == 1u);
+        const auto& certified_reset_final = certified_reset.final().front();
+        ARIADNE_TESTING_PROVE(certified_reset_final.location() == target_mode);
+        ARIADNE_TESTING_REQUIRE(certified_reset_final.previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(certified_reset_final.previous_events()[0u] == event);
+        ARIADNE_TESTING_EXPECT_EQUAL(certified_reset_final.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(certified_reset_final.continuous_set().number_of_parameters(), 2u);
+        ARIADNE_TESTING_PROVE(
+            certified_reset_final.continuous_set().variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+        const auto certified_reset_input = certified_reset_final.continuous_set().parameter_domain()[1u];
+        ARIADNE_TESTING_PROVE(certified_reset_input.lower_bound().raw().get_d() <= -1.0);
+        ARIADNE_TESTING_PROVE(certified_reset_input.upper_bound().raw().get_d() >= 1.0);
+        const auto certified_reset_bounds = certified_reset_final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(certified_reset_bounds.lower_bound().raw().get_d() <= 3.5);
+        ARIADNE_TESTING_PROVE(certified_reset_bounds.upper_bound().raw().get_d() >= 5.5);
+
+        // Likewise x=1/4 strictly certifies progression, with the
+        // original current input and an independent arrival input.
         const HybridEnclosure undecided_progression(HybridExactBox(
                                                         source_mode, RealSpace({
                                                                          x
         }),
                                                         ExactBoxType({{0.0_x, 0.5_x}})),
                                                     configuration());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(undecided_progression, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER));
+        const auto certified_progression = evolver.orbit(
+            undecided_progression, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(certified_progression.final().size() == 1u);
+        const auto& certified_progression_final = certified_progression.final().front();
+        ARIADNE_TESTING_PROVE(certified_progression_final.location() == source_mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(certified_progression_final.previous_events().size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(certified_progression_final.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(certified_progression_final.continuous_set().number_of_parameters(), 3u);
+        const auto certified_progression_domain = certified_progression_final.continuous_set().parameter_domain();
+        for (SizeType i = 1u; i != 3u; ++i) {
+            ARIADNE_TESTING_PROVE(
+                certified_progression_final.continuous_set().variable_kinds()[i] == EnclosureVariableKind::INPUT);
+            ARIADNE_TESTING_PROVE(certified_progression_domain[i].lower_bound().raw().get_d() <= -1.0);
+            ARIADNE_TESTING_PROVE(certified_progression_domain[i].upper_bound().raw().get_d() >= 1.0);
+        }
+        const auto certified_progression_bounds = certified_progression_final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(certified_progression_bounds.lower_bound().raw().get_d() <= -0.5);
+        ARIADNE_TESTING_PROVE(certified_progression_bounds.upper_bound().raw().get_d() >= 1.5);
+        ARIADNE_TESTING_EXPECT_EQUAL(undecided_reset.number_of_constraints(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(undecided_progression.number_of_constraints(), 0u);
         // Caller-supplied uniformly guard-true/false whole sources
         // still preserve every input value and the unchanged map.
         const HybridEnclosure reset_source(HybridExactBox(
@@ -1373,7 +1408,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 alternative.continuous_set().number_of_parameters(), 1u);
         }
 
-        // Never obtain the certificate by fixing an input-history axis.
+        // Even an equation source may carry independent INPUT history.
+        // The reset guard depends only on x, so certify on the whole
+        // history fiber, never by choosing an input midpoint.
         HybridEnclosure input_history = initial(source_mode);
         Enclosure input_set = input_history.continuous_set();
         input_set.adjoin_parameters(ExactBoxType({
@@ -1381,10 +1418,24 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }),
                                     EnclosureVariableKind::INPUT);
         input_history.replace_continuous_set(input_set);
-        ARIADNE_TESTING_EXPECT_THROWS(
-            std::invalid_argument,
-            reset_evolver.orbit(input_history,
-                                Termination(Integer(0), Integer(1)), Semantics::LOWER));
+        const auto input_orbit = reset_evolver.orbit(
+            input_history, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(input_orbit.final().size() == 1u);
+        const auto& input_final = input_orbit.final().front();
+        ARIADNE_TESTING_PROVE(input_final.location() == target_mode);
+        ARIADNE_TESTING_REQUIRE(input_final.previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(input_final.previous_events()[0u] == event);
+        ARIADNE_TESTING_EXPECT_EQUAL(input_final.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(input_final.continuous_set().number_of_parameters(), 2u);
+        ARIADNE_TESTING_PROVE(
+            input_final.continuous_set().variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+        const auto preserved_input = input_final.continuous_set().parameter_domain()[1u];
+        ARIADNE_TESTING_PROVE(preserved_input.lower_bound().raw().get_d() <= -1.0);
+        ARIADNE_TESTING_PROVE(preserved_input.upper_bound().raw().get_d() >= 1.0);
+        const auto input_bounds = input_final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(input_bounds.lower_bound().raw().get_d() <= 3.5);
+        ARIADNE_TESTING_PROVE(input_bounds.upper_bound().raw().get_d() >= 3.5);
+        ARIADNE_TESTING_EXPECT_EQUAL(input_history.number_of_constraints(), 0u);
 
         // An ERROR coordinate is likewise an outer-enclosure coordinate,
         // not a certified physical witness that may be fixed to its midpoint.

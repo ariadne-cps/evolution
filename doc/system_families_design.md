@@ -4230,3 +4230,60 @@ contract; it is not a numerical or platform-specific failure. Replace that
 negative branch with the same positive LOWER, positive-horizon resume and
 zero-horizon checks used for the structured method. Re-run local Python and the
 complete suite, then apply-format/check-format before publishing the correction.
+
+## v7.39 — Hybrid discrete LOWER with a carried parameter witness
+
+**Proof recorded before implementation.** A LOWER enclosure may not be split
+into independently claimed parameter children merely because a guard becomes
+decidable. For an equation mode without input-history coordinates, however,
+the exact midpoint of the existing reduced parameter domain is already the
+source-feasibility certificate used by the public LOWER admission rule. If all
+pre-existing constraints are validated at that same point, its image under the
+enclosure's state map contains an actual source state represented by the LOWER
+set. Discrete equation maps and resets retain the same parameter coordinates,
+so this point can be carried unchanged between ticks.
+
+For a branch that is unresolved on the complete source, restrict a temporary
+copy to that singleton parameter point and run the ordinary validated predicate
+classifier. Accept the branch only when every required guard or progression
+invariant is strictly certified there. The numerical successor is not computed
+from the singleton: it is the existing validated image of the complete source
+with that branch's necessary pre-state predicates attached. Therefore it
+contains the certified point continuation while retaining the caller's domain,
+constraints and provenance. URGENT boundary points remain unresolved; no event
+priority is invented. A PERMISSIVE point may rigorously certify both reset and
+progression, in which case both complete constrained images are published.
+
+This extension is deliberately limited to `INITIAL` and physical `PARAMETER`
+coordinates. It is disabled when any `INPUT`, `ERROR`, `NOISE`, `TEMPORAL` or
+`UNKNOWN` coordinate is present, including input history inherited from an
+inclusion mode and independent numerical-error axes. It consequently does not
+sample or restrict a bounded input domain and never mistakes an arbitrary
+outer-enclosure coordinate for a physical witness. Whole-source certain
+branches retain their current unrestricted image and do not gain synthetic
+constraints. The fallback still rejects when the carried point is infeasible
+or predicate evidence is unknown.
+
+**Required regressions.** Add equation cases where an URGENT guard is unresolved
+on the complete box but strictly true or false at the carried point; verify the
+corresponding constrained reset/progression, preserved parameter domain and
+multi-step provenance. Add a PERMISSIVE case where both alternatives are valid
+at the same point and retain both. Preserve rejection at the exact guard
+boundary, for an infeasible constrained point and whenever an `INPUT` coordinate
+would have to be selected. This is a sound enlargement of the partial hybrid
+discrete equation cell, not yet a claim that all constrained sources or a
+diagnostic LOWER tree are complete. Run the full warnings-as-errors build,
+tests, installation and tutorials, then apply-format/check-format before any
+publication; exact-SHA CI is required before recording acceptance.
+
+**Local verification checkpoint (28 November 2026).** The carried-point branch
+certificate is implemented only for equation sources with no `INPUT` variable
+kind. Whole-source certain branches keep their previous images; newly certified
+branches reuse the certified UPPER pre-state restriction and retain the complete
+parameter domain. The hybrid discrete suite passes all 23 methods, including
+URGENT reset/progression, dual PERMISSIVE alternatives, two-tick provenance,
+boundary rejection and the input-history/numerical-error non-regressions. The complete Debug
+warnings-as-errors build and all 49 CTest entries, including Python, pass. A
+fresh installation and both installed C++ and Python tutorials pass. Run
+apply-format/check-format immediately before commit; exact-SHA publication and
+CI acceptance remain pending and the LOWER matrix stays 4 complete + 4 partial.

@@ -1300,6 +1300,107 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(saw_first && saw_second);
     }
 
+    Void test_lower_carried_parameter_witness() {
+        const RealVariable x("x");
+        const DiscreteLocation source_mode(1), target_mode(2);
+        const DiscreteEvent event("carried_witness");
+
+        // The guard is unresolved on x in [0,1], but the already certified
+        // parameter midpoint maps strictly inside it. The reset image retains
+        // the complete parameter domain and the necessary guard constraint.
+        DiscreteTimeHybridAutomaton reset_system;
+        reset_system.new_mode(source_mode, DifferenceAlgebraicEquation(
+                                               List<PrimedRealAssignment>{next(x) = x + 1}));
+        reset_system.new_mode(target_mode, DifferenceAlgebraicEquation(
+                                               List<PrimedRealAssignment>{next(x) = x + 1}));
+        reset_system.new_urgent_transition(source_mode, event, target_mode,
+                                           {next(x) = x + 3}, x >= 1 / 4_q);
+        Evolver reset_evolver(reset_system);
+        const auto reset = reset_evolver.orbit(
+            initial(source_mode), Termination(Integer(0), Integer(2)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(reset.final().size() == 1u);
+        const auto& reset_final = reset.final().front();
+        ARIADNE_TESTING_PROVE(reset_final.location() == target_mode);
+        ARIADNE_TESTING_REQUIRE(reset_final.previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(reset_final.previous_events()[0u] == event);
+        ARIADNE_TESTING_EXPECT_EQUAL(reset_final.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(
+            reset_final.continuous_set().number_of_parameters(), 1u);
+        const auto reset_domain = reset_final.continuous_set().parameter_domain();
+        ARIADNE_TESTING_PROVE(reset_domain[0u].lower_bound() <= 0.0_x);
+        ARIADNE_TESTING_PROVE(reset_domain[0u].upper_bound() >= 1.0_x);
+        const auto reset_bounds = reset_final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(reset_bounds.lower_bound().raw().get_d() <= 4.5);
+        ARIADNE_TESTING_PROVE(reset_bounds.upper_bound().raw().get_d() >= 4.5);
+
+        // The same carried point can instead certify strict progression.
+        DiscreteTimeHybridAutomaton progression_system;
+        progression_system.new_mode(source_mode, DifferenceAlgebraicEquation(
+                                                     List<PrimedRealAssignment>{next(x) = x + 1}));
+        progression_system.new_mode(target_mode, DifferenceAlgebraicEquation(
+                                                     List<PrimedRealAssignment>{next(x) = x}));
+        progression_system.new_urgent_transition(source_mode, event, target_mode,
+                                                 {next(x) = x + 3}, x >= 3 / 4_q);
+        Evolver progression_evolver(progression_system);
+        const auto progression = progression_evolver.orbit(
+            initial(source_mode), Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(progression.final().size() == 1u);
+        const auto& progression_final = progression.final().front();
+        ARIADNE_TESTING_PROVE(progression_final.location() == source_mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(progression_final.previous_events().size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(progression_final.number_of_constraints(), 1u);
+        const auto progression_bounds = progression_final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(progression_bounds.lower_bound().raw().get_d() <= 1.5);
+        ARIADNE_TESTING_PROVE(progression_bounds.upper_bound().raw().get_d() >= 1.5);
+
+        // A PERMISSIVE transition and its invariant may both hold at the
+        // same reachable point. Both alternatives are valid LOWER branches.
+        DiscreteTimeHybridAutomaton permissive_system;
+        permissive_system.new_mode(source_mode, DifferenceAlgebraicEquation(
+                                                    List<PrimedRealAssignment>{next(x) = x + 1}));
+        permissive_system.new_mode(target_mode, DifferenceAlgebraicEquation(
+                                                    List<PrimedRealAssignment>{next(x) = x}));
+        permissive_system.new_permissive_transition(
+            source_mode, event, target_mode, {next(x) = x + 3},
+            x >= 1 / 4_q, x <= 3 / 4_q);
+        Evolver permissive_evolver(permissive_system);
+        const auto alternatives = permissive_evolver.orbit(
+            initial(source_mode), Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(alternatives.final().size(), 2u);
+        for (const auto& alternative: alternatives.final()) {
+            ARIADNE_TESTING_EXPECT_EQUAL(alternative.number_of_constraints(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(
+                alternative.continuous_set().number_of_parameters(), 1u);
+        }
+
+        // Never obtain the certificate by fixing an input-history axis.
+        HybridEnclosure input_history = initial(source_mode);
+        Enclosure input_set = input_history.continuous_set();
+        input_set.adjoin_parameters(ExactBoxType({
+                                        {-1.0_x, 1.0_x}
+        }),
+                                    EnclosureVariableKind::INPUT);
+        input_history.replace_continuous_set(input_set);
+        ARIADNE_TESTING_EXPECT_THROWS(
+            std::invalid_argument,
+            reset_evolver.orbit(input_history,
+                                Termination(Integer(0), Integer(1)), Semantics::LOWER));
+
+        // An ERROR coordinate is likewise an outer-enclosure coordinate,
+        // not a certified physical witness that may be fixed to its midpoint.
+        HybridEnclosure error_history = initial(source_mode);
+        Enclosure error_set = error_history.continuous_set();
+        error_set.adjoin_parameters(ExactBoxType({
+                                        {-1.0_x, 1.0_x}
+        }),
+                                    EnclosureVariableKind::ERROR);
+        error_history.replace_continuous_set(error_set);
+        ARIADNE_TESTING_EXPECT_THROWS(
+            std::invalid_argument,
+            reset_evolver.orbit(error_history,
+                                Termination(Integer(0), Integer(1)), Semantics::LOWER));
+    }
+
     Void test_lower_excludes_unproved_branches() {
         const RealVariable x("x"), u("u");
         const DiscreteLocation mode(1), target(2);
@@ -1319,17 +1420,33 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 .final()
                 .size(),
             1u);
-        // Certain progression with a PERMISSIVE alternative is a
-        // legitimate full-source LOWER step, not an invented priority.
+        // Progression is certain on the whole source. The reset is not, but
+        // the carried parameter midpoint strictly certifies its guard, so
+        // both alternatives are legitimate without inventing a priority.
         const auto optional = guarded.orbit(
             initial(mode), Termination(Integer(0), Integer(1)), Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(optional.final().size() == 1u);
-        ARIADNE_TESTING_PROVE(optional.final().front().location() == mode);
-        ARIADNE_TESTING_EXPECT_EQUAL(
-            optional.final().front().previous_events().size(), 0u);
-        const auto optional_bounds = optional.final().front().state_bounding_box()[0u];
-        ARIADNE_TESTING_PROVE(optional_bounds.lower_bound().raw().get_d() <= 1.0);
-        ARIADNE_TESTING_PROVE(optional_bounds.upper_bound().raw().get_d() >= 2.0);
+        ARIADNE_TESTING_REQUIRE(optional.final().size() == 2u);
+        bool saw_progression = false;
+        bool saw_reset = false;
+        for (const auto& final: optional.final()) {
+            const auto bounds = final.state_bounding_box()[0u];
+            if (final.location() == mode) {
+                saw_progression = true;
+                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 0u);
+                ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 1.0);
+                ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 2.0);
+            } else {
+                saw_reset = true;
+                ARIADNE_TESTING_PROVE(final.location() == target);
+                ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                ARIADNE_TESTING_PROVE(final.previous_events()[0u] == event);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 1u);
+                ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 1.5);
+                ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 1.5);
+            }
+        }
+        ARIADNE_TESTING_PROVE(saw_progression && saw_reset);
 
         DiscreteTimeHybridAutomaton inclusion;
         inclusion.new_mode(mode, DifferenceAlgebraicInclusion(
@@ -1554,6 +1671,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_rejects_unaggregated_guard_splitting);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_preserves_unsplit_multidimensional_source);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_unique_permissive_branch);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_carried_parameter_witness);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_unique_branch_across_competing_events);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_excludes_unproved_branches);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_upper_competing_auxiliary_inclusions_cover_the_complete_tree);

@@ -34,12 +34,12 @@
 #include "algebra/algebra.hpp"
 #include "drawing/drawer.hpp"
 #include "drawing/drawer_manager.hpp"
+#include "drawing/labelled_figure.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "function/taylor_function.hpp"
 #include "hybrid/hybrid_expression_set.hpp"
 #include "hybrid/hybrid_set.hpp"
 #include "hybrid/hybrid_space.hpp"
-#include "labelled/figure.hpp"
 #include "logging/test_runner.hpp"
 #include "recording_canvas.hpp"
 

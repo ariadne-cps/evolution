@@ -29,11 +29,11 @@
 #include <memory>
 #include <sstream>
 
+#include "drawing/labelled_figure.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/orbit.hpp"
 #include "function/taylor_function.hpp"
-#include "labelled/figure.hpp"
 #include "logging/test_runner.hpp"
 #include "recording_canvas.hpp"
 #include "rendering/figure.hpp"

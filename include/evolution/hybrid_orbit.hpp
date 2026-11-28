@@ -35,10 +35,10 @@
 #include <utility>
 #include <vector>
 
+#include "drawing/labelled_graphics_interface.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "evolution/orbit.hpp"
 #include "hybrid/hybrid_set.hpp"
-#include "labelled/graphics_interface.hpp"
 #include "numeric/numeric.hpp"
 #include "set/function_set.hpp"
 

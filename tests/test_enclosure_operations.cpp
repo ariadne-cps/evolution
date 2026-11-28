@@ -29,10 +29,10 @@
 #include <sstream>
 
 #include "algebra/sweeper.hpp"
+#include "drawing/labelled_figure.hpp"
 #include "evolution/enclosure.hpp"
 #include "function/taylor_function.decl.hpp"
 #include "function/taylor_model.hpp"
-#include "labelled/figure.hpp"
 #include "logging/test_runner.hpp"
 #include "set/list_set.hpp"
 

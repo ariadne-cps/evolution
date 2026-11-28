@@ -33,12 +33,12 @@
 
 #include "algebra/vector.hpp"
 #include "drawing/drawer_interface.hpp"
+#include "drawing/labelled_graphics_interface.hpp"
 #include "function/constraint.hpp"
 #include "function/function_model.hpp"
 #include "function/function_patch.hpp"
 #include "geometry/box.hpp"
 #include "geometry/set_interface.hpp"
-#include "labelled/graphics_interface.hpp"
 #include "numeric/numeric.hpp"
 #include "symbolic/identifier.hpp"
 #include "utility/container.hpp"

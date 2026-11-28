@@ -30,6 +30,8 @@
 #define ARIADNE_HYBRID_DISCRETE_TIME_EVOLVER_HPP
 
 #include <memory>
+#include <optional>
+#include <vector>
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/evolver.decl.hpp"
@@ -50,6 +52,40 @@ class HybridDiscreteTimeTerminationCriterion {
   private:
     Integer _initial_index;
     Integer _termination_index;
+};
+
+//! \brief A LOWER-reachable hybrid discrete node with original branch provenance.
+//! \details Index and parent refer to the immutable exploration tree; the
+//! inclusion/equation image remains an outer enclosure, not an INNER image.
+struct HybridDiscreteTimeLowerNode {
+    Integer index;
+    HybridEnclosure enclosure;
+    std::optional<SizeType> parent;
+    std::optional<HybridDiscreteTimePlannedBranch> incoming_branch;
+};
+
+//! \brief Whether a LOWER branch reached the horizon or lacks a continuation.
+//! \details UNCERTIFIED is not a proof of emptiness or impossibility.
+enum class HybridDiscreteTimeLowerTerminalKind {
+    HORIZON,
+    UNCERTIFIED
+};
+
+//! \brief Terminal reference in an indexed LOWER branch tree.
+struct HybridDiscreteTimeLowerTerminal {
+    SizeType node_index;
+    HybridDiscreteTimeLowerTerminalKind kind;
+};
+
+//! \brief A provenance-preserving LOWER exploration independent of UPPER.
+//! \details All nodes use the exact same evolution kernels and branch
+//! certificates as orbit(LOWER). An UNCERTIFIED terminal is diagnostic:
+//! it must not be presented as a reached final state.
+struct HybridDiscreteTimeLowerExploration {
+    Integer initial_index;
+    Integer termination_index;
+    std::vector<HybridDiscreteTimeLowerNode> nodes;
+    std::vector<HybridDiscreteTimeLowerTerminal> terminals;
 };
 
 //! \brief Hard node budget for validated UPPER exploration or LOWER progression.
@@ -100,7 +136,9 @@ class HybridDiscreteTimeEvolverConfiguration<ValidatedTag> : public Configuratio
 //! target equation or inclusion modes, with full fresh arrival inputs.
 //! Unresolved/competing branches are rejected without independent
 //! witness selection; zero horizon needs no event decision.
-//! orbit_with_blocked() and explore() remain UPPER-only.
+//! orbit_with_blocked() and explore() retain their UPPER-only typed contract.
+//! explore_lower() exposes the LOWER tree with event/parent provenance;
+//! UNCERTIFIED leaves never contribute to orbit(LOWER).final().
 //! A blocked UPPER leaf is not an orbit.final() enclosure: retrieve it
 //! through orbit_with_blocked() or explore().
 template<>
@@ -137,6 +175,11 @@ class HybridDiscreteTimeEvolver<ValidatedTag>
     HybridDiscreteTimeUpperExploration explore(
         const EnclosureType& initial, const TerminationType& termination,
         Semantics semantics) const;
+    //! \brief Inspect all certified LOWER successors and uncertified leaves.
+    //! \details Does not invent a witness at a discarded source or replace
+    //! an uncertain precondition by a chosen input/parameter subbox.
+    HybridDiscreteTimeLowerExploration explore_lower(
+        const EnclosureType& initial, const TerminationType& termination) const;
 
   private:
     std::shared_ptr<const SystemType> _system;

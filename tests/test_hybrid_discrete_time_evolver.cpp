@@ -148,6 +148,108 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             copy->orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER).final().size(), 1u);
     }
 
+    Void test_lower_exploration_tree_and_orbit_projection() {
+        const RealVariable x("x"), u("u");
+        const DiscreteLocation mode(1), target(2);
+        const DiscreteEvent optional("optional_branch");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(mode, DifferenceAlgebraicInclusion(
+                                  List<PrimedRealAssignment>{next(x) = x + u},
+                                  RealVariablesBox({-1 <= u <= 1})));
+        system.new_mode(target, DifferenceAlgebraicEquation(
+                                    List<PrimedRealAssignment>{next(x) = x}));
+        // Both alternatives are legal for the complete source, so both
+        // must appear as children of the very same initial enclosure.
+        system.new_permissive_transition(mode, optional, target,
+                                         {next(x) = x + 3}, x >= -1, x <= 2);
+        Evolver evolver(system);
+        const auto source = initial(mode);
+        const auto tree = evolver.explore_lower(
+            source, Termination(Integer(0), Integer(1)));
+        ARIADNE_TESTING_EXPECT_EQUAL(tree.nodes.size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(tree.terminals.size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(tree.nodes[0u].index, Integer(0));
+        ARIADNE_TESTING_PROVE(!tree.nodes[0u].parent.has_value());
+        ARIADNE_TESTING_PROVE(!tree.nodes[0u].incoming_branch.has_value());
+        bool saw_reset = false;
+        bool saw_progression = false;
+        for (SizeType i = 1u; i != tree.nodes.size(); ++i) {
+            const auto& node = tree.nodes[i];
+            ARIADNE_TESTING_EXPECT_EQUAL(node.index, Integer(1));
+            ARIADNE_TESTING_REQUIRE(node.parent.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(*node.parent, 0u);
+            ARIADNE_TESTING_REQUIRE(node.incoming_branch.has_value());
+            ARIADNE_TESTING_PROVE(node.incoming_branch->certain);
+            if (node.enclosure.location() == target) {
+                saw_reset = true;
+                ARIADNE_TESTING_REQUIRE(node.incoming_branch->event.has_value());
+                ARIADNE_TESTING_PROVE(*node.incoming_branch->event == optional);
+                ARIADNE_TESTING_REQUIRE(node.enclosure.previous_events().size() == 1u);
+                ARIADNE_TESTING_PROVE(node.enclosure.previous_events()[0u] == optional);
+                ARIADNE_TESTING_EXPECT_EQUAL(
+                    node.enclosure.continuous_set().number_of_parameters(), 1u);
+            } else if (node.enclosure.location() == mode) {
+                saw_progression = true;
+                ARIADNE_TESTING_PROVE(!node.incoming_branch->event.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(node.enclosure.previous_events().size(), 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(
+                    node.enclosure.continuous_set().number_of_parameters(), 2u);
+                ARIADNE_TESTING_PROVE(
+                    node.enclosure.continuous_set().variable_kinds()[1u] ==
+                    EnclosureVariableKind::INPUT);
+                const auto box = node.enclosure.continuous_set().parameter_domain()[1u];
+                ARIADNE_TESTING_PROVE(box.lower_bound().raw().get_d() <= -1.0);
+                ARIADNE_TESTING_PROVE(box.upper_bound().raw().get_d() >= 1.0);
+            } else {
+                ARIADNE_TESTING_REQUIRE(false);
+            }
+        }
+        ARIADNE_TESTING_PROVE(saw_reset && saw_progression);
+        for (const auto& terminal: tree.terminals)
+            ARIADNE_TESTING_PROVE(
+                terminal.kind == HybridDiscreteTimeLowerTerminalKind::HORIZON);
+        const auto orbit = evolver.orbit(
+            source, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(source.previous_events().size(), 0u);
+
+        // An unresolved urgent boundary has no proven LOWER alternative,
+        // but its tree is diagnostic rather than an invented final state.
+        DiscreteTimeHybridAutomaton unknown;
+        unknown.new_mode(mode, DifferenceAlgebraicEquation(
+                                   List<PrimedRealAssignment>{next(x) = x + 1}));
+        unknown.new_mode(target, DifferenceAlgebraicEquation(
+                                     List<PrimedRealAssignment>{next(x) = x}));
+        unknown.new_urgent_transition(mode, optional, target,
+                                      {next(x) = x}, x >= 1 / 2_q);
+        Evolver uncertain(unknown);
+        const auto blocked = uncertain.explore_lower(
+            source, Termination(Integer(0), Integer(1)));
+        ARIADNE_TESTING_EXPECT_EQUAL(blocked.nodes.size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(blocked.terminals.size(), 1u);
+        ARIADNE_TESTING_PROVE(
+            blocked.terminals[0u].kind == HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED);
+        ARIADNE_TESTING_EXPECT_EQUAL(blocked.terminals[0u].node_index, 0u);
+        ARIADNE_TESTING_EXPECT_THROWS(
+            std::invalid_argument,
+            uncertain.orbit(source, Termination(Integer(0), Integer(1)), Semantics::LOWER));
+
+        // Zero horizon requires no guard decision, even for a source
+        // whose one-step continuation cannot be certified.
+        const auto zero = uncertain.explore_lower(
+            source, Termination(Integer(0), Integer(0)));
+        ARIADNE_TESTING_EXPECT_EQUAL(zero.nodes.size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(zero.terminals.size(), 1u);
+        ARIADNE_TESTING_PROVE(
+            zero.terminals[0u].kind == HybridDiscreteTimeLowerTerminalKind::HORIZON);
+
+        evolver.configuration().set_maximum_nodes(2u);
+        ARIADNE_TESTING_EXPECT_THROWS(
+            std::length_error,
+            evolver.explore_lower(source, Termination(Integer(0), Integer(1))));
+    }
+
     Void test_public_event_free_inclusion_upper() {
         const RealVariable x("x"), u("u");
         const DiscreteLocation mode(1);
@@ -1823,6 +1925,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_orbit_and_branches);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_horizon_and_blocked);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_resume_clone_and_budget);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_exploration_tree_and_orbit_projection);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_public_event_free_inclusion_upper);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_public_guarded_inclusion_upper_orbit);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_public_transition_into_inclusion_and_continue_upper);

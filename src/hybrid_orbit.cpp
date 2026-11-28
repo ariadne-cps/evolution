@@ -30,7 +30,8 @@
 
 #include "drawing/geometry_draw.hpp"
 #include "evolution/hybrid_time.hpp"
-#include "hybrid/hybrid_graphics.hpp"
+#include "drawing/labelled_figure.hpp"
+#include "hybrid/hybrid_graphics_interface.hpp"
 #include "numeric/casts.hpp"
 
 namespace Ariadne {

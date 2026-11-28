@@ -20,3 +20,7 @@
 [submodule "ss/tre"]
 	path = ss/tre
 	url = https://github.com/ariadne-cps/tree
+
+[submodule "drawing"]
+	path = ss/dra
+	url = https://github.com/ariadne-cps/drawing

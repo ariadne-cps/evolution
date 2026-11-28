@@ -4287,3 +4287,59 @@ warnings-as-errors build and all 49 CTest entries, including Python, pass. A
 fresh installation and both installed C++ and Python tutorials pass. Run
 apply-format/check-format immediately before commit; exact-SHA publication and
 CI acceptance remain pending and the LOWER matrix stays 4 complete + 4 partial.
+
+
+## v7.40 — Hybrid discrete LOWER: physical witness with complete input fibers (candidate)
+
+**Base:** Evolution `2f6ec6fe3ed37305e66c1fa399f4286016688f49` (v7.39,
+six exact-SHA functional/format workflows green). This increment does not
+alter the canonical UPPER/LOWER contract at the beginning of this file,
+the original discrete inclusion map, or input history/provenance policy.
+
+**Inductive certificate.** At each step a carried physical initial/constant
+parameter candidate is fixed to the exact midpoint of the existing reduced
+physical parameter coordinates. Every `INPUT` coordinate, both historical and
+current, remains on its **entire reduced box**. Denote the resulting fiber
+`F = {p0} x U[0] x ... x U[n]`. Before using it, certify that all existing
+constraints hold over the whole fiber, with rigorous evaluated ranges.
+Do not use the general initial-source existential midpoint fallback here:
+it would silently choose an input value. Evaluate the shared hybrid planner
+on a temporary fiber-restricted copy; a branch is admitted only when its
+necessary guard/invariants are strictly certified for every point on `F`.
+If a predicate is UNKNOWN on the fiber, it remains UNKNOWN, even if it is
+decidable at the midpoint of an input box. Unsupported `ERROR`, `NOISE`,
+`TEMPORAL` and `UNKNOWN` provenance coordinates disable the fallback.
+
+For a certified branch, reuse the validated complete-source numerical image
+and its necessary pre-state predicate restrictions, not the fiber's image.
+When the source parameterization faithfully transports the actual initial
+physical point and all histories of full admissible inputs, induction ensures
+a nonempty reachable continuation for that certified branch; `S_L` is
+contained in the published outer enclosure `E_L`. Whole-source certain
+branches remain unchanged and are included alongside newly certified ones.
+Different PERMISSIVE or competing certified transitions remain alternatives,
+without invented priority. No independent splitting and no input sampling
+is introduced. This extension is sufficient and conservative, not complete
+guard solving.
+
+**Tests added to the existing hybrid discrete suite.** An auxiliary guard
+`a=x+u>=-3/4` is unresolved on the entire initial source but uniformly
+true over `x[0]=1/2` and all `u[0] in [-1,1]`. Its reset leads to a
+second inclusion mode; two ticks verify the full independent input domains,
+time, single event, preserved pre-state guard constraint and analytic endpoint
+witnesses at BOTH extreme input histories. An alternative `a>=0` rejects
+the input-dependent undecidable guard. A no-auxiliary inclusion with
+`x[n+1]=x[n]+u[n]+2` advances while an URGENT guard is universally false;
+the next tick is globally ambiguous, but the carried initial physical point
+certifies reset over the full historical input range, whose complete domain
+and event provenance are checked. Existing equation, inclusion, boundary,
+ERROR-coordinate and UPPER regression cases remain registered.
+
+**Acceptance gate.** Candidate only until Ubuntu, macOS, Windows, Coverage,
+Sanitizers, and Format succeed on the exact published SHA. Source-level
+static inspection cannot replace a local warnings-as-errors compilation;
+a local build, installed tutorials and apply-format/check-format have not
+been run in this connector-only session. Never promote the LOWER matrix
+merely for the new sufficient certificate: it remains **4 complete +
+4 partial** until a separate complete-family audit. The separate Codecov
+thresholds are not equivalent to functional Coverage CI.

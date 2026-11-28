@@ -77,13 +77,45 @@ Bool has_certified_lower_source(const Enclosure& source) {
     return has_certified_lower_source_on_box(source, source.reduced_domain());
 }
 
-Bool has_only_carried_witness_coordinates(const Enclosure& source) {
+// A physical initial/constant parameter may be fixed to its certified
+// value; every historical or current input must remain its entire domain.
+// ERROR/NOISE/TEMPORAL/UNKNOWN are not physical witness coordinates.
+Bool has_full_input_fiber_coordinates(const Enclosure& source) {
     for (const auto kind: source.variable_kinds()) {
         if (kind != EnclosureVariableKind::INITIAL &&
-            kind != EnclosureVariableKind::PARAMETER)
+            kind != EnclosureVariableKind::PARAMETER &&
+            kind != EnclosureVariableKind::INPUT)
             return false;
     }
     return true;
+}
+
+// The physical parameter midpoint is a sufficient candidate, never an
+// input sample. The fiber contains EVERY admissible input history.
+ExactBoxType full_input_witness_fiber(const Enclosure& source) {
+    const ExactBoxType domain = source.reduced_domain();
+    const auto midpoint = domain.midpoint();
+    const auto& kinds = source.variable_kinds();
+    return ExactBoxType(domain.dimension(), [&](SizeType i) {
+        return kinds[i] == EnclosureVariableKind::INPUT
+                 ? domain[i]
+                 : ExactIntervalType(midpoint[i]);
+    });
+}
+
+// Do not use the ordinary existential midpoint fallback on a fiber: that
+// would silently pick an INPUT value. Every source constraint must hold
+// on the whole input fiber, not just at an admissible input sample.
+Bool has_certified_full_input_fiber(const Enclosure& source,
+                                    const ExactBoxType& fiber) {
+    if (!definitely(!fiber.is_empty()) ||
+        !definitely(Ariadne::subset(fiber, source.reduced_domain())))
+        return false;
+    if (source.number_of_constraints() == 0u)
+        return true;
+    return definitely(Ariadne::subset(
+        Ariadne::apply(source.constraint_function(), fiber),
+        source.constraint_bounds()));
 }
 
 Bool same_branch(const HybridDiscreteTimePlannedBranch& first,
@@ -109,13 +141,13 @@ Bool has_certain_matching_branch(
 // single branch whose precondition is certified for the entire source.
 // Unlike UPPER, UNKNOWN evidence never yields a LOWER witness. In particular
 // we do not impose an arbitrary priority on competing transitions.
-// Each branch that is certain on the WHOLE current LOWER enclosure carries
-// a real reachable source subset to a legal successor. For equation sources
-// with no input-history coordinates, the already certified midpoint parameter
-// witness may additionally certify a branch without selecting a parameter
-// child: the numerical image retains the complete domain and attaches the
-// branch's pre-state predicate. Aggregate every certified branch without
-// prioritising an event.
+// Each branch certain on the WHOLE LOWER enclosure carries a reached
+// subset to a legal successor. An additional branch may be certified on a
+// carried physical-parameter witness and EVERY input-history coordinate,
+// provided all original constraints hold on that full input fiber. The
+// numerical image retains the complete parameter domain and adds only the
+// necessary pre-state predicates. No input point/subbox is selected.
+// Aggregate all certified alternatives without prioritising an event.
 List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     const HybridEnclosure& source, const Integer& index) {
@@ -143,19 +175,17 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
         certified.append(candidate);
     }
 
-    if (!automaton.has_equation(source.location()) ||
-        !has_only_carried_witness_coordinates(source.continuous_set()) ||
-        !definitely(source.continuous_set().reduced_domain().is_bounded()))
+    const Enclosure& continuous = source.continuous_set();
+    if (!has_full_input_fiber_coordinates(continuous) ||
+        !definitely(continuous.reduced_domain().is_bounded()))
         return certified;
 
-    const auto midpoint = source.continuous_set().reduced_domain().midpoint();
-    const ExactBoxType point(source.continuous_set().number_of_parameters(),
-                             [&](SizeType i) { return ExactIntervalType(midpoint[i]); });
-    if (!has_certified_lower_source_on_box(source.continuous_set(), point))
+    const ExactBoxType fiber = full_input_witness_fiber(continuous);
+    if (!has_certified_full_input_fiber(continuous, fiber))
         return certified;
 
     HybridEnclosure witness = source;
-    witness.restrict(point);
+    witness.restrict(fiber);
     const auto witness_evaluate = [&](DiscreteLocation, DiscreteEvent,
                                       DiscreteTimePredicateRole,
                                       const ContinuousPredicate& predicate) {

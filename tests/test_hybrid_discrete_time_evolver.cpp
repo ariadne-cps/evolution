@@ -1401,6 +1401,113 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                 Termination(Integer(0), Integer(1)), Semantics::LOWER));
     }
 
+    Void test_lower_inclusion_full_input_fiber_certificate() {
+        const RealVariable x("x"), u("u"), v("v"), a("a"), b("b");
+        const DiscreteLocation source_mode(1), target_mode(2);
+        const DiscreteEvent event("input_fiber");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(source_mode, DifferenceAlgebraicInclusion(
+                                         List<PrimedRealAssignment>{next(x) = x + a},
+                                         List<RealAssignment>{let(a) = x + u},
+                                         RealVariablesBox({-1 <= u <= 1})));
+        system.new_mode(target_mode, DifferenceAlgebraicInclusion(
+                                         List<PrimedRealAssignment>{next(x) = x + b},
+                                         List<RealAssignment>{let(b) = x + v},
+                                         RealVariablesBox({-1 <= v <= 1})));
+        // Uncertain on all x in [0,1] and u in [-1,1], but strictly true
+        // for x[0]=1/2 and EVERY u[0], including both endpoints.
+        system.new_urgent_transition(source_mode, event, target_mode,
+                                     {next(x) = a + 3}, a >= -3 / 4_q);
+        Evolver evolver(system);
+        const auto orbit = evolver.orbit(
+            initial(source_mode), Termination(Integer(0), Integer(2)),
+            Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 2u);
+        const auto& final = orbit.final().front();
+        ARIADNE_TESTING_PROVE(final.location() == target_mode);
+        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(final.previous_events()[0u] == event);
+        ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().number_of_parameters(), 4u);
+        ARIADNE_TESTING_PROVE(final.auxiliary_space() == RealSpace({b}));
+        const auto& kinds = final.continuous_set().variable_kinds();
+        const auto domain = final.continuous_set().parameter_domain();
+        for (SizeType i = 1u; i != 4u; ++i) {
+            ARIADNE_TESTING_PROVE(kinds[i] == EnclosureVariableKind::INPUT);
+            ARIADNE_TESTING_PROVE(domain[i].lower_bound().raw().get_d() <= -1.0);
+            ARIADNE_TESTING_PROVE(domain[i].upper_bound().raw().get_d() >= 1.0);
+        }
+        // At the *same* reachable initial state x[0]=1/2, the complete
+        // independent input extremes (u[0],v[1])=(-1,-1),(1,1) give
+        // x[2]=4 and x[2]=10. The arrival input v[2] is independent.
+        const auto bounds = final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 4.0);
+        ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 10.0);
+        ARIADNE_TESTING_PROVE(
+            final.time_range().lower_bound().raw().get_d() >= 2.0);
+
+        // A candidate physical midpoint cannot decide an input-dependent
+        // urgent guard when some admissible input makes it false.
+        DiscreteTimeHybridAutomaton uncertain;
+        uncertain.new_mode(source_mode, DifferenceAlgebraicInclusion(
+                                            List<PrimedRealAssignment>{next(x) = x + a},
+                                            List<RealAssignment>{let(a) = x + u},
+                                            RealVariablesBox({-1 <= u <= 1})));
+        uncertain.new_mode(target_mode, DifferenceAlgebraicEquation(
+                                            List<PrimedRealAssignment>{next(x) = x}));
+        uncertain.new_urgent_transition(source_mode, event, target_mode,
+                                        {next(x) = x + 3}, a >= 0);
+        Evolver blocked(uncertain);
+        ARIADNE_TESTING_EXPECT_THROWS(
+            std::invalid_argument,
+            blocked.orbit(initial(source_mode),
+                          Termination(Integer(0), Integer(1)), Semantics::LOWER));
+    }
+
+    Void test_lower_inclusion_carried_input_history() {
+        const RealVariable x("x"), u("u");
+        const DiscreteLocation source_mode(1), target_mode(2);
+        const DiscreteEvent event("historical_input");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(source_mode, DifferenceAlgebraicInclusion(
+                                         List<PrimedRealAssignment>{next(x) = x + u + 2},
+                                         RealVariablesBox({-1 <= u <= 1})));
+        system.new_mode(target_mode, DifferenceAlgebraicEquation(
+                                         List<PrimedRealAssignment>{next(x) = x}));
+        // At tick 0 this guard is uniformly false for x[0] in [-2,-1].
+        // After the original update, x[1] spans [-1,2], so its truth is
+        // unknown globally. For the initial physical x[0]=-3/2,
+        // x[1]=1/2+u[0]>=-1/2 for EVERY historical u[0].
+        system.new_urgent_transition(source_mode, event, target_mode,
+                                     {next(x) = x + 3}, x >= -3 / 4_q);
+        Evolver evolver(system);
+        const HybridEnclosure source(HybridExactBox(
+                                         source_mode, RealSpace({x}),
+                                         ExactBoxType({{-2.0_x, -1.0_x}})),
+                                     configuration());
+        const auto orbit = evolver.orbit(
+            source, Termination(Integer(0), Integer(2)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+        const auto& final = orbit.final().front();
+        ARIADNE_TESTING_PROVE(final.location() == target_mode);
+        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(final.previous_events()[0u] == event);
+        ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().number_of_parameters(), 2u);
+        ARIADNE_TESTING_PROVE(
+            final.continuous_set().variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+        const auto history = final.continuous_set().parameter_domain()[1u];
+        ARIADNE_TESTING_PROVE(history.lower_bound().raw().get_d() <= -1.0);
+        ARIADNE_TESTING_PROVE(history.upper_bound().raw().get_d() >= 1.0);
+        const auto bounds = final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 2.5);
+        ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 4.5);
+        ARIADNE_TESTING_PROVE(
+            final.time_range().lower_bound().raw().get_d() >= 2.0);
+        ARIADNE_TESTING_EXPECT_EQUAL(source.number_of_constraints(), 0u);
+    }
+
     Void test_lower_excludes_unproved_branches() {
         const RealVariable x("x"), u("u");
         const DiscreteLocation mode(1), target(2);
@@ -1672,6 +1779,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_preserves_unsplit_multidimensional_source);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_unique_permissive_branch);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_carried_parameter_witness);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_inclusion_full_input_fiber_certificate);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_inclusion_carried_input_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_unique_branch_across_competing_events);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_excludes_unproved_branches);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_upper_competing_auxiliary_inclusions_cover_the_complete_tree);

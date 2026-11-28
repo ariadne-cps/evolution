@@ -163,9 +163,11 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     Void set_integrator(const IntegratorInterface& integrator);
     //! \brief Select one reach and one endpoint method for inclusion modes.
     Void set_integrator(const IntegratorBase&, const InputApproximation& reach, const InputApproximation& evolve);
-    //! \brief Explicitly select outer box certificates for inclusion modes.
-    //! Hybrid LOWER remains unavailable with this method until event,
-    //! invariant and crossing certificates have been audited for boxes.
+    //! \brief Select rigorous outer box certificates for inclusion modes.
+    //! \details Both UPPER and LOWER use the same physical integration.
+    //! In LOWER, a box encloses the continuation of a reached subset and
+    //! must still pass the hybrid full-tube event/invariant certificates;
+    //! uncertain blockers or jumps are never taken as proven.
     Void set_integrator(const FirstOrderMultifunctionIntegrator&);
     //! \brief Set the class which integrates the continuous dynamics.
     Void set_solver(const EquationSolverInterface& solver);

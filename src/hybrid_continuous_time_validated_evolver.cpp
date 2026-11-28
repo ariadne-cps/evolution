@@ -376,24 +376,15 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_validate_mode(DiscreteLocat
         if (this->_inclusion_integrator_ptr && inclusion->has_input_function() && inclusion->number_of_inputs() == 0u)
             throw std::invalid_argument("The selected hybrid inclusion method requires free numerical inputs");
         if (semantics == Semantics::LOWER) {
-            // Hybrid LOWER currently requires structured maps and tubes for
-            // its invariant, event and crossing certificates. Ordinary
-            // event-free box continuation is sound, but does not by itself
-            // certify these separate hybrid decisions.
-            if (!this->_inclusion_integrator_ptr)
-                throw std::invalid_argument(
-                    "Hybrid inclusion LOWER requires the structured selected-input integrator");
-            // The shared structured step composes the existing physical
-            // parameter map, retaining its fixed value across steps and
-            // resets. Parameter binding and target compatibility are
-            // checked by the common mode/reset preparation.
-            // In addition to optional jumps and whole-tube invariants,
-            // an URGENT/PROGRESS/IMPACT blocker can be safely ignored
-            // only where its guard is CERTAINLY inactive on the whole
-            // source and every validated reach tube. This condition
-            // is checked at entry and at every actual flow step.
-            // A possible crossing is never promoted into a LOWER reset,
-            // and no numerical lower enclosure is split.
+            // Both selected-input structured tubes and first-order rigorous
+            // outer box tubes may carry a known nonempty reached subset.
+            // The latter lose state/input correlations numerically, but
+            // never select an input: every admissible input is enclosed.
+            // The SAME hybrid event obligations are applied to either
+            // representation on its full validated reach tube.
+            // Physical parameter bindings and target compatibility are
+            // checked by the shared mode/reset preparation. An uncertain
+            // blocker or crossing cannot be promoted to a LOWER witness.
         }
     }
 }
@@ -989,13 +980,19 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         return {step, join(source.state_function(), parameters)};
     }();
     const auto& step = numerical.step;
-    if (semantics == Semantics::LOWER &&
-        (!step.has_reach_models() || !step.has_evolve_model()))
-        throw std::invalid_argument(
-            "Hybrid inclusion LOWER requires structured reach and endpoint models");
-    const auto applied = EvolutionDetail::apply_integration_step(source, step, numerical.arguments, semantics,
-                                                                 this->_box_integrator_ptr ? EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES
-                                                                                           : EvolutionDetail::IntegrationStepRepresentation::REQUIRE_STRUCTURED);
+    // First-order boxes and selected-input structured models both enclose
+    // the original inclusion flow. A LOWER box remains an OUTER enclosure:
+    // it contains the continuation of the incoming reachable subset, not an
+    // INNER approximation. The existing event/flow proof below decides
+    // whether that subset can be published as a legal hybrid continuation.
+    const auto representation =
+        this->_box_integrator_ptr
+          ? (semantics == Semantics::LOWER
+               ? EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES
+               : EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES)
+          : EvolutionDetail::IntegrationStepRepresentation::REQUIRE_STRUCTURED;
+    const auto applied = EvolutionDetail::apply_integration_step(
+        source, step, numerical.arguments, semantics, representation);
     const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
     if (semantics == Semantics::LOWER) {
         if (EvolutionDetail::try_publish_lower_urgent_crossing(

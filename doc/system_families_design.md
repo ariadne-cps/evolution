@@ -4776,3 +4776,16 @@ uncertain-arrival negative tests remain unchanged.
 workflows succeed; the earlier v7.46/v7.47 commits had no CI runs
 attached as of the last check and cannot be called validated.
 The four hybrid LOWER cells remain partial. Format stays deferred.
+
+## v7.49 — Roll back duplicated PERMISSIVE tube code and audit native ODAE event handling
+
+**Classification: architectural duplication in v7.48.** The autonomous native validated ODAE hybrid path has already handled PERMISSIVE resets over a full local integration tube, in both semantic requests, using the common event policy and local flow-patch machinery:
+`_evolution_step` computes `FlowFunctionModel`, `analyze_crossings` and `estimate_hybrid_timing`; `_apply_evolution_step` constructs event candidates through `make_jump_candidate`; `jump_guard_capability` chooses `TUBE_ACTIVATION` for `PERMISSIVE`; `tube_candidate` applies the original flow reach step, `activate_tube` restricts its guard, and `apply_transition_reset` uses the original reset with retained timing and provenance. This route predates v7.48.
+
+The v7.48 independent `publish_lower_permissive_reach_resets` routine duplicated this policy with a different sufficient certificate and different step result geometry. It was not an appropriate general completion strategy. Its new test would also conflict with already established event-time/continuation checks until a unified approach explicitly preserves existing behavior. This commit **withdraws v7.48** by restoring the v7.47 versions of only the four affected production/test files, preserving the v7.46 IMPACT first-crossing work and v7.47 terminal-event ordering. No existing architectural test is relaxed or replaced.
+
+**Next implementation direction.** Reuse the original validated ODAE event policy, guard and reset handlers across ODAI and explicitly timed/parameterized ODAE, adapting only the numerical flow representation where required: their `AppliedIntegrationStep` may have structured input-coordinate models or rigorous outer boxes, not the single autonomous state-only local flow patch required by Lie-derivative/crossing-time machinery. Sharing the *event semantics and transition execution* does not mean falsely claiming equivalent numerical crossing evidence. Any LOWER branch still needs the exact canonical nonempty-reachable-subset proof and full admissible input histories. Do not introduce extra PERMISSIVE/URGENT event engines or fictitious priorities.
+
+**Document synchronization.** The standalone user's cumulative `multifunction_design.md` had not been updated after the v7.40 checkpoint even though this GitHub journal was. Restore that master as an actual artifact from the latest v7.40 copy, documenting v7.41–v7.49, commit SHAs, supported/unsupported behavior, and the fact that only v7.45 has completed all five CI workflows. Future changes must update both documents, not silently substitute the journal for the user's master.
+
+**Acceptance.** v7.49 remains candidate until its own five functional CI workflows succeed; as of audit v7.46–v7.48 had none visible. Do not promote the four partial hybrid LOWER family matrix entries. Format remains deferred as requested.

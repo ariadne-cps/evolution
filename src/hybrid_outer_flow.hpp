@@ -54,15 +54,16 @@ Void publish_lower_permissive_endpoint_resets(
     const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&, const Enclosure& evolved,
     const Map<DiscreteEvent, TransitionData>&, const Real& final_time, HybridEvolutionStepResult&);
 
-/** @brief Publish a LOWER URGENT crossing only with universal certificates.
- *  Requires one complete structured tube, a strictly inactive source guard,
- *  a nonnegative whole endpoint guard, an endpoint entirely within the
- *  final horizon and exclusion of every competing blocker over the tube.
- *  The common reset retains the nonempty
- *  reached first-crossing subset, including with measurable inputs.
- *  False leaves result unchanged; IMPACT direction is not inferred.
+/** @brief Publish certified LOWER first contacts for URGENT or IMPACT.
+ *  Requires a complete rigorous reach tube, strictly negative whole
+ *  source guard, nonnegative whole endpoint guard, a valid time horizon,
+ *  and all competing blockers excluded throughout the tube.
+ *  Continuity then proves a first contact; IMPACT first entry has
+ *  nonnegative incoming direction, including possible zero derivative.
+ *  Neither arbitrary inputs nor numerical children are selected;
+ *  possible tangencies alone do not authorize a LOWER transition.
  */
-bool try_publish_lower_urgent_crossing(
+bool try_publish_lower_certified_crossings(
     const HybridEnclosure&, const AppliedIntegrationStep&,
     const Map<DiscreteEvent, TransitionData>&, const Real& final_time, double processed_time,
     HybridEvolutionStepResult&);

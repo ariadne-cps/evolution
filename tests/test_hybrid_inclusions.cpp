@@ -1098,6 +1098,107 @@ class TestHybridInclusions : public Testing::ContextFixture {
         }
     }
 
+    Void test_lower_inclusion_certified_impact_crossing() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x"), u("u"), p("p");
+        const TimeVariable t;
+        const DiscreteEvent event("certified_impact");
+        const RealVariablesBox inputs({Real(-0.125_x) <= u <= Real(0.125_x)});
+
+        // All admitted physical parameter and input histories cross
+        // x=1/64 from below within one 1/32 numerical step.
+        for (bool timed: {false, true})
+            for (bool boxes: {false, true})
+                for (bool tree: {false, true}) {
+                    ContinuousTimeHybridAutomaton system;
+                    const RealVariablesBox parameters = timed
+                      ? RealVariablesBox({1 <= p <= 2}) : RealVariablesBox();
+                    if (timed)
+                        system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                            {dot(x) = p + u + t}, inputs, parameters, t));
+                    else
+                        system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                            {dot(x) = 1 + u}, inputs));
+                    system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                        {dot(x) = 0}, parameters,
+                        timed ? std::optional<RealVariable>(t) : std::nullopt));
+                    system.new_transition(source, event, target,
+                        {next(x) = x + 2}, x >= Real(0.015625_x), EventKind::IMPACT);
+
+                    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                    if (boxes)
+                        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    else
+                        evolver.set_integrator(
+                            TaylorPicardIntegrator(step_maximum_error = 1e-7),
+                            ConstantApproximation(), ConstantApproximation());
+                    evolver.configuration().set_maximum_step_size(0.03125);
+                    evolver.configuration().set_enable_reconditioning(false);
+                    if (tree)
+                        evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+
+                    const auto initial = evolver.enclosure(HybridExactBox(
+                        source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                    const auto orbit = evolver.orbit(
+                        initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                    const auto& final = orbit.final()[0u];
+                    ARIADNE_TESTING_PROVE(final.location() == target);
+                    ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                    ARIADNE_TESTING_PROVE(final.previous_events()[0u] == event);
+                    ARIADNE_TESTING_PROVE(subset(
+                        ExactIntervalType(2.015625_x, 2.015625_x),
+                        cast_exact_interval(final.state_bounding_box()[0u])));
+                    ARIADNE_TESTING_PROVE(
+                        final.time_range().lower_bound().raw().get_d() >= 0.0);
+                    ARIADNE_TESTING_PROVE(
+                        final.time_range().upper_bound().raw().get_d() <= 0.03125);
+                    if (timed) {
+                        const auto& continuous = final.continuous_set();
+                        ARIADNE_TESTING_EXPECT_EQUAL(
+                            continuous.constant_parameter_space(), RealSpace({p}));
+                        ARIADNE_TESTING_PROVE(subset(
+                            ExactIntervalType(1, 2),
+                            cast_exact_interval(continuous.constant_parameter_function(1u)
+                                                    .get(0u).range())));
+                    }
+                    // A structured method retains INPUT axes, whereas a
+                    // rigorous box integrator may use independent ERROR
+                    // axes to enclose every input without selecting one.
+                    bool saw_input = false, saw_error = false;
+                    const auto& continuous = final.continuous_set();
+                    for (SizeType i = 0u; i != continuous.number_of_parameters(); ++i) {
+                        if (continuous.variable_kinds()[i] == EnclosureVariableKind::ERROR)
+                            saw_error = true;
+                        if (continuous.variable_kinds()[i] != EnclosureVariableKind::INPUT)
+                            continue;
+                        saw_input = true;
+                        ARIADNE_TESTING_PROVE(
+                            continuous.parameter_domain()[i].lower_bound().raw().get_d() <= -0.125);
+                        ARIADNE_TESTING_PROVE(
+                            continuous.parameter_domain()[i].upper_bound().raw().get_d() >= 0.125);
+                    }
+                    ARIADNE_TESTING_PROVE(boxes ? saw_error : saw_input);
+                    ARIADNE_TESTING_PROVE(initial.previous_events().empty());
+                }
+
+        // Boundary-only contact with sign-indefinite free inputs is not
+        // certified, even though an UPPER IMPACT candidate may exist.
+        ContinuousTimeHybridAutomaton undecidable;
+        undecidable.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+            {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+        undecidable.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        undecidable.new_transition(source, event, target,
+            {next(x) = x + 2}, x >= 0, EventKind::IMPACT);
+        HybridContinuousTimeEvolver<ValidatedTag> rejected(undecidable);
+        rejected.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
+                                ZeroApproximation(), ConstantApproximation());
+        ARIADNE_TESTING_EXPECT_THROWS(
+            std::invalid_argument,
+            rejected.orbit(HybridExactBox(source, RealSpace({x}),
+                ExactBoxType({{0, 0}})), HybridTime(0.125_x, 1), Semantics::LOWER));
+    }
+
     Void test_lower_inclusion_crossing_requires_universal_certificates() {
         const DiscreteLocation source(1), target(2), alternate(3);
         const RealVariable x("x"), u("u");
@@ -1772,6 +1873,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_reset_beside_uncertain_progress);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_permissive_reset_requires_whole_source_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_urgent_crossing);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_impact_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_permissive_endpoints_keep_flow_and_all_certain_resets);

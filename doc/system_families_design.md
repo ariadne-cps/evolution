@@ -4607,3 +4607,54 @@ Only `tests/test_hybrid_constant_parameters.cpp` and this cumulative
 design journal are edited. The hybrid LOWER family matrix remains
 **4 complete + 4 partial**. Exact-SHA functional CI acceptance is
 still required; Format is postponed as requested.
+
+
+## v7.46 — Native hybrid continuous LOWER IMPACT first-contact certificate (candidate)
+
+**Missing general functionality.** Shared validated hybrid continuous
+UPPER already handles IMPACT candidates, and LOWER already proves URGENT
+first-crossings. However LOWER previously discarded IMPACT even when a
+legal real first contact was constructively implied by the same complete
+numerical reach tube. No new integrator, witness-sampling procedure,
+guard priority or performance optimization is required.
+
+**Original dynamics and mathematical justification.** Let an actual
+nonempty reached subset S_L be enclosed by the current LOWER source.
+Both numerical solvers enclose the original inclusion trajectories for
+the *entire* admissible input domain and all carried parameter histories.
+If a given guard g is strictly negative over the complete initial
+source, nonnegative over the complete hypothetical uninterrupted
+endpoint, the endpoint lies within the requested horizon, and every
+other blocking guard is excluded on the whole rigorous reach tube,
+continuity forces a first legal contact g=0. A contact approached from
+g<0 has nonnegative incoming direction (possibly exactly zero), as
+required by IMPACT. For measurable inputs, constant admissible input
+histories are genuine trajectories; the numerical certificate does not
+sample or freeze them. The original guard-equality restriction and
+reset image retain a nonempty reachable subset inside an outer
+validated enclosure E_L. A possible grazing contact without this
+universal start/endpoint sign certificate is still not accepted.
+No arbitrary LOWER subdivision, input choice or false INNER guarantee.
+
+**Code.** Rename the existing common
+`try_publish_lower_urgent_crossing` to
+`try_publish_lower_certified_crossings` and admit `IMPACT` as well as
+`URGENT`. Both the hybrid continuous inclusion and equation branches
+reuse it. All preexisting start, endpoint, whole-tube competitor, time
+horizon, exact guard and target reset checks remain unchanged.
+No UPPER policy or physical vector field is altered.
+
+**Tests.** The included positive IMPACT model has x'=1+u(t),
+u in [-1/8,1/8], or x'=p+u(t)+t with p in [1,2], and starts at x=0.
+All trajectories cross the guard x>=1/64 within the first 1/32.
+Test eight combinations of autonomous/clocked-parameterized, structured/
+first-order-box integrators, and flat/tree schedulers. Verify exact
+x'=129/64 contact-reset witness, event provenance, time, constant p
+binding and all explicit INPUT axes when structured; box certificates
+may instead represent the same complete input coverage through
+outer ERROR axes. A sign-indefinite boundary-only IMPACT stays rejected.
+All previous tangency rejection and UPPER coverage tests remain.
+
+**Acceptance gate.** All five functional CI workflows must pass on this
+commit. No hybrid LOWER family is promoted yet (4 complete + 4
+partial); Format is deliberately deferred.

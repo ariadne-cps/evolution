@@ -264,15 +264,13 @@ Void publish_outer_jump_candidates(
         if (!transition_policy(transition.event_kind).activates_reset)
             continue;
         HybridEnclosure candidate = reach;
-        if (transition.event_kind == EventKind::IMPACT) {
-            // Every admissible impact, including a zero-derivative contact,
-            // lies on g=0. Retain the entire boundary intersection: arbitrary
-            // measurable inputs need not supply a unique directional value.
-            // Inward or repeated contacts may remain spurious UPPER jumps.
-            candidate.new_guard(transition.event, transition.guard_function, transition.source_arguments);
-        } else {
-            candidate.new_activation(transition.event, transition.guard_function, transition.source_arguments);
-        }
+        // Reuse exactly the original native ODAE source/tube activation:
+        // an active-side guard for URGENT/PERMISSIVE, an equality boundary
+        // for IMPACT. The numerical producer supplies the complete tube.
+        // UPPER may still include spurious impacts; arbitrary measurable
+        // inputs do not supply a unique Lie-derivative direction.
+        restrict_reach_jump_candidate(
+            candidate, transition, transition.event_kind == EventKind::IMPACT);
         if (possibly(candidate.time_range().upper_bound() > final_time))
             candidate.bound_time(final_time);
         if (definitely(candidate.is_empty()))

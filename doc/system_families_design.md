@@ -4789,3 +4789,52 @@ The v7.48 independent `publish_lower_permissive_reach_resets` routine duplicated
 **Document synchronization.** The standalone user's cumulative `multifunction_design.md` had not been updated after the v7.40 checkpoint even though this GitHub journal was. Restore that master as an actual artifact from the latest v7.40 copy, documenting v7.41–v7.49, commit SHAs, supported/unsupported behavior, and the fact that only v7.45 has completed all five CI workflows. Future changes must update both documents, not silently substitute the journal for the user's master.
 
 **Acceptance.** v7.49 remains candidate until its own five functional CI workflows succeed; as of audit v7.46–v7.48 had none visible. Do not promote the four partial hybrid LOWER family matrix entries. Format remains deferred as requested.
+
+
+## v7.50 — Reuse original ODAE event activation across numerical hybrid families
+
+**Direct implementation comparison.** The native autonomous ODAE
+`activate_source`, `activate_tube` and `boundary_entry` already
+restrict a candidate to the actual transition guard; clocked/physical
+parameter ODAE and ODAI UPPER were reproducing this inside
+`publish_outer_jump_candidates` with separate conditionals.
+The ODAE path obtains a `FlowFunctionModel` and can also certify
+first entry/guard maxima; alternative clocked/inclusion paths instead
+receive structured/box `AppliedIntegrationStep` enclosures.
+Those numerical differences are genuine; the post-integration
+guard-side restriction and original reset semantics are not.
+
+**Minimal reuse, no new event engine.** Expose one common operation
+`restrict_reach_jump_candidate` in the EXISTING
+`hybrid_transition_handlers` module and route the three original
+ODAE handlers and the alternative UPPER outer-reach publisher through
+it. The current `TransitionData::source_arguments` selects the
+correct correlated state/auxiliary/input layout. Non-IMPACT candidates
+use the original `restrict_source_guard` (`g>=0`); IMPACT boundary
+candidates use the original equality `new_guard` (`g=0`). The
+existing `jump_guard_capability` still selects FIRST_ENTRY,
+TUBE_ACTIVATION, BOUNDARY, etc. wherever rigorous autonomous
+flow evidence is available. This change does not fabricate such
+evidence for an input inclusion or claim it is an INNER enclosure.
+Both UPPER and LOWER retain their existing numerical and
+first-entry certificate policies. The previous independent v7.48
+PERMISSIVE reach-reset routine remains WITHDRAWN.
+
+**Comparative regression.** For the same guard `x>=1/64` and
+PERMISSIVE reset `x'=x+2`, compare native ODAE autonomous, ODAE
+with explicit clock, structured-input ODAI and rigorous-box ODAI.
+The declared physical flows are `x'=1` and `x'=1+u(t)`,
+`u in [-1/8,1/8]`. Check both semantics, both flat/tree backends,
+a complete no-jump continuation and legal reset at the proper
+location with event history; the exact endpoint trajectory
+`x'=2+1/32` must appear in each validated outer reset.
+UPPER also must contain the valid intermediate optional jump
+`x'=2+1/64`; LOWER may retain the stricter existing endpoint
+witness until a rigorous shared source/tube correspondence is
+established. No existing test is weakened.
+
+**Status.** No matrix promotion: 4 LOWER native families complete,
+4 hybrid families partial. This is code sharing and parity
+verification before further missing simulator operations, not an
+optimization or an independent event-path invention.
+Requires all five exact-SHA CI workflows. Format remains deferred.

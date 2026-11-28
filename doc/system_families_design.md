@@ -4485,3 +4485,63 @@ remain registered and unchanged.
 cell until the full five exact-SHA functional workflows succeed and
 remaining native capability gaps are independently closed. As requested,
 `Format` is postponed. This refactor does not alter System or Integration.
+
+
+## v7.43 — First-order rigorous boxes for hybrid continuous inclusion LOWER
+
+**General missing numerical capability.** The native hybrid continuous
+`OrdinaryDifferentialAlgebraicInclusion` validated evolver accepted
+`FirstOrderMultifunctionIntegrator` for UPPER, but rejected it for LOWER
+before numerical evolution, even when every required guard/invariant
+certificate could be proven by its rigorous reach/endpoint boxes. The
+ordinary continuous inclusion LOWER box bridge was completed in v7.38;
+its same numerical flow is reused here. This is a solver-level
+implementation, not a guard-specialization or a new witness-selection
+policy.
+
+**Proof and exact behavior.** Let `S_L` be the original nonempty reached
+subset of the hybrid source enclosure. The validated first-order
+integration step computes outer reach and endpoint boxes enclosing all
+solutions of the original inclusion from the source and over the declared
+whole input box. In particular, these boxes contain the continuation
+of `S_L`. `apply_integration_step(..., LOWER,
+ALLOW_BOX_LOWER_ENCLOSURES)` retains the source's constraints, time,
+physical parameters and history, and introduces independent numerical
+`ERROR` axes around the full outer boxes. It does **not** claim an
+INNER approximation or make an input choice.
+
+The same shared `lower_flow_step_certified` examines the entire
+validated box reach tube; if an INVARIANT, URGENT, PROGRESS or IMPACT
+blocker is not universally discharged, uninterrupted LOWER flow
+is not published. The same `try_publish_lower_urgent_crossing`
+requires strictly negative whole-source start, nonnegative entire
+endpoint and exclusion of all other blockers; a continuous trajectory
+then has a first crossing represented inside the rigorous outer tube.
+`publish_lower_permissive_endpoint_resets` retains the no-jump branch
+and admits only universally guard-true, target-invariant-certified
+optional resets. Neither routine is loosened for boxes. The verified
+numerical map and the event policy are identical for both integrators;
+only the enclosure representation changes.
+
+**Code.** Remove the unconditional structured-only LOWER gate in
+`_validate_mode`; dispatch the shared integration bridge with
+`ALLOW_BOX_LOWER_ENCLOSURES` when the first-order box method is selected
+and LOWER is requested, or its existing UPPER permission for UPPER.
+Structured selected-input integration remains unchanged. This extends
+also to clocked and constant-parameter modes through existing
+`compute_clocked_inclusion_step` and model parameter binding; no
+converters or new physical dynamics are added.
+
+**Regression.** The previous unsupported zero- and positive-horizon
+box LOWER expectations become positive in event-free modes. The new
+architectural suite checks invariant-certified entire box tubes,
+rejection of a universally unsafe invariant flow, and both
+uninterrupted progression and a legal PERMISSIVE reset. Existing
+UPPER and structured LOWER test paths, input histories and event
+certificate boundaries remain in place. No independent subbox/input
+sampling or artificial event priority is introduced.
+
+**Status:** Candidate until Ubuntu, macOS, Windows, Coverage and
+Sanitizers pass on exact SHA. The four hybrid LOWER family entries
+remain **partial** pending a complete supported-behavior audit.
+`Format` remains deferred per user instruction.

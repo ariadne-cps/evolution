@@ -526,16 +526,33 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(full_inputs >= 4u);
         ARIADNE_TESTING_EXPECT_EQUAL(initial.continuous_set().number_of_parameters(), 1u);
 
-        // A box-only method has not yet been audited for the hybrid LOWER
-        // invariant, event and crossing certificates, so it remains rejected
-        // independently of ordinary event-free box continuation.
+        // The box integrator now provides the same legal inclusion flow
+        // under LOWER. Its independent ERROR axes are conservative outer
+        // numerical coordinates, never selected input samples.
         HybridContinuousTimeEvolver<ValidatedTag> box_evolver(system);
         box_evolver.set_integrator(FirstOrderMultifunctionIntegrator());
-        const auto zero = HybridTime(0u, 1);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      box_evolver.orbit(initial, zero, Semantics::LOWER));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      box_evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+        box_evolver.configuration().set_maximum_step_size(0.03125);
+        const auto zero = box_evolver.orbit(initial, HybridTime(0u, 1), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(zero.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(zero.final()[0u].previous_events().empty());
+        const auto box_lower = box_evolver.orbit(
+            initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(box_lower.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(box_lower.reach().size() >= 4u);
+        const auto& box_final = box_lower.final()[0u];
+        ARIADNE_TESTING_PROVE(box_final.location() == q);
+        ARIADNE_TESTING_PROVE(box_final.previous_events().empty());
+        ARIADNE_TESTING_PROVE(subset(
+            ExactBoxType({{-0.25_x, 0.25_x}}),
+            cast_exact_box(box_final.state_bounding_box())));
+        ARIADNE_TESTING_PROVE(subset(
+            cast_exact_interval(box_final.time_range()),
+            ExactIntervalType(0.125_x, 0.125_x)));
+        bool saw_outer_error = false;
+        for (const auto kind: box_final.continuous_set().variable_kinds())
+            saw_outer_error = saw_outer_error || kind == EnclosureVariableKind::ERROR;
+        ARIADNE_TESTING_PROVE(saw_outer_error);
+        ARIADNE_TESTING_EXPECT_EQUAL(initial.continuous_set().number_of_parameters(), 1u);
     }
 
     Void test_lower_inclusion_ignores_optional_jump_but_rejects_blockers() {
@@ -1574,6 +1591,74 @@ class TestHybridInclusions : public Testing::ContextFixture {
             }
     }
 
+    Void test_box_lower_inclusion_certified_hybrid_events() {
+        const DiscreteLocation source(1), destination(2);
+        const RealVariable x("x"), u("u");
+        const DiscreteEvent invariant("safe"), jump("optional");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                    {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+        system.new_mode(destination, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        system.new_invariant(source, x <= 0, invariant);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+        evolver.configuration().set_maximum_step_size(0.03125);
+
+        // A rigorously outer box tube is universally invariant-valid:
+        // every original solution from x=-1 is still inside the result.
+        const auto safe = HybridExactBox(
+            source, RealSpace({x}), ExactBoxType({{-1.0_x, -1.0_x}}));
+        const auto lower = evolver.orbit(safe, HybridTime(0.125_x, 1), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(lower.final()[0u].location() == source);
+        ARIADNE_TESTING_PROVE(subset(
+            ExactBoxType({{-1.125_x, -0.875_x}}),
+            cast_exact_box(lower.final()[0u].state_bounding_box())));
+
+        // x=0 is not an admissible universal tube certificate for x<=0
+        // with independent inputs [-1,1]. Do not select an input to pass.
+        const auto boundary = HybridExactBox(
+            source, RealSpace({x}), ExactBoxType({{0.0_x, 0.0_x}}));
+        ARIADNE_TESTING_EXPECT_THROWS(
+            std::invalid_argument,
+            evolver.orbit(boundary, HybridTime(0.125_x, 1), Semantics::LOWER));
+
+        // A PERMISSIVE event with a universally true guard and valid
+        // invariant gives both no-jump flow and independently reset
+        // successors through the same box integration map.
+        ContinuousTimeHybridAutomaton optional;
+        optional.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                      {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+        optional.new_mode(destination, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        optional.new_transition(source, jump, destination, {next(x) = x + 3},
+                                x >= 0, EventKind::PERMISSIVE);
+        HybridContinuousTimeEvolver<ValidatedTag> both(optional);
+        both.set_integrator(FirstOrderMultifunctionIntegrator());
+        both.configuration().set_maximum_step_size(0.03125);
+        const auto both_orbit = both.orbit(
+            HybridExactBox(source, RealSpace({x}),
+                           ExactBoxType({{1.0_x, 1.0_x}})),
+            HybridTime(0.125_x, 2), Semantics::LOWER);
+        bool saw_flow = false;
+        bool saw_jump = false;
+        for (const auto& final: both_orbit.final()) {
+            if (final.location() == source) {
+                saw_flow = true;
+                ARIADNE_TESTING_PROVE(final.previous_events().empty());
+                ARIADNE_TESTING_PROVE(subset(
+                    ExactBoxType({{0.875_x, 1.125_x}}),
+                    cast_exact_box(final.state_bounding_box())));
+            } else if (final.location() == destination) {
+                saw_jump = true;
+                ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                ARIADNE_TESTING_PROVE(final.previous_events()[0u] == jump);
+            } else {
+                ARIADNE_TESTING_REQUIRE(false);
+            }
+        }
+        ARIADNE_TESTING_PROVE(saw_flow && saw_jump);
+    }
+
     Void test_lower_empty_constrained_source_does_not_require_guard_evidence() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), u("u");
@@ -1617,7 +1702,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, HybridTime(0u, 1), Semantics::UPPER));
         evolver.set_integrator(FirstOrderMultifunctionIntegrator());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, HybridTime(0u, 1), Semantics::LOWER));
+        ARIADNE_TESTING_REQUIRE(
+            evolver.orbit(initial, HybridTime(0u, 1), Semantics::LOWER).final().size() == 1u);
         evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-6));
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::UPPER));
         // State-only invariants are now supported as necessary outer
@@ -1627,7 +1713,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
         guarded.set_integrator(FirstOrderMultifunctionIntegrator());
         const auto initially_valid = guarded.orbit(initial, HybridTime(0u, 1), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(initially_valid.final().size() > 0u);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, guarded.orbit(initial, HybridTime(0u, 1), Semantics::LOWER));
+        ARIADNE_TESTING_REQUIRE(
+            guarded.orbit(initial, HybridTime(0u, 1), Semantics::LOWER).final().size() == 1u);
         // A state invariant does not establish a certified entry time or
         // LOWER reset capability; possible UPPER jumps use guarded reach.
         const DiscreteLocation target(2);
@@ -1653,7 +1740,12 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(timed_parameters.final().size() == 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(timed_parameters.final()[0u].continuous_set().constant_parameter_space(), RealSpace({p}));
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(timed_parameters.final()[0u].continuous_set().constant_parameter_function(1u).get(0u).range()), ExactIntervalType(0, 1)));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, timed_evolver.orbit(initial, HybridTime(0u, 1), Semantics::LOWER));
+        const auto timed_lower_zero = timed_evolver.orbit(
+            initial, HybridTime(0u, 1), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(timed_lower_zero.final().size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(
+            timed_lower_zero.final()[0u].continuous_set().constant_parameter_space(),
+            RealSpace({p}));
     }
 };
 
@@ -1673,6 +1765,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_structured_lower_inclusion_preserves_complete_input_flow);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_ignores_optional_jump_but_rejects_blockers);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_whole_tube_invariants);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_box_lower_inclusion_certified_hybrid_events);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_empty_constrained_source_does_not_require_guard_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certainly_inactive_blockers);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_full_source_urgent_reset_without_flow);

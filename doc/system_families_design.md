@@ -4712,3 +4712,67 @@ reported as of this audit despite its correctly updated PR head;
 do not infer success from that. This v7.47 checkpoint requires all
 five workflows on its **own SHA**, and until then remains a candidate.
 Four hybrid LOWER family entries remain partial. Format is deferred.
+
+
+## v7.48 — Complete certified PERMISSIVE reset-time families in hybrid continuous LOWER
+
+**Original dynamics and represented reachable subset.** For ordinary
+continuous equations and bounded-input inclusions inside a hybrid
+mode, both semantics evolve the ORIGINAL flow with their configured
+rigorous integrator. A nonempty source reachable subset S_L continues
+through a complete validated reach tube E_L. The existing universal
+LOWER flow certificate excludes all active blocking events and proves
+all source invariants over the ENTIRE tube. Optional PERMISSIVE resets
+are genuine independent trajectories, not required to fire.
+
+**Missing general operation.** The previous LOWER outer-flow bridge
+could publish optional resets only at the end of each validated step.
+When a PERMISSIVE guard holds for a complete interval, however, there
+are legal transitions at every actual intermediate time, a family the
+simulator did not represent. This is native hybrid transition semantics,
+not an optimization or a special-case guard refinement.
+
+**Rigorous proof.** Suppose there is exactly one complete validated
+reach tube for the original time step, its entire time interval is
+within the caller's horizon, the entire tube satisfies a PERMISSIVE
+guard, and the reset image satisfies every target invariant over that
+entire tube. A real trajectory from nonempty S_L exists at every
+intermediate time; it can optionally take the transition there. Thus
+the image of the complete tube through the exact original reset
+contains a nonempty subset of actually reachable reset states, with
+all switching times and complete admissible input histories still
+represented symbolically. The numerical tube/reset are OUTER; this
+does not choose a switching time or admissible input. A multipart
+representation is not independently split into purported witnessed
+LOWER children. If either complete-tube guard or target certificate
+fails, retain the previous independent certain-ENDPOINT reset where
+its own guard and target proof succeeds. UPPER is unchanged.
+
+**Implementation.** Extend the common
+`publish_lower_permissive_endpoint_resets` routine to
+`publish_lower_permissive_reach_resets`, taking the already computed
+`AppliedIntegrationStep`. Reuse the same target-invariant proof.
+Prefer one complete reach-tube reset when universally certified;
+otherwise fall back to the previous endpoint-only reset. Preserve
+no-jump results and credit the shared continuous prefix just once.
+Both native equation and inclusion branches, selected-input structured
+and first-order rigorous box integrators, flat and tree backends use
+this single implementation. No new numerical solver, sampling policy,
+INPUT-box restriction or event priority.
+
+**Architecture test.** For x'=1 or x'=1+u(t),
+u in [-1/8,1/8], begin at x=0 with PERMISSIVE guard x>=-1,
+reset x'=x+2, target invariant x<=3 and horizon 1/32 with a
+single-event stop. Verify the no-jump final at exactly 1/32 AND a
+target reset enclosure containing the real intermediate reset
+(t=1/64, x'=2+1/64) in the SAME branch, preserving event identity.
+The immediate (t=0) and endpoint (t=1/32) branches cannot pass
+this test alone. Cover three numerical families (equation Taylor,
+inclusion structured, inclusion rigorous box) on both flat/tree
+backends. Existing non-universal guard, target-invariant and
+uncertain-arrival negative tests remain unchanged.
+
+**Acceptance:** Candidate until all five exact-commit functional CI
+workflows succeed; the earlier v7.46/v7.47 commits had no CI runs
+attached as of the last check and cannot be called validated.
+The four hybrid LOWER cells remain partial. Format stays deferred.

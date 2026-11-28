@@ -67,75 +67,46 @@ bool lower_flow_step_certified(
     return true;
 }
 
-Void publish_lower_permissive_reach_resets(
+Void publish_lower_permissive_endpoint_resets(
     const ContinuousTimeHybridAutomatonInterface& system,
-    const HybridEnclosure& initial, const AppliedIntegrationStep& applied,
+    const HybridEnclosure& initial, const Enclosure& evolved,
     const Map<DiscreteEvent, TransitionData>& transitions,
     const Real& final_time, HybridEvolutionStepResult& result) {
-    // The entire uninterrupted physical flow has already passed the
-    // LOWER invariant and competing-blocker certificate. PERMISSIVE is
-    // optional, so a new reset must never replace the no-jump branch.
+    // The caller has already certified the entire uninterrupted prefix.
+    // An endpoint reset is optional and cannot replace the no-jump branch.
     HybridEnclosure endpoint = initial;
-    endpoint.replace_continuous_set(applied.evolved);
+    endpoint.replace_continuous_set(evolved);
     if (!definitely(endpoint.time_range().upper_bound() <= final_time))
         return;
-
     bool published = false;
     for (const auto& entry: transitions) {
         const auto& transition = entry.second;
-        if (transition.event_kind != EventKind::PERMISSIVE)
+        if (transition.event_kind != EventKind::PERMISSIVE ||
+            classify_initial_guard(endpoint, transition) != HybridInitialGuardActivation::FULL_SOURCE)
             continue;
-
-        // Preserve the original target-mode invariant certificate for
-        // every possible reset time. Restricting a target outer image to
-        // an invariant alone would not prove a surviving LOWER witness.
-        const auto publish = [&](const HybridEnclosure& source) {
-            HybridEnclosure reset = source;
-            apply_transition_reset(reset, transition);
-            for (const auto& target_entry: outer_flow_transitions(system, transition.target)) {
-                const auto& predicate = target_entry.second;
-                if (predicate.event_kind == EventKind::INVARIANT &&
-                    !lower_flow_predicate_certified(reset, predicate))
-                    return false;
+        HybridEnclosure reset = endpoint;
+        apply_transition_reset(reset, transition);
+        bool target_valid = true;
+        for (const auto& target_entry: outer_flow_transitions(system, transition.target)) {
+            const auto& predicate = target_entry.second;
+            if (predicate.event_kind == EventKind::INVARIANT &&
+                !lower_flow_predicate_certified(reset, predicate)) {
+                target_valid = false;
+                break;
             }
-            result.record_reach(source);
-            result.record_intermediate(reset);
-            result.transition_to(reset, transition.event, transition.event_kind);
-            return true;
-        };
-
-        // When one complete validated tube satisfies the optional guard
-        // throughout, every reached trajectory may legally reset at ANY
-        // instant of that interval. Keep its full time/input chart and
-        // publish the whole reset family rather than choosing a time.
-        // A multipart reach is not independently a witnessed LOWER child;
-        // retain the established endpoint rule for that representation.
-        bool emitted_tube = false;
-        if (applied.reach.size() == 1u) {
-            HybridEnclosure tube = initial;
-            tube.replace_continuous_set(applied.reach.front());
-            if (definitely(tube.time_range().upper_bound() <= final_time) &&
-                classify_initial_guard(tube, transition) ==
-                    HybridInitialGuardActivation::FULL_SOURCE)
-                emitted_tube = publish(tube);
         }
-        if (emitted_tube) {
-            published = true;
+        // A necessary target-invariant restriction of an outer image
+        // cannot prove that the actually reached subset survives it.
+        if (!target_valid)
             continue;
-        }
-
-        // This preexisting endpoint certificate is independently valid
-        // if the whole-tube guard/target proof does not succeed. Do not
-        // lose a legal endpoint reset by demanding an earlier jump.
-        if (classify_initial_guard(endpoint, transition) !=
-            HybridInitialGuardActivation::FULL_SOURCE)
-            continue;
-        if (publish(endpoint))
-            published = true;
+        result.record_reach(endpoint);
+        result.record_intermediate(reset);
+        result.transition_to(reset, transition.event, transition.event_kind);
+        published = true;
     }
     if (published)
         result.stop_reason = HybridEvolutionStopReason::NONE;
-    // Account for the common continuous prefix only once.
+    // continuous_evolution_time belongs to the shared prefix, counted once.
 }
 
 bool try_publish_lower_certified_crossings(

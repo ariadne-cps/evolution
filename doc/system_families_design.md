@@ -4545,3 +4545,32 @@ sampling or artificial event priority is introduced.
 Sanitizers pass on exact SHA. The four hybrid LOWER family entries
 remain **partial** pending a complete supported-behavior audit.
 `Format` remains deferred per user instruction.
+
+
+## v7.44 — Hybrid IMPACT tangency regression after enabling LOWER box integration
+
+**CI feedback on v7.43** (`8f19939faadf3bb4290d5ca8b2c80fd2a3df8159`):
+Ubuntu and macOS Debug compiled the evolver and tests, but reported a
+failing expectation in
+`test_hybrid_inclusion_impacts::tangency_with_structured_and_box_methods_and_both_backends`.
+The test had asserted that `FirstOrderMultifunctionIntegrator` must
+throw on `orbit(..., HybridTime(0,1), LOWER)`. That was a deliberate
+*old capability rejection*, superseded by the v7.43 general integration
+support. Classification: stale test expectation, not a proved numerical
+bug; no simulation logic is changed by this correction.
+
+For both selected-approximation and rigorous-box integrators, on both
+flat and tree schedulers, the corrected test checks the zero-horizon
+LOWER final enclosure explicitly: original source mode, no event,
+exact physical initial state contained in its outer state bounding box
+and global time exactly zero. The mathematically separate
+positive-horizon tangency case still **must reject** an uncertified
+LOWER continuation: a possible grazing IMPACT event cannot be
+manufactured from a UPPER outer intersection, and no input is sampled.
+The existing full UPPER tangent/contact coverage is unchanged.
+
+This change only updates the original architectural regression; no
+guard priority, numerical integrator, stepping, approximation,
+capability matrix or behavior of System/Integration is modified.
+Candidate pending all five functional exact-SHA CI workflows.
+Format is deferred at the user's request.

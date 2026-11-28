@@ -256,36 +256,32 @@ class TestHybridInclusionImpacts : public Testing::ContextFixture {
                     ARIADNE_TESTING_PROVE(final.previous_events().empty());
                 }
                 // At t=0, g=y-x^2=-1/256 is strictly negative.
-                // The structured method may retain the WHOLE initial
-                // LOWER source. A box-only outer integrator is not yet
-                // authorised for hybrid event and crossing certificates.
-                if (boxes) {
-                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                                  evolver.orbit(initial, HybridTime(0u, 1), Semantics::LOWER));
-                } else {
-                    const auto lower_zero = evolver.orbit(
-                        initial, HybridTime(0u, 1), Semantics::LOWER);
-                    ARIADNE_TESTING_REQUIRE(lower_zero.final().size() == 1u);
-                    const auto& lower_final = lower_zero.final().front();
-                    ARIADNE_TESTING_PROVE(lower_final.location() == scenario.source);
-                    ARIADNE_TESTING_PROVE(lower_final.previous_events().empty());
-                    ARIADNE_TESTING_PROVE(subset(
-                        ExactBoxType({
-                            {-0.0625_x, -0.0625_x},
-                            {        0,         0}
-                    }),
-                        cast_exact_box(lower_final.state_bounding_box())));
-                    ARIADNE_TESTING_PROVE(subset(
-                        cast_exact_interval(lower_final.time_range()),
-                        ExactIntervalType(0, 0)));
+                // No numerical flow or impact certificate is required at
+                // zero horizon, independently of the selected integrator
+                // and the flat/tree backend.
+                const auto lower_zero = evolver.orbit(
+                    initial, HybridTime(0u, 1), Semantics::LOWER);
+                ARIADNE_TESTING_REQUIRE(lower_zero.final().size() == 1u);
+                const auto& lower_final = lower_zero.final().front();
+                ARIADNE_TESTING_PROVE(lower_final.location() == scenario.source);
+                ARIADNE_TESTING_PROVE(lower_final.previous_events().empty());
+                ARIADNE_TESTING_PROVE(subset(
+                    ExactBoxType({
+                        {-0.0625_x, -0.0625_x},
+                        {        0,         0}
+                }),
+                    cast_exact_box(lower_final.state_bounding_box())));
+                ARIADNE_TESTING_PROVE(subset(
+                    cast_exact_interval(lower_final.time_range()),
+                    ExactIntervalType(0, 0)));
 
-                    // A tangent or input-dependent crossing is possible
-                    // before t=1/8. The presently unblocked-flow-only
-                    // LOWER path must not claim a legal full-source flow.
-                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                                  evolver.orbit(initial, HybridTime(0.125_x, 1),
-                                                                Semantics::LOWER));
-                }
+                // A tangent or input-dependent crossing is possible
+                // before t=1/8. Neither a structured model nor a rigorous
+                // outer box proves a legal unblocked LOWER continuation,
+                // and neither backend may claim this tangent as a reset.
+                ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                              evolver.orbit(initial, HybridTime(0.125_x, 1),
+                                                            Semantics::LOWER));
             }
         }
     }

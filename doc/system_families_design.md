@@ -4574,3 +4574,36 @@ guard priority, numerical integrator, stepping, approximation,
 capability matrix or behavior of System/Integration is modified.
 Candidate pending all five functional exact-SHA CI workflows.
 Format is deferred at the user's request.
+
+
+## v7.45 — Constant physical parameter regressions for validated LOWER box flow
+
+The preceding numerical capability in v7.43 enabled first-order
+rigorous box integration for hybrid continuous ODAI LOWER; v7.44 corrected
+the IMPACT suite's old zero-horizon rejection expectation. The full
+functional CI for v7.44 reported a remaining failure in
+`test_hybrid_constant_parameters::inclusion_flow_and_method_gates`
+(15 passed, 1 failed): its old `boxes && LOWER` branch expected
+`std::invalid_argument` at zero and positive time, but the new method
+is valid and no exception was thrown. This is a **stale negative test
+expectation after a supported-method expansion**, not evidence of a
+different numerical field or an unsupported constant-parameter map.
+
+The same original eight configurations (explicit time on/off,
+structured selected-input/rigorous first-order box integrator,
+flat/tree scheduler), now both UPPER and LOWER, must pass the
+**positive** event-free contract rather than skipping the box LOWER
+quadrants: zero-horizon source and physical-parameter count preserved,
+no fabricated events, nonempty horizon final, physical binding
+`p in [2,3]` unchanged, exact global time `1/8`, and rigorous
+outer containment of the analytic full-input reachable interval:
+`[0.234375,0.390625]` without external time, or
+`[0.2421875,0.3984375]` with `dot x=p+u+t`.
+There is no input sampling, state subdivision, parameter freezing or
+new solver policy. The old no-selected-integrator negative check stays
+intact. Production numerical code is unchanged in this correction.
+
+Only `tests/test_hybrid_constant_parameters.cpp` and this cumulative
+design journal are edited. The hybrid LOWER family matrix remains
+**4 complete + 4 partial**. Exact-SHA functional CI acceptance is
+still required; Format is postponed as requested.

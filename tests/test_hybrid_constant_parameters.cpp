@@ -478,23 +478,35 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                         evolver.set_integrator(FirstOrderMultifunctionIntegrator());
                     else
                         evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7), ZeroApproximation(), ConstantApproximation());
+                    // Both integration methods now support validated
+                    // LOWER and UPPER with the same physical field.
+                    // Fixed p stays bound across the entire flow. A box
+                    // method adds only outer numerical ERROR coordinates,
+                    // never a selected free input or a new physical p.
                     for (Semantics semantics: {Semantics::UPPER, Semantics::LOWER}) {
-                        if (boxes && semantics == Semantics::LOWER) {
-                            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                                          evolver.orbit(seed, HybridTime(0u, 1), semantics));
-                            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                                          evolver.orbit(seed, HybridTime(0.125_x, 1), semantics));
-                            continue;
-                        }
                         const auto held = evolver.orbit(seed, HybridTime(0u, 1), semantics);
                         ARIADNE_TESTING_REQUIRE(held.final().size() == 1u);
-                        ARIADNE_TESTING_EXPECT_EQUAL(held.final()[0u].number_of_parameters(), seed.number_of_parameters());
+                        ARIADNE_TESTING_EXPECT_EQUAL(
+                            held.final()[0u].number_of_parameters(), seed.number_of_parameters());
+                        ARIADNE_TESTING_PROVE(held.final()[0u].previous_events().empty());
+                        binding(held.final()[0u]);
                         const auto orbit = evolver.orbit(seed, HybridTime(0.125_x, 1), semantics);
                         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
                         const auto& final = orbit.final()[0u];
                         binding(final);
-                        const ExactIntervalType expected = timed ? ExactIntervalType(0.2421875_x, 0.3984375_x) : ExactIntervalType(0.234375_x, 0.390625_x);
-                        ARIADNE_TESTING_PROVE(subset(expected, cast_exact_interval(final.state_function()[0u].range())));
+                        ARIADNE_TESTING_PROVE(final.previous_events().empty());
+                        ARIADNE_TESTING_PROVE(subset(
+                            cast_exact_interval(final.time_range()),
+                            ExactIntervalType(0.125_x, 0.125_x)));
+                        const ExactIntervalType expected = timed
+                          ? ExactIntervalType(0.2421875_x, 0.3984375_x)
+                          : ExactIntervalType(0.234375_x, 0.390625_x);
+                        ARIADNE_TESTING_PROVE(subset(
+                            expected, cast_exact_interval(final.state_function()[0u].range())));
+                        const auto& physical = final.continuous_set().constant_parameter_function(1u).get(0u);
+                        ARIADNE_TESTING_PROVE(subset(
+                            ExactIntervalType(2, 3),
+                            cast_exact_interval(physical.range())));
                     }
                 }
     }

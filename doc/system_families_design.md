@@ -4436,3 +4436,52 @@ reachability certificate. This change explicitly prevents mistaking
 failure to prove feasibility for a mathematical proof of emptiness.
 The LOWER native-family matrix remains **4 complete + 4 partial**;
 Format is intentionally deferred per user instruction.
+
+
+## v7.42 — Generic hybrid discrete LOWER exploration and orbit projection (candidate)
+
+**Implementation gap.** The native hybrid discrete evolver previously
+exposed only an `UPPER`-typed exploration tree and published LOWER through a
+separate frontier loop, so callers could not inspect LOWER parentage, event
+provenance, or branches that stopped because no admissible continuation
+was certified. This is a general missing validated simulator capability,
+not a numerical optimization or a special-case guard refinement.
+
+**Invariant and algorithm.** Preserve the exact `LOWER` successor rule
+from v7.41: for every current source `E`, compute only existing
+`certified_lower_branches`; for a whole-source-certain branch apply
+the unchanged validated UPPER image, and for an additional fiber-certified
+branch reuse `restricted_lower_image`, which carries necessary closed
+pre-state conditions. Both image kernels keep original equation or
+bounded-input inclusion maps and every full input coordinate. Child
+enclosures retain their own event history. Traversal is breadth-first
+and retains parent/branch/index metadata for every child.
+
+Add a separate, explicitly LOWER-typed
+`HybridDiscreteTimeLowerExploration` with `HORIZON` and
+`UNCERTIFIED` terminals. `UNCERTIFIED` means **not proven**,
+not empty, unreachable, or a valid final LOWER claim.
+`explore_lower(initial, termination)` returns the complete certified
+tree (or a diagnostic root if no branch is proven), keeping the same
+hard node budget. The public `orbit(..., Semantics::LOWER)` now projects
+from precisely this tree: every nonroot node contributes to reach,
+nonhorizon nodes to intermediate, and only HORIZON terminals to final.
+As before, when no HORIZON terminal exists, `orbit` rejects the
+request. The older `explore(UPPER)` and `orbit_with_blocked(UPPER)`
+retain their separate output type and behavior. Neither a fabricated
+event priority nor an independent parameter/input split is introduced.
+
+**Tests.** A bounded-input permissive model with two universally
+admissible alternatives validates full-input progression, the independent
+reset, parent identifiers, exact tick, event provenance, and one-to-one
+consistency between the new tree and `orbit(LOWER)`. An unresolved URGENT
+guard yields an `UNCERTIFIED` diagnostic root but still no false
+LOWER final in `orbit`; at zero horizon the same root becomes
+`HORIZON`. A two-child node budget violation remains an error.
+All older numerical, branch, provenance and input-history regressions
+remain registered and unchanged.
+
+**Status:** Candidate; do not promote any partial hybrid LOWER matrix
+cell until the full five exact-SHA functional workflows succeed and
+remaining native capability gaps are independently closed. As requested,
+`Format` is postponed. This refactor does not alter System or Integration.

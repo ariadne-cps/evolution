@@ -235,15 +235,10 @@ HybridDiscreteTimeUpperOrbitProjection HybridDiscreteTimeEvolver<ValidatedTag>::
         this->explore(initial, termination, semantics));
 }
 
-Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
-    const EnclosureType& initial, const TerminationType& termination, Semantics semantics) const {
-    if (semantics == Semantics::UPPER)
-        return this->orbit_with_blocked(initial, termination, semantics).orbit;
-    if (semantics != Semantics::LOWER)
-        throw std::invalid_argument("Unknown discrete hybrid evolution semantics");
-
-    // Both semantics use the same numerical step map and entire
-    // inclusion input box. Only discrete branch certification differs.
+HybridDiscreteTimeLowerExploration HybridDiscreteTimeEvolver<ValidatedTag>::explore_lower(
+    const EnclosureType& initial, const TerminationType& termination) const {
+    // Reuse UPPER's numerical image maps but require independent LOWER
+    // branch certificates. No event priority or input sampling is added.
     const DiscreteLocation location = initial.location();
     const Bool equation_source = this->system().has_equation(location);
     const Bool inclusion_source = this->system().has_inclusion(location);
@@ -254,24 +249,20 @@ Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
     if (initial.state_space() != this->system().state_space(location))
         throw std::invalid_argument("Discrete hybrid LOWER initial state space mismatch");
 
-    HybridEnclosure current = initial;
+    HybridEnclosure prepared = initial;
     if (equation_source) {
         const auto& equation = this->system().equation(location);
         if (initial.auxiliary_space().dimension() != 0u &&
             initial.auxiliary_space() != equation.auxiliary_space())
             throw std::invalid_argument("Discrete hybrid LOWER initial auxiliary space mismatch");
-        current.set_auxiliary(equation.auxiliary_space().variables(),
+        prepared.set_auxiliary(equation.auxiliary_space().variables(),
                               equation.auxiliary_function());
     } else {
-        // The current full input box is already required by a(x,u[n])
-        // at zero horizon and when certifying auxiliary guards.
-        current = EvolutionDetail::prepare_discrete_inclusion_source(this->system(), initial);
+        prepared = EvolutionDetail::prepare_discrete_inclusion_source(
+            this->system(), initial);
     }
-    // Preserve source constraints as a symbolic feasibility obligation.
-    // Neither full-box satisfaction nor a chosen feasible point is needed
-    // just to propagate the original map. If solving later proves the set
-    // empty, every image with these carried constraints is empty as well.
-    // A separate strict proof remains mandatory for uncertain event choices.
+    // Initial feasibility is not a prerequisite for symbolic propagation:
+    // constraints remain carried, including when they eventually solve empty.
     const auto check_index = [](const HybridEnclosure& set, const Integer& index) {
         const Real expected_time(index);
         const UpperIntervalType range = set.time_range();
@@ -280,44 +271,73 @@ Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
             throw std::invalid_argument(
                 "Discrete hybrid LOWER enclosure time does not match the absolute index");
     };
-    check_index(initial, termination.initial_index());
+    check_index(prepared, termination.initial_index());
 
-    OrbitType orbit(current);
-    std::vector<HybridEnclosure> frontier{current};
-    Integer index = termination.initial_index();
-    SizeType nodes = 1u;
-    while (index < termination.termination_index()) {
-        const Integer successor_index = index + Integer(1);
-        std::vector<HybridEnclosure> next_frontier;
-        // Every alternative uses the complete original source and the
-        // same numerical map as UPPER. No subboxes or input sampling.
-        for (const HybridEnclosure& source: frontier) {
-            const auto choices =
-                certified_lower_branches(this->system(), source, index);
-            for (const auto& choice: choices) {
-                if (nodes >= this->configuration().maximum_nodes())
-                    throw std::length_error("Discrete hybrid LOWER evolution exceeds node budget");
-                HybridEnclosure successor = choice.certain
-                                              ? HybridDiscreteTimeStepImage::apply(
-                                                    this->system(), source, choice)
-                                              : restricted_lower_image(
-                                                    this->system(), source, index, choice);
-                ++nodes;
-                check_index(successor, successor_index);
-                orbit.adjoin_reach(successor);
-                if (successor_index < termination.termination_index())
-                    orbit.adjoin_intermediate(successor);
-                next_frontier.push_back(std::move(successor));
-            }
+    HybridDiscreteTimeLowerExploration tree{
+        termination.initial_index(), termination.termination_index(), {}, {}};
+    tree.nodes.push_back({termination.initial_index(), prepared,
+                          std::nullopt, std::nullopt});
+
+    // Nodes are copied before appending children: vector reallocation must
+    // never invalidate the current source, clock or incoming provenance.
+    for (SizeType position = 0u; position < tree.nodes.size(); ++position) {
+        const Integer index = tree.nodes[position].index;
+        const HybridEnclosure current = tree.nodes[position].enclosure;
+        check_index(current, index);
+        if (index == termination.termination_index()) {
+            tree.terminals.push_back({position, HybridDiscreteTimeLowerTerminalKind::HORIZON});
+            continue;
         }
-        if (next_frontier.empty())
-            throw std::invalid_argument(
-                "Discrete hybrid LOWER has no certain continuation to the requested horizon");
-        frontier = std::move(next_frontier);
-        index = successor_index;
+
+        const auto choices = certified_lower_branches(this->system(), current, index);
+        if (choices.empty()) {
+            tree.terminals.push_back({position, HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED});
+            continue;
+        }
+        if (choices.size() > this->configuration().maximum_nodes() - tree.nodes.size())
+            throw std::length_error("Discrete hybrid LOWER evolution exceeds node budget");
+
+        const Integer successor_index = index + Integer(1);
+        for (const auto& choice: choices) {
+            HybridEnclosure successor = choice.certain
+                                          ? HybridDiscreteTimeStepImage::apply(
+                                                this->system(), current, choice)
+                                          : restricted_lower_image(
+                                                this->system(), current, index, choice);
+            check_index(successor, successor_index);
+            tree.nodes.push_back({successor_index, std::move(successor), position, choice});
+        }
     }
-    for (const HybridEnclosure& final: frontier)
-        orbit.adjoin_final(final);
+    return tree;
+}
+
+Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
+    const EnclosureType& initial, const TerminationType& termination, Semantics semantics) const {
+    if (semantics == Semantics::UPPER)
+        return this->orbit_with_blocked(initial, termination, semantics).orbit;
+    if (semantics != Semantics::LOWER)
+        throw std::invalid_argument("Unknown discrete hybrid evolution semantics");
+
+    // The single LOWER traversal is used by both the orbit projection and
+    // the diagnostic tree, so event and numerical policies cannot diverge.
+    const auto tree = this->explore_lower(initial, termination);
+    OrbitType orbit(tree.nodes.front().enclosure);
+    for (SizeType position = 1u; position < tree.nodes.size(); ++position) {
+        const auto& node = tree.nodes[position];
+        orbit.adjoin_reach(node.enclosure);
+        if (node.index < tree.termination_index)
+            orbit.adjoin_intermediate(node.enclosure);
+    }
+    Bool reached_horizon = false;
+    for (const auto& terminal: tree.terminals) {
+        if (terminal.kind != HybridDiscreteTimeLowerTerminalKind::HORIZON)
+            continue;
+        reached_horizon = true;
+        orbit.adjoin_final(tree.nodes[terminal.node_index].enclosure);
+    }
+    if (!reached_horizon)
+        throw std::invalid_argument(
+            "Discrete hybrid LOWER has no certain continuation to the requested horizon");
     return orbit;
 }
 

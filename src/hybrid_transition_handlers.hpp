@@ -46,6 +46,16 @@ struct HybridTransitionPolicy {
 
 HybridTransitionPolicy transition_policy(EventKind);
 
+/** @brief Apply the original ODAE jump guard to an already computed reach set.
+ *  Structured autonomous flow, clocked equation and inclusion producers use
+ *  different validated numerical maps, but the event-side restriction is
+ *  identical: non-IMPACT jumps intersect g>=0; an IMPACT boundary
+ *  candidate intersects g=0. This routine does not certify a LOWER
+ *  witness, direction or first entry; those remain producer obligations.
+ */
+Void restrict_reach_jump_candidate(
+    HybridEnclosure&, const TransitionData&, bool boundary_contact = false);
+
 /** @brief Validated initial guard activation on one entire invariant-valid source.
  *  UNRESOLVED can mean partial activation or insufficient numerical evidence;
  *  it never certifies a LOWER transition. This is not a collective tree check.

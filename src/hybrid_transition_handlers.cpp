@@ -203,16 +203,14 @@ using JumpHandler = HybridJumpCandidate (*)(const HybridGuardContext&,
 HybridJumpCandidate activate_source(const HybridGuardContext& context,
                                     const EffectiveVectorMultivariateFunction&, const TimingData&) {
     auto result = initial_candidate(context);
-    restrict_source_guard(result.enclosure, context.transition.event, context.transition.guard_function,
-                          context.transition.source_arguments);
+    restrict_reach_jump_candidate(result.enclosure, context.transition);
     return result;
 }
 
 HybridJumpCandidate activate_tube(const HybridGuardContext& context,
                                   const EffectiveVectorMultivariateFunction&, const TimingData& timing) {
     auto result = tube_candidate(context, timing);
-    restrict_source_guard(result.enclosure, context.transition.event, context.transition.guard_function,
-                          context.transition.source_arguments);
+    restrict_reach_jump_candidate(result.enclosure, context.transition);
     return result;
 }
 
@@ -232,7 +230,7 @@ HybridJumpCandidate first_entry_at_time(const HybridGuardContext& context,
 HybridJumpCandidate boundary_entry(const HybridGuardContext& context,
                                    const EffectiveVectorMultivariateFunction&, const TimingData& timing) {
     auto result = tube_candidate(context, timing);
-    result.enclosure.new_guard(context.transition.event, context.transition.guard_function);
+    restrict_reach_jump_candidate(result.enclosure, context.transition, true);
     return result;
 }
 
@@ -282,6 +280,16 @@ void apply_impact_direction(HybridEnclosure& set, const HybridGuardContext& cont
     (void)definitely(set.is_empty());
 }
 } // namespace
+
+Void restrict_reach_jump_candidate(
+    HybridEnclosure& candidate, const TransitionData& transition, bool boundary_contact) {
+    if (boundary_contact)
+        candidate.new_guard(transition.event, transition.guard_function,
+                            transition.source_arguments);
+    else
+        restrict_source_guard(candidate, transition.event,
+                              transition.guard_function, transition.source_arguments);
+}
 
 HybridTransitionPolicy transition_policy(EventKind event) {
     switch (event) {

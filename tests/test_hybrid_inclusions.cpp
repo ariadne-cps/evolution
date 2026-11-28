@@ -1312,6 +1312,88 @@ class TestHybridInclusions : public Testing::ContextFixture {
             }
     }
 
+    Void test_native_odae_and_odai_share_permissive_reach_activation() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x"), u("u");
+        const TimeVariable t;
+        const DiscreteEvent event("reach_optional");
+        const ExactIntervalType endpoint_witness(2.03125_x, 2.03125_x);
+        const ExactIntervalType intermediate_witness(2.015625_x, 2.015625_x);
+
+        // Exercise both original ODAE paths (autonomous and with global
+        // time) and the two ODAI integrators against the SAME optional
+        // guard, original reset and hybrid event contract.
+        for (Nat form: {0u, 1u, 2u, 3u}) {
+            const bool inclusion = form >= 2u;
+            const bool clocked = form == 1u || form == 3u;
+            const auto time = clocked ? std::optional<RealVariable>(t) : std::nullopt;
+            ContinuousTimeHybridAutomaton system;
+            if (inclusion)
+                system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                    {dot(x) = 1 + u},
+                    RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                    RealVariablesBox(), time));
+            else
+                system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                    {dot(x) = 1}, RealVariablesBox(), time));
+            system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                {dot(x) = 0}, RealVariablesBox(), time));
+            system.new_transition(source, event, target, {next(x) = x + 2},
+                                  x >= Real(0.015625_x), EventKind::PERMISSIVE);
+
+            for (bool box: {false, true}) {
+                if (box && !inclusion)
+                    continue;
+                for (bool tree: {false, true})
+                    for (Semantics semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                        if (box)
+                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        else if (inclusion)
+                            evolver.set_integrator(
+                                TaylorPicardIntegrator(step_maximum_error = 1e-7),
+                                ConstantApproximation(), ConstantApproximation());
+                        else
+                            evolver.set_integrator(
+                                TaylorPicardIntegrator(step_maximum_error = 1e-7));
+                        evolver.configuration().set_maximum_step_size(0.03125);
+                        evolver.configuration().set_enable_reconditioning(false);
+                        if (tree)
+                            evolver.set_evolution_backend_factory(
+                                TreeHybridEvolutionBackendFactory());
+
+                        const auto initial = HybridExactBox(
+                            source, RealSpace({x}), ExactBoxType({{0, 0}}));
+                        const auto orbit = evolver.orbit(
+                            initial, HybridTime(0.03125_x, 1), semantics);
+                        bool saw_no_jump = false, saw_reset = false;
+                        for (const auto& final: orbit.final()) {
+                            if (final.location() == source) {
+                                saw_no_jump = true;
+                                ARIADNE_TESTING_PROVE(final.previous_events().empty());
+                                continue;
+                            }
+                            ARIADNE_TESTING_PROVE(final.location() == target);
+                            ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                            ARIADNE_TESTING_PROVE(final.previous_events()[0u] == event);
+                            const auto box_state =
+                                cast_exact_interval(final.state_bounding_box()[0u]);
+                            ARIADNE_TESTING_PROVE(subset(endpoint_witness, box_state));
+                            // Native ODAE UPPER and alternative numerical
+                            // UPPER paths both retain an interior optional
+                            // reset. LOWER endpoint witnesses need not claim
+                            // the same entire guard-active time family.
+                            if (semantics == Semantics::UPPER)
+                                ARIADNE_TESTING_PROVE(subset(
+                                    intermediate_witness, box_state));
+                            saw_reset = true;
+                        }
+                        ARIADNE_TESTING_PROVE(saw_no_jump && saw_reset);
+                    }
+            }
+        }
+    }
+
     Void test_lower_permissive_endpoints_keep_flow_and_all_certain_resets() {
         const DiscreteLocation source(1), first_target(2), second_target(3);
         const RealVariable x("x"), u("u"), p("p"), output("output");
@@ -1950,6 +2032,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_impact_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_odae_and_odai_share_permissive_reach_activation);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_permissive_endpoints_keep_flow_and_all_certain_resets);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_permissive_endpoint_requires_guard_and_target_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_permissive_endpoint_respects_prefix_and_horizon);

@@ -4379,3 +4379,60 @@ The original SHA also failed the independent C++ Format workflow: the updated
 code adjusts C++ formatting toward the repository's shared clang-format 23
 style. This correction requires fresh exact-SHA Format and full functional
 CI; the new commit is a candidate, not an accepted change.
+
+
+## v7.41 — Remove premature LOWER feasibility gates; keep event certificates
+
+**Motivation and classification.** A symbolic enclosure can carry constraints
+even when they are unsatisfiable; evaluating the constraint system later
+produces an empty set. Requiring the entire parameter box to satisfy all
+constraints, or a selected feasible midpoint, is not a precondition for
+applying the *same* state map and transporting those constraints. This is
+distinct from a sufficient witness certificate for a genuinely uncertain
+hybrid transition. No event choice, input sample, state split or INNER
+approximation is licensed by the relaxation.
+
+**Audit of all validated evolver families.** The ordinary discrete equation,
+ordinary discrete bounded-input inclusion, ordinary continuous equation and
+ordinary continuous explicit inclusion evolvers impose no initial
+constraint-feasibility admission gate. Their original propagation is
+unchanged. The hybrid discrete evolver did impose an eager
+`has_certified_lower_source` test for all horizons, including event-free
+propagation; remove this gate and its initial point-feasibility helper.
+The partial hybrid discrete capability retains *strict* whole-source branch
+certificates and the separate full-input-fiber witness certificate for
+uncertain events. The latter is required only to make an additional
+existential **event claim**, not to propagate a legal map.
+
+The hybrid continuous inclusion evolver also ran a guard/flow
+continuation validator **before** deciding if the source was already empty
+or had reached the requested horizon. Reorder that validator: definitely
+empty constrained sources stop with `EMPTY` and produce no false final;
+at zero remaining horizon apply the existing invariant restrictions and
+represent the resulting slice (including empty) without demanding a
+positive-duration flow/guard certificate; for positive-duration nonempty
+sources preserve the prior validator and strict tube/event proofs unchanged.
+This affects only the timing of the gate, not the integration map or
+inclusion input policy.
+
+**Regression contract.** A contradictory initial state constraint in a
+guardless hybrid discrete equation may propagate at zero and one tick,
+retaining its constraint and resolving to an empty set in both results;
+previous code threw before propagation. Hybrid continuous initial sources
+with incompatible invariants yield an empty zero-horizon final rather
+than a spurious exception; zero-horizon urgent blockers no longer trigger
+a positive-duration guard preflight. An explicitly contradictory source
+with an unresolved URGENT guard stops empty at zero and positive horizons
+without manufacturing a transition or flow witness. Existing positive
+horizon LOWER guard, invariant, crossing and input-sampling rejection
+tests remain in force. No numerical compiler/test result is asserted
+before exact-SHA functional CI.
+
+**Logical boundary.** The strict `nonempty S_L` guarantee is conditional on
+the documented nonempty reached subset of the caller's initial set. An
+empty constrained input cannot possess such a subset. Its symbolic
+propagation is valid, but its empty result is not a *positive* LOWER
+reachability certificate. This change explicitly prevents mistaking
+failure to prove feasibility for a mathematical proof of emptiness.
+The LOWER native-family matrix remains **4 complete + 4 partial**;
+Format is intentionally deferred per user instruction.

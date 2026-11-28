@@ -7,7 +7,7 @@ target_include_directories(pyariadne-evolution-submodule-obj PRIVATE
     "${PYTHON_COMMON_SOURCE_DIR}/include"
     $<TARGET_PROPERTY:pyariadne-integration,INTERFACE_INCLUDE_DIRECTORIES>)
 target_link_libraries(pyariadne-evolution-submodule-obj PRIVATE
-    evolution pyariadne-python-common pybind11::module pyariadne-system pyariadne-integration)
+    evolution pyariadne-python-common pybind11::module pyariadne-system pyariadne-integration pyariadne-tree)
 set_target_properties(pyariadne-evolution-submodule-obj PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(pyariadne-evolution INTERFACE)
@@ -19,5 +19,6 @@ target_include_directories(pyariadne-evolution INTERFACE
 target_link_libraries(pyariadne-evolution INTERFACE
     pyariadne-equation_solving
     pyariadne-integration
-    pyariadne-system)
+    pyariadne-system
+    pyariadne-tree)
 ariadne_add_python_module(NAME evolution MODULE_IMPORT_NAME pyariadne_evolution MODULE_SOURCE evolution_module.cpp)

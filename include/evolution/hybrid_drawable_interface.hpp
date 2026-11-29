@@ -54,4 +54,4 @@ class HybridDrawableInterface {
 
 } // namespace Ariadne
 
-#endif // ARIADNE_HYBRID_DRAWABLE_INTERFACE_HPP
+#endif // ARIADNE_EVOLUTION_DRAWABLE_INTERFACE_HPP

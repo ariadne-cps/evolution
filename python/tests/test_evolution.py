@@ -3,7 +3,8 @@ import pyariadne_evolution as a
 def test_evolution_bindings():
     names = ("Semantics", "Enclosure", "VectorFieldSimulator",
              "IteratedMapEvolver", "IteratedMapEvolverConfiguration", "VectorFieldEvolver", "HybridTime",
-             "HybridEnclosure", "HybridSimulator", "recombine",
+             "HybridEnclosure", "HybridSimulator", "HybridBoundedConstraintSet",
+             "GeneralHybridEvolver", "HybridEvolverConfiguration", "recombine",
              "EnclosureRecombinerInterface", "EnclosureRecombiner",
              "ReferenceEnclosureRecombiner", "EnclosureRecombinationContext",
              "EnclosureRecombinationResult", "EnclosureRecombinationOutput")

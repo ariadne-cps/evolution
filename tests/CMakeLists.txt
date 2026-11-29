@@ -7,6 +7,7 @@ set(UNIT_TESTS
     test_hybrid_constraints
     test_hybrid_box_set
     test_hybrid_validated_constrained_image_header
+    test_hybrid_concrete_header_boundaries
     test_scalings
     test_hybrid_time
     test_located_projection

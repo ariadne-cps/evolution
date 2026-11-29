@@ -40,7 +40,7 @@
 #include "evolution/hybrid_evolver_interface.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "logging/logging.hpp"
 #include "system/hybrid_automaton_interface.hpp"
 #include "utility/tuple.hpp"

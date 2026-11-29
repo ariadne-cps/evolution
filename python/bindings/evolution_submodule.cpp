@@ -39,7 +39,7 @@
 #include "pybind11.hpp"
 #include "system/hybrid_automaton.hpp"
 #include "system/hybrid_automaton_interface.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 
 #include "function-utilities.hpp"
 

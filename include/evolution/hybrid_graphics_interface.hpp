@@ -52,4 +52,4 @@ Bool valid_axis_variables(const RealSpace& space, const Variables2d& variables);
 
 } // namespace Ariadne
 
-#endif // ARIADNE_HYBRID_GRAPHICS_INTERFACE_HPP
+#endif // ARIADNE_EVOLUTION_GRAPHICS_INTERFACE_HPP

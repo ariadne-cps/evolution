@@ -105,4 +105,4 @@ class HybridValidatedConstrainedImageSet
 
 } // namespace Ariadne
 
-#endif // ARIADNE_HYBRID_VALIDATED_CONSTRAINED_IMAGE_SET_HPP
+#endif // ARIADNE_EVOLUTION_VALIDATED_CONSTRAINED_IMAGE_SET_HPP

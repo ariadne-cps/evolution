@@ -26,7 +26,7 @@
  *  @brief Implement hybrid constraint sets.
  */
 
-#include "hybrid/hybrid_constraint_set.hpp"
+#include "evolution/hybrid_constraint_set.hpp"
 
 #include "function/functional.hpp"
 #include "set/function_set.hpp"

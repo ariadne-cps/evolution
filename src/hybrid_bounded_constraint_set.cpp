@@ -27,7 +27,7 @@
  */
 
 // Mathematical operations on bounded symbolic hybrid sets.
-#include "hybrid/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 
 #include "set/function_set.hpp"
 #include "utility/stlio.hpp"

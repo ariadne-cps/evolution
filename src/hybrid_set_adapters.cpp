@@ -29,9 +29,9 @@
 #include <type_traits>
 
 #include "drawing/geometry_draw.hpp"
-#include "hybrid/hybrid_expression_set.hpp"
+#include "evolution/hybrid_expression_set.hpp"
 #include "drawing/labelled_figure.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 
 namespace Ariadne {
 

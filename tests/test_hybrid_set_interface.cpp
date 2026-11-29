@@ -30,10 +30,10 @@
 #include <memory>
 #include <sstream>
 
-#include "hybrid/hybrid_bounded_constraint_set.hpp"
-#include "hybrid/hybrid_constraint_set.hpp"
-#include "hybrid/hybrid_expression_set.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_constraint_set.hpp"
+#include "evolution/hybrid_expression_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"

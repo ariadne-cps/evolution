@@ -31,8 +31,8 @@
 #include <sstream>
 #include <string>
 
-#include "hybrid/hybrid_set.hpp"
-#include "hybrid/hybrid_validated_constrained_image_set.hpp"
+#include "evolution/hybrid_set.hpp"
+#include "evolution/hybrid_validated_constrained_image_set.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"

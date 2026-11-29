@@ -29,7 +29,7 @@
 #include <memory>
 
 #include "evolution/hybrid_evolver.hpp"
-#include "hybrid/hybrid_expression_set.hpp"
+#include "evolution/hybrid_expression_set.hpp"
 #include "logging/test_runner.hpp"
 #include "system/hybrid_automaton.hpp"
 

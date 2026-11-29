@@ -27,3 +27,6 @@
 [submodule "exp"]
 	path = ss/exp
 	url = https://github.com/ariadne-cps/expression-set
+[submodule "nst"]
+	path = ss/nst
+	url = https://github.com/ariadne-cps/neural-set

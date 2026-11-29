@@ -19,7 +19,7 @@ endif()
 
 
 require_same_dependency_commit(Build CHAINS
-    "build" "tree|build" "integration|build" "system|build" "expression-set|build" "equation-solving|build" "drawing|build")
+    "build" "tree|build" "integration|build" "system|build" "neural-set|build" "expression-set|build" "equation-solving|build" "drawing|build")
 require_same_dependency_commit(Function CHAINS
     "integration|function"
     "system|hybrid|symbolic|function"
@@ -28,12 +28,14 @@ require_same_dependency_commit(Function CHAINS
 require_same_dependency_commit(Logging CHAINS
     "tree|threading|logging"
     "integration|logging"
-    "system|neural-set|ann|threading|logging"
+    "neural-set|ann|threading|logging"
     "equation-solving|logging"
     "benchmarking|logging")
 require_same_dependency_commit(Set CHAINS
-    "drawing|set" "expression-set|set" "system|neural-set|set")
+    "drawing|set" "expression-set|set" "neural-set|set")
+require_same_dependency_commit(Ann CHAINS
+    "neural-set|ann" "system|ann")
 require_same_dependency_commit(Threading CHAINS
-    "drawing|threading" "system|neural-set|ann|threading")
+    "drawing|threading" "neural-set|ann|threading" "system|ann|threading")
 
 ariadne_setup_module(evolution)

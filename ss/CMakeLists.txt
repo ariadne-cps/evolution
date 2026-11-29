@@ -13,6 +13,9 @@ endif()
 if(NOT TARGET expression_set)
     ariadne_add_submodule(expression-set)
 endif()
+if(NOT TARGET neural_set)
+    ariadne_add_submodule(neural-set)
+endif()
 
 
 if(NOT TARGET drawing)

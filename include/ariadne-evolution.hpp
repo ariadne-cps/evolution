@@ -63,5 +63,6 @@
 #include "ariadne-equation-solving.hpp"
 #include "ariadne-integration.hpp"
 #include "ariadne-system.hpp"
+#include "ariadne-expression-set.hpp"
 
 #endif // ARIADNE_ARIADNE_EVOLUTION_HPP

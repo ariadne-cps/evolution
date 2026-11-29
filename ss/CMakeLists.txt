@@ -10,6 +10,9 @@ endif()
 if(NOT TARGET system)
     ariadne_add_submodule(system)
 endif()
+if(NOT TARGET expression_set)
+    ariadne_add_submodule(expression-set)
+endif()
 
 
 if(NOT TARGET drawing)

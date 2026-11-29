@@ -16,5 +16,9 @@ add_library(EVOLUTION_SRC OBJECT
     hybrid_evolution_tree.cpp
     hybrid_evolver.cpp
     hybrid_graphics.cpp
+    hybrid_set.cpp
+    hybrid_set_adapters.cpp
+    hybrid_bounded_constraint_set.cpp
+    hybrid_constraint_set.cpp
 )
 target_include_directories(EVOLUTION_SRC PRIVATE "${PROJECT_SOURCE_DIR}/include/evolution")

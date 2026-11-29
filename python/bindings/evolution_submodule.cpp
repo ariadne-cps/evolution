@@ -39,6 +39,7 @@
 #include "pybind11.hpp"
 #include "system/hybrid_automaton.hpp"
 #include "system/hybrid_automaton_interface.hpp"
+#include "hybrid/hybrid_set.hpp"
 
 #include "function-utilities.hpp"
 
@@ -224,6 +225,19 @@ Void evolution_submodule(pybind11::module& module) {
 
     export_vector_field_evolver_configuration(module);
     export_iterated_map_evolver_configuration(module);
+
+    // Concrete hybrid representations are owned by Evolution.
+    pybind11::class_<HybridDrawableInterface> drawable_class(module, "HybridDrawableInterface");
+
+    pybind11::class_<HybridRealBox, pybind11::bases<HybridDrawableInterface>>
+        box_class(module, "HybridRealBox");
+    box_class.def(pybind11::init<const DiscreteLocation &, const RealSpace &, const RealBox &>());
+    box_class.def("location", &HybridRealBox::location);
+    box_class.def("space", &HybridRealBox::space);
+    box_class.def("dimension", &HybridRealBox::dimension);
+    box_class.def("euclidean_set", [](const HybridRealBox &b) { return b.euclidean_set(); });
+    box_class.def("__str__", &__cstr__<HybridRealBox>);
+    box_class.def("__repr__", &__cstr__<HybridRealBox>);
 
     // Hybrid evolution belongs here, not to a separate hybrid binding layer.
     pybind11::class_<HybridTime>(module, "HybridTime")

@@ -28,9 +28,11 @@
 
 // Regression: the public PDE evolution header also compiles as the first include.
 #include "evolution/first_order_pde.hpp"
+#include "ariadne-evolution.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"
+static_assert(sizeof(Ariadne::NeuralValidatedEvaluator) > 0);
 
 class TestFirstOrderPDEEvolutionHeader : public Ariadne::Testing::ContextFixture {
   public:

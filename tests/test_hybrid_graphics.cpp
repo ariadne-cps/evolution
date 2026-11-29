@@ -29,7 +29,7 @@
 #include "drawing/drawing_command_line_interface.hpp"
 #include "foundation/logical.hpp"
 #include "evolution/hybrid_graphics.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "logging/test_runner.hpp"
 #include "numeric/real.hpp"
 #include "symbolic/assignment.hpp"

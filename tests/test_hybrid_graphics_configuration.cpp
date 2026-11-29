@@ -29,7 +29,7 @@
 // Behavior-based coverage of figure configuration and graphic-object
 // composition.  No renderer or file output is needed for these contracts.
 #include "evolution/hybrid_graphics.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"

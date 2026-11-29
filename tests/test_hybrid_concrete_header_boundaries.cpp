@@ -50,7 +50,7 @@ static_assert(std::is_default_constructible_v<Ariadne::HybridVariablesBoxes<Aria
 #endif
 
 // Generic named hybrid sets must remain independent from concrete paving.
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 
 #ifdef ARIADNE_GRID_HPP
 #error Generic hybrid set header must not import concrete Grid
@@ -61,7 +61,7 @@ static_assert(std::is_default_constructible_v<Ariadne::HybridVariablesBoxes<Aria
 
 // Expression-defined Hybrid sets may use expression-set, but must not force
 // concrete gridding, paving or tree backends into symbolic-only consumers.
-#include "hybrid/hybrid_expression_set.hpp"
+#include "evolution/hybrid_expression_set.hpp"
 
 #ifdef ARIADNE_GRID_HPP
 #error Hybrid expression sets must not import concrete paving/grid.hpp
@@ -84,7 +84,7 @@ static_assert(std::is_base_of_v<Ariadne::EffectiveHybridSetInterface, Ariadne::H
 #endif
 
 // Import the concrete value types explicitly, without pulling the backends.
-#include "hybrid/hybrid_validated_constrained_image_set.hpp"
+#include "evolution/hybrid_validated_constrained_image_set.hpp"
 static_assert(std::is_base_of_v<Ariadne::ValidatedHybridLocatedSetInterface, Ariadne::HybridValidatedConstrainedImageSet>);
 
 int main() { return 0; }

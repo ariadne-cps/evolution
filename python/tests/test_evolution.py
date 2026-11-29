@@ -67,3 +67,15 @@ if __name__ == "__main__":
     test_evolution_bindings()
     test_iterated_map_configuration()
     test_continuous_recombination()
+
+
+def test_hybrid_real_box():
+    from pyariadne_evolution import DiscreteLocation, HybridRealBox, Real, RealBox, RealInterval, RealSpace, RealVariable
+    location = DiscreteLocation(1)
+    x = RealVariable("x")
+    interval = RealInterval(Real(0), Real(1))
+    box = HybridRealBox(location, RealSpace([x]), RealBox([interval]))
+
+    assert box.location() == location
+    assert box.dimension() == 1
+    assert str(box)

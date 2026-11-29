@@ -1,6 +1,12 @@
 include(CTest)
 set(UNIT_TESTS
     test_orbit_collections
+    test_hybrid_set
+    test_hybrid_set_interface
+    test_hybrid_primitives
+    test_hybrid_constraints
+    test_hybrid_box_set
+    test_hybrid_validated_constrained_image_header
     test_scalings
     test_hybrid_time
     test_located_projection

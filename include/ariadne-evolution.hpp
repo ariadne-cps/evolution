@@ -54,6 +54,12 @@
 #include "evolution/vector_field_evolver.hpp"
 #include "evolution/vector_field_simulator.hpp"
 
+#include "hybrid/hybrid_set.hpp"
+#include "hybrid/hybrid_expression_set.hpp"
+#include "hybrid/hybrid_constraint_set.hpp"
+#include "hybrid/hybrid_bounded_constraint_set.hpp"
+#include "hybrid/hybrid_validated_constrained_image_set.hpp"
+
 #include "ariadne-equation-solving.hpp"
 #include "ariadne-integration.hpp"
 #include "ariadne-system.hpp"

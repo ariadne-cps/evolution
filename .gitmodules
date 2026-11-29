@@ -24,3 +24,6 @@
 [submodule "drawing"]
 	path = ss/dra
 	url = https://github.com/ariadne-cps/drawing
+[submodule "exp"]
+	path = ss/exp
+	url = https://github.com/ariadne-cps/expression-set

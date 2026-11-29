@@ -1,23 +1,23 @@
 /***************************************************************************
- *            hybrid/hybrid_drawable_interface.hpp
+ *            evolution/hybrid_drawable_interface.hpp
  *
  *  Copyright  2026  Luca Geretti
  *
  ****************************************************************************/
 
-/** @file hybrid/hybrid_drawable_interface.hpp
+/** @file evolution/hybrid_drawable_interface.hpp
  *  @brief Interface for drawing hybrid-space objects.
  */
 
 /*
- *  This file is part of Ariadne Hybrid.
+ *  This file is part of Ariadne Evolution.
  *
- *  Ariadne Hybrid is free software: you can redistribute it and/or modify
+ *  Ariadne Evolution is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation, either version 3 of the License, or
  *  (at your option) any later version.
  *
- *  Ariadne Hybrid is distributed in the hope that it will be useful,
+ *  Ariadne Evolution is distributed in the hope that it will be useful,
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  *  GNU General Public License for more details.
@@ -27,8 +27,8 @@
  */
 
 // Abstract drawing hook used by hybrid objects. No rendering dependency.
-#ifndef ARIADNE_HYBRID_DRAWABLE_INTERFACE_HPP
-#define ARIADNE_HYBRID_DRAWABLE_INTERFACE_HPP
+#ifndef ARIADNE_EVOLUTION_DRAWABLE_INTERFACE_HPP
+#define ARIADNE_EVOLUTION_DRAWABLE_INTERFACE_HPP
 
 #include "hybrid/discrete_location.hpp"
 #include "utility/container.hpp"

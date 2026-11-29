@@ -5,7 +5,7 @@
  *
  ****************************************************************************/
 
-/** @file hybrid/hybrid_constraint_set.hpp
+/** @file evolution/hybrid_constraint_set.hpp
  *  @brief Constraints on hybrid system states.
  */
 

@@ -1,35 +1,35 @@
 /***************************************************************************
- *            hybrid/hybrid_graphics_interface.hpp
+ *            evolution/hybrid_graphics_interface.hpp
  *
  *  Copyright  2009-20  Davide Bresolin, Pieter Collins
  *
  ****************************************************************************/
 
 /*
- *  This file is part of Ariadne Hybrid.
+ *  This file is part of Ariadne Evolution.
  *
- *  Ariadne Hybrid is free software: you can redistribute it and/or modify
+ *  Ariadne Evolution is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation, either version 3 of the License, or
  *  (at your option) any later version.
  *
- *  Ariadne Hybrid is distributed in the hope that it will be useful,
+ *  Ariadne Evolution is distributed in the hope that it will be useful,
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  *  GNU General Public License for more details.
  *
  *  You should have received a copy of the GNU General Public License
- *  along with Ariadne Hybrid.  If not, see <https://www.gnu.org/licenses/>.
+ *  along with Ariadne Evolution.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/** @file hybrid/hybrid_graphics_interface.hpp
+/** @file evolution/hybrid_graphics_interface.hpp
  *  @brief Interfaces for hybrid graphics.
  */
 
-#ifndef ARIADNE_HYBRID_GRAPHICS_INTERFACE_HPP
-#define ARIADNE_HYBRID_GRAPHICS_INTERFACE_HPP
+#ifndef ARIADNE_EVOLUTION_GRAPHICS_INTERFACE_HPP
+#define ARIADNE_EVOLUTION_GRAPHICS_INTERFACE_HPP
 
-#include "hybrid/hybrid_drawable_interface.hpp"
+#include "evolution/hybrid_drawable_interface.hpp"
 
 namespace Ariadne {
 

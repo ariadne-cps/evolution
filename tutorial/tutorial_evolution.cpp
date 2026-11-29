@@ -30,7 +30,7 @@
 #include <stdexcept>
 
 #include "function/function.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "integration/integrator.hpp"
 #include "numeric/float_bounds.hpp"
 

@@ -40,7 +40,7 @@
 #include "geometry/box.hpp"
 #include "geometry/declarations.hpp"
 #include "hybrid/discrete_location.hpp"
-#include "hybrid/hybrid_graphics_interface.hpp"
+#include "evolution/hybrid_graphics_interface.hpp"
 #include "hybrid/hybrid_set.decl.hpp"
 #include "logging/logging.hpp"
 #include "numeric/declarations.hpp"

@@ -80,3 +80,9 @@ def test_hybrid_real_box():
     assert box.location() == location
     assert box.dimension() == 1
     assert str(box)
+
+
+def test_neural_set_dependency():
+    from pyariadne_evolution import NeuralValidatedEvaluator, neural_validated_bounds
+    assert callable(NeuralValidatedEvaluator)
+    assert callable(neural_validated_bounds)

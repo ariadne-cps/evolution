@@ -1,23 +1,23 @@
 /***************************************************************************
- *            hybrid/hybrid_bounded_constraint_set.hpp
+ *            evolution/hybrid_bounded_constraint_set.hpp
  *
  *  Copyright  2026  Luca Geretti
  *
  ****************************************************************************/
 
-/** @file hybrid/hybrid_bounded_constraint_set.hpp
+/** @file evolution/hybrid_bounded_constraint_set.hpp
  *  @brief Bounded constraints over hybrid states.
  */
 
 /*
- *  This file is part of Ariadne Hybrid.
+ *  This file is part of Ariadne Evolution.
  *
- *  Ariadne Hybrid is free software: you can redistribute it and/or modify
+ *  Ariadne Evolution is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation, either version 3 of the License, or
  *  (at your option) any later version.
  *
- *  Ariadne Hybrid is distributed in the hope that it will be useful,
+ *  Ariadne Evolution is distributed in the hope that it will be useful,
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  *  GNU General Public License for more details.
@@ -30,7 +30,7 @@
 #ifndef ARIADNE_SYSTEM_HYBRID_BOUNDED_CONSTRAINT_SET_HPP
 #define ARIADNE_SYSTEM_HYBRID_BOUNDED_CONSTRAINT_SET_HPP
 
-#include "hybrid/hybrid_drawable_interface.hpp"
+#include "evolution/hybrid_drawable_interface.hpp"
 #include "hybrid/hybrid_set_interface.hpp"
 #include "utility/container.hpp"
 

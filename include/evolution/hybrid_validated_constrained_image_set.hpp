@@ -1,19 +1,19 @@
 /***************************************************************************
- *            hybrid/hybrid_validated_constrained_image_set.hpp
+ *            evolution/hybrid_validated_constrained_image_set.hpp
  *
  *  Copyright  2026  Luca Geretti
  *
  ****************************************************************************/
 
 /*
- *  This file is part of Ariadne Hybrid.
+ *  This file is part of Ariadne Evolution.
  *
- *  Ariadne Hybrid is free software: you can redistribute it and/or modify
+ *  Ariadne Evolution is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation, either version 3 of the License, or
  *  (at your option) any later version.
  *
- *  Ariadne Hybrid is distributed in the hope that it will be useful,
+ *  Ariadne Evolution is distributed in the hope that it will be useful,
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  *  GNU General Public License for more details.
@@ -22,14 +22,14 @@
  *  along with Ariadne Hybrid. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/** @file hybrid/hybrid_validated_constrained_image_set.hpp
+/** @file evolution/hybrid_validated_constrained_image_set.hpp
  *  @brief Concrete validated constrained-image hybrid sets.
  */
 
-#ifndef ARIADNE_HYBRID_VALIDATED_CONSTRAINED_IMAGE_SET_HPP
-#define ARIADNE_HYBRID_VALIDATED_CONSTRAINED_IMAGE_SET_HPP
+#ifndef ARIADNE_EVOLUTION_VALIDATED_CONSTRAINED_IMAGE_SET_HPP
+#define ARIADNE_EVOLUTION_VALIDATED_CONSTRAINED_IMAGE_SET_HPP
 
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 
 #include "expression-set/expression_set.hpp"
 

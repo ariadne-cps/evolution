@@ -163,9 +163,20 @@ bool try_publish_lower_certified_crossings(
                 if (!transition_policy(other.event_kind).blocks_flow)
                     continue;
                 const auto range = tube.range_of(other.guard_function, other.source_arguments);
-                const bool safe = other.event_kind == EventKind::INVARIANT
-                                    ? definitely(range.upper_bound() <= 0)
-                                    : definitely(range.upper_bound() < 0);
+                bool safe = other.event_kind == EventKind::INVARIANT
+                              ? definitely(range.upper_bound() <= 0)
+                              : definitely(range.upper_bound() < 0);
+                if (!safe && other.event_kind != EventKind::INVARIANT) {
+                    // Before the FIRST zero of the selected guard, it is
+                    // strictly negative. If g_selected-g_other > 0 on the
+                    // entire tube, g_other remains negative throughout that
+                    // prefix, even if it becomes active later in the step.
+                    // This is a validated ordering proof, not an event priority.
+                    const auto separation = tube.range_of(
+                        crossing.guard_function - other.guard_function,
+                        crossing.source_arguments);
+                    safe = definitely(separation.lower_bound() > 0);
+                }
                 if (!safe) {
                     no_competing_blocker = false;
                     break;

@@ -5248,3 +5248,75 @@ target-invariant tests are not weakened or removed.
 CI workflows succeed on the exact new SHA. Capability counts stay
 Approximate 8/8, UPPER 8/8 and LOWER four complete + four partial.
 Do not run Format or modify Python/tutorial parity at this stage.
+
+
+## v7.54 candidate — Certified ordering of competing LOWER blocking events
+
+**Exact baseline.** On Evolution `newevolution`, v7.53
+`023284e5dd3e3ea08c5f3633828437c16c97e64c` passed
+Ubuntu, macOS, Windows, Coverage and Sanitizers on its exact SHA;
+Format is explicitly deferred.
+
+**Physical model and required certificate (before code).** Continue
+the original clocked ODAE or bounded-input ODAI `x'=f(x,t,p,u)`,
+with its full admissible input history, actual transition guards and
+reset. A validated LOWER source enclosure `E_L` carries a nonempty
+reached subset `S_L` (it is not an inner enclosure). The existing
+first-contact proof selects a candidate event `a` only when its
+guard `g_a` is strictly negative over the entire initial source,
+nonnegative over the complete endpoint, and the complete endpoint
+lies within the horizon. For each actual history from `S_L`,
+continuity then proves a first time `tau_a` with `g_a=0`.
+Before `tau_a`, `g_a<0`.
+
+For a second blocking event `b`, requiring `g_b<0` on the
+*entire numerical tube* is unnecessarily restrictive: `b` may
+activate later, after `a` has already forced a reset. The
+additional sufficient, validated alternative is
+`inf_{tube}(g_a-g_b)>0` for the *whole* original reach tube,
+with the same correlated source/time/parameter coordinates.
+It follows that `g_b<g_a<0` at every earlier time and
+`g_b<0` at `tau_a`. Thus `b` cannot block the certified
+prefix or compete at first contact. The inequality is mathematical
+evidence of order, NOT an arbitrary priority. For INVARIANT
+events the existing full-tube condition `g_inv<=0` remains
+mandatory; optional PERMISSIVE events never block flow.
+If no bound is proven, retain the original conservative rejection.
+The existing target whole-reset invariant certificate is still
+required. Each published reset therefore remains an OUTER
+enclosure of a genuinely reachable nonempty subset with complete
+input history and unchanged UPPER behavior.
+
+**Minimal production extension.** Inside the existing
+`try_publish_lower_certified_crossings` competing-blocker loop,
+keep the whole-tube negativity fast path. For a still-undecided
+non-invariant blocking event, calculate the validated whole-tube
+range of `g_a-g_b` using the original guard functions and
+`source_arguments`; accept the competitor as inactive on the
+certified prefix only if this range is strictly positive.
+No modified event priorities, dynamics, reset equations,
+subbox selection, new integrator or event engine are introduced.
+
+**Architectural regressions.**
+`test_lower_certified_first_contact_precedes_later_blockers`
+exercises early URGENT/IMPACT first contacts against later
+URGENT/IMPACT/PROGRESS guards, with clocked ODAE, structured
+ODAI and rigorous-box ODAI on flat/tree backends. Both guard
+thresholds are reached in the numerical step, but only the
+strictly ordered earlier reset must be published; the
+state/time enclosure retains the exact reachable witness.
+Simultaneous equal guards are an explicit negative test: without
+strict order neither LOWER branch is certified.
+The preexisting
+`test_lower_inclusion_crossing_requires_universal_certificates`
+is migrated only for its previously unsupported *provably earlier*
+URGENT/IMPACT competitor: the returned reset must be the genuine
+earlier event, with correct event history and witness. Its
+negative PROGRESS, INVARIANT and input-dependent uncertain
+crossing cases remain unmodified. No test is disabled or
+weakened to force CI.
+
+**Status.** This is a candidate until all five exact-SHA
+functional CI workflows succeed. Approximate remains 8/8,
+UPPER remains 8/8, LOWER remains four complete plus four
+partial families; Python parity and Format remain deferred.

@@ -5003,3 +5003,27 @@ checked against the current branch tree. This resolves the identified
 missing-complete-type dependencies at the source level only: compile
 and functional CI on the exact new SHA have not yet been confirmed.
 Format remains deferred.
+
+
+### newevolution — Hybrid continuous test complete-type headers (30 November 2026)
+
+**Clang 16 test build compatibility (candidate).** Following the
+post-decoupling merge, `tests/test_hybrid_continuous_time_evolver.cpp`
+constructs `HybridBoxSet` and `HybridBoundedConstraintSet` in
+multiple existing tests but obtained only forward declarations from
+its include chain. Add direct includes for the owning headers
+`evolution/hybrid_expression_set.hpp` and
+`evolution/hybrid_bounded_constraint_set.hpp`. The latter also
+fixes the definition dependency in
+`tests/test_hybrid_continuous_time_approximate_evolver.cpp`, where
+an existing test constructs a bounded initial set.
+
+**Coverage and verification.** All original test cases, inputs,
+assertions, crossing/tangency cases, event/reset coverage and
+UPPER/LOWER semantics are retained unchanged. A targeted audit of
+other hybrid tests found their direct concrete-set uses either
+already include the needed owning headers or do not reference the
+concrete types; only these two test translation units need this
+specific correction. These are source-level checks, not a claim of
+successful compilation or exact-SHA CI. Functional workflow checks
+are still required. No formatting work was performed.

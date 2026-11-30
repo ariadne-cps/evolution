@@ -261,9 +261,9 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
     }
 
     void test_lower_crossing_with_competing_urgent_guard() {
-        // Two distinct blocking events can become active during one
-        // validated step. Neither candidate may be published under
-        // LOWER without excluding the other first crossing.
+        // The first URGENT guard x>=1/128 strictly precedes x>=1/64
+        // along every original flow. LOWER must retain that certified
+        // first event, its reset and the physical parameter binding.
         for (bool timed: {false, true}) {
             const auto parameter_box = timed ? RealVariablesBox() : RealVariablesBox({2 <= p <= 3});
             ContinuousTimeHybridAutomaton system;
@@ -278,17 +278,27 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
                                             {dot(x) = 0}, parameter_box));
             }
-            system.new_transition(source, DiscreteEvent("later"), target,
+            const DiscreteEvent later("later"), earlier("earlier");
+            system.new_transition(source, later, target,
                                   {next(x) = x + 1}, x >= Real(1 / 64_q), EventKind::URGENT);
-            system.new_transition(source, DiscreteEvent("earlier"), target,
+            system.new_transition(source, earlier, target,
                                   {next(x) = x + 2}, x >= Real(1 / 128_q), EventKind::URGENT);
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             configure(evolver, false);
             const auto lower = evolver.orbit(initial(evolver), HybridTime(0.125_x, 1),
                                              Semantics::LOWER);
-            ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
-            // An UPPER branch may still over-approximate both candidates;
-            // LOWER must not choose one by an uncertified tube filter.
+            ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
+            const auto& final = lower.final()[0u];
+            ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+            ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], earlier);
+            ARIADNE_TESTING_PROVE(subset(
+                ExactIntervalType(2.0078125_x, 2.0078125_x),
+                cast_exact_interval(final.state_function()[0u].range())));
+            ARIADNE_TESTING_PROVE(subset(
+                cast_exact_interval(final.time_range()), ExactIntervalType(0, 0.03125_x)));
+            if (!timed)
+                binding(final);
         }
     }
 
@@ -323,23 +333,34 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                 ExactIntervalType(1.015625_x, 1.015625_x),
                 cast_exact_interval(final.state_function()[0u].range())));
 
-            // A distinct earlier URGENT boundary cannot be excluded from
-            // the tube. No LOWER target may be chosen from the two
-            // potentially overlapping first-entry candidates.
+            // The earlier boundary x-t=1/128 strictly precedes x-t=1/64
+            // for every physical parameter p in [2,3]. The original
+            // reset maps its first contact to exactly x'=2+1/128.
             ContinuousTimeHybridAutomaton competing;
             competing.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
                                            {dot(x) = p + t}, parameters, t));
             competing.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
                                            {dot(x) = 0}, parameters, t));
-            competing.new_transition(source, DiscreteEvent("later"), target,
+            const DiscreteEvent later("later"), earlier("earlier");
+            competing.new_transition(source, later, target,
                                      {next(x) = x - t + 1}, x >= t + Real(1 / 64_q), EventKind::URGENT);
-            competing.new_transition(source, DiscreteEvent("earlier"), target,
+            competing.new_transition(source, earlier, target,
                                      {next(x) = x - t + 2}, x >= t + Real(1 / 128_q), EventKind::URGENT);
             HybridContinuousTimeEvolver<ValidatedTag> conservative(competing);
             configure(conservative, tree);
-            const auto blocked = conservative.orbit(initial(conservative),
+            const auto ordered = conservative.orbit(initial(conservative),
                                                     HybridTime(0.125_x, 1), Semantics::LOWER);
-            ARIADNE_TESTING_EXPECT_EQUAL(blocked.final().size(), 0u);
+            ARIADNE_TESTING_REQUIRE(ordered.final().size() == 1u);
+            const auto& earlier_final = ordered.final()[0u];
+            ARIADNE_TESTING_EXPECT_EQUAL(earlier_final.location(), target);
+            ARIADNE_TESTING_REQUIRE(earlier_final.previous_events().size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(earlier_final.previous_events()[0u], earlier);
+            binding(earlier_final);
+            ARIADNE_TESTING_PROVE(subset(
+                ExactIntervalType(2.0078125_x, 2.0078125_x),
+                cast_exact_interval(earlier_final.state_function()[0u].range())));
+            ARIADNE_TESTING_PROVE(subset(
+                cast_exact_interval(earlier_final.time_range()), ExactIntervalType(0, 0.03125_x)));
         }
     }
 
@@ -350,7 +371,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
         for (bool tree: {false, true})
             for (bool competing: {false, true}) {
                 const RealVariablesBox parameters({2 <= p <= 3});
-                const DiscreteEvent crossing("parameter_clock_crossing");
+                const DiscreteEvent crossing("parameter_clock_crossing"), earlier("earlier");
                 ContinuousTimeHybridAutomaton system;
                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
                                             {dot(x) = p + t}, parameters, t));
@@ -360,9 +381,10 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                                       {next(x) = x - t - p / 256 + 1},
                                       x >= t + p / 256, EventKind::URGENT);
                 if (competing) {
-                    // This strictly earlier blocker invalidates a unique
-                    // first-crossing certificate for the later transition.
-                    system.new_transition(source, DiscreteEvent("earlier"), target,
+                    // For every p in [2,3], x-t-p/512=0 strictly
+                    // precedes x-t-p/256=0. The earlier guard is
+                    // therefore a certified first contact, not a priority.
+                    system.new_transition(source, earlier, target,
                                           {next(x) = x - t - p / 512 + 2},
                                           x >= t + p / 512, EventKind::URGENT);
                 }
@@ -371,7 +393,19 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                 const auto lower = evolver.orbit(initial(evolver),
                                                  HybridTime(0.125_x, 1), Semantics::LOWER);
                 if (competing) {
-                    ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
+                    ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
+                    const auto& earlier_final = lower.final()[0u];
+                    ARIADNE_TESTING_EXPECT_EQUAL(earlier_final.location(), target);
+                    ARIADNE_TESTING_REQUIRE(earlier_final.previous_events().size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(earlier_final.previous_events()[0u], earlier);
+                    binding(earlier_final);
+                    // The original earlier reset x'=x-t-p/512+2 is
+                    // exactly 2 at every reached first contact.
+                    ARIADNE_TESTING_PROVE(subset(
+                        ExactIntervalType(2, 2),
+                        cast_exact_interval(earlier_final.state_function()[0u].range())));
+                    ARIADNE_TESTING_PROVE(subset(
+                        cast_exact_interval(earlier_final.time_range()), ExactIntervalType(0, 0.03125_x)));
                 } else {
                     ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
                     const auto& final = lower.final()[0u];

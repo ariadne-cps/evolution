@@ -216,14 +216,22 @@ The historical capability accounting on the audited branch is **validated UPPER 
 | Hybrid continuous clock/parameter/inclusion evidence | `src/hybrid_outer_flow.cpp`, `src/hybrid_continuous_time_validated_evolver.cpp`; `tests/test_hybrid_inclusions.cpp`, `tests/test_hybrid_constant_parameters.cpp`, `tests/test_hybrid_inclusion_impacts.cpp` |
 | Hybrid discrete (F5/F6) | `src/hybrid_discrete_time_predicate_evaluator.cpp`, `src/hybrid_discrete_time_step_planner.cpp`, `src/hybrid_discrete_time_step_executor.cpp`, `src/hybrid_discrete_time_evolver.cpp`; `tests/test_hybrid_discrete_time_evolver.cpp` |
 
-### 8.2 Priority audit/implementation queue
+### 8.2 Mandatory priority: complete LOWER in all eight native families
 
-| Priority | Task defined by *criterion*, not file | Acceptance |
+**Primary deliverable: validated LOWER 8/8 complete, not 4 complete + 4 partial.** The four ordinary families F1–F4 provide an already completed baseline. The work focuses on making **all mathematical situations within the declared supported native model** complete for F5–F8, not on maximizing the number of isolated sufficient certificates. The UPPER 8/8 contract and the original algorithms remain protected.
+
+| Order | Functional closure target | Completion evidence |
 | --- | --- | --- |
-| P0 | Compare F7 and F8 against **HC01–HC26**, starting with K07–K09; distinguish same mathematical claim from different evidence providers | A single shared certificate interface/policy or a precise mathematical proof of why sharing is impossible; composed positive and negative parity tests |
-| P0 | Verify v7.55/v7.56 CI, and specifically source-invariant boundary and competing-event negatives | Five exact-SHA functional workflows; no relaxed expected behavior simply for CI |
-| P1 | Audit F5 and F6 against **HD01–HD23** under K02–K06 and K10–K11 | No duplication of continuous contact logic; no unproved LOWER branch; complete UPPER fan-out |
-| P1 | Mixed-mode resets, physical parameter and input provenance, horizon boundaries | Original-system analytic witnesses and target invariants across supported source/target combinations |
-| Later | Python parity, tutorials, Format | Separate from the mathematical capability proof |
+| **P0.0** | Triage any failing v7.56 CI against the original mathematical semantics. | Exact-SHA functional tests pass without changing model dynamics, relaxing architectural negative tests or disguising an unsupported case as success. |
+| **P0.1** | F7 — Hybrid continuous ODAE, autonomous/time/parameter forms: all relevant HC01–HC26 events and transitions. | Preserve/generalize the existing `main` hybrid event algorithms, with complete UPPER coverage, LOWER nonempty reached-subset proofs, original resets, horizon and provenance. |
+| **P0.2** | F8 — Hybrid continuous ODAI: all applicable HC01–HC26 events for full input histories and supported integrators. | **Reuse F7's original mathematical algorithms** with necessary validated evidence generalizations; no separate event policy, no sample input, no special-case-driven substitutes. |
+| **P0.3** | F5 — Hybrid discrete equation: all applicable HD01–HD23 tick choices and guards. | Complete certified LOWER branch/horizon semantics on the original integer update; preserve the pre-existing planner/step algorithms. Continuous first contact is not applicable. |
+| **P0.4** | F6 — Hybrid discrete inclusion: all applicable HD01–HD23 with full fresh per-tick inputs and history. | Generalize F5's discrete branch proofs for complete original input fibers and source/target relations, rather than installing a second planner. |
+| **P0.5** | Prove closure of each family in both flat/tree backends and every declared supported numerical configuration. | Per-situation ledger: mathematical case, original algorithm reused, positive/negative reachable analytic witness, unsupported model explicitly excluded by API contract, exact-SHA five-functional-workflow success. Only then change that family from partial to complete. |
+| **After LOWER 8/8** | Optional symbolic-shortcut optimization, performance, deduplication not required for functionality, Python/tutorial parity and Format. | Separate acceptance and explicit user prioritization. |
+
+**Non-goal until functional closure:** adding bespoke symbolic identity checks, case-specific rounding workarounds, alternative event engines, optional refactors, or optimizing sufficient predicates simply to pass an isolated test. The existing v7.56 identity check is permitted to remain, but is **not** a new development template or evidence of complete HC16 coverage. When the original `main` method is inadequate for a supported model, generalize its algorithm and proof, not another disconnected condition.
+
+**Completion invariant:** no family earns “complete LOWER” merely because event-free flow, one URGENT crossing, a few PERMISSIVE endpoints, or a zero-time reset works. The situation ledger must distinguish universal coverage, sufficient but partial certificates, true mathematical impossibility, unknown feasibility, and genuinely unsupported model declarations.
 
 **Required update discipline:** when changing functionality, mark which IDs and K-criteria changed, give the proof and both semantics' expected behavior, identify the implementation to **reuse**, list positive/negative regressions and record exact-SHA CI. Historical sections in [system_families_design.md](system_families_design.md) describe development history, not alternative current semantics.

@@ -149,6 +149,14 @@ The following arrows refer to **actual current code**, not desirable semantic pa
 
 A test passing in one path is **not** mathematical evidence of parity. In particular, treating an unsolved native LOWER target-invariant case as equivalent to a bridge-certified whole-reset check would be circular.
 
+## Functional closure priority (binding)
+
+The implementation objective is **LOWER completeness in F5, F6, F7 and F8**, thereby bringing the eight-family matrix to 8/8. This goal takes precedence over micro-optimizations of validated predicates, symbolic equality special cases, speculative architecture rewrites and proliferation of stronger but isolated certificates. The current symbolic-identity fallback for the closed-invariant v7.56 case may stay; the original `main/src/hybrid_evolver.cpp` uses no such symbolic simplification, and this exception must not be copied as an optimization strategy.
+
+The reference for an equivalent event case is the **original numerical/event algorithm on `main`**, irrespective of changed file, function or class names on `newevolution`. Generalization for explicit time, constant parameters and bounded input histories should preserve its case coverage and mathematical mechanism. A refactor is justified **when required to achieve functional parity or soundness**, not for aesthetic consolidation before full LOWER. Exact-SHA CI regressions remain blockers.
+
+For continuous hybrids, use HC01–HC26 as a complete closure checklist, then for discrete hybrids HD01–HD23. Mark each unresolved case as *missing proof*, *missing numerical evidence*, *implementation bug*, *model genuinely unsupported*, or *not applicable*. Never present an isolated positive example as a full family closure. The target architecture in the section below is subordinate to this functional acceptance test.
+
 ## 7. Recommended target architecture — no implementation yet
 
 The smallest useful refactoring is a **common continuous-hybrid event admissibility decision**, with several numerical *proof providers* but **one set of semantic rules**. This is an interface/design requirement, not a proposal to invent an extra event engine.

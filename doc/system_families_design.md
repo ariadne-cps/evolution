@@ -5027,3 +5027,43 @@ concrete types; only these two test translation units need this
 specific correction. These are source-level checks, not a claim of
 successful compilation or exact-SHA CI. Functional workflow checks
 are still required. No formatting work was performed.
+
+
+### newevolution — macOS PDE, drawer and Taylor-function header reconciliation (30 November 2026)
+
+**Exact CI diagnostics.** A macOS arm64 Clang 16-family build exposed
+three independent test-only incompatibilities in the decoupled tree.
+
+- `tests/test_first_order_pde_evolution_header.cpp` used
+  `sizeof(NeuralValidatedEvaluator)` while including only Evolution's
+  umbrella. The evaluator is defined in pinned Neural Set's
+  `neural-set/validated.hpp`, not by the Evolution public umbrella.
+  Include that owning header directly, retaining both the existing
+  completeness assertion and the original first-include regression
+  for `evolution/first_order_pde.hpp`. Do not re-export Neural Set
+  from Evolution to satisfy an accidental transitive-include expectation.
+- `tests/test_enclosure.cpp` invoked `GridDrawer(4)`, which is not
+  among the pinned Drawing module's concrete drawers. The available
+  `drawing/drawer.hpp` defines `BoxDrawer` and `AffineDrawer`.
+  Preserve the drawing test and existing box/affine cases; replace the
+  unavailable grid-mode invocation with a separate supported
+  `AffineDrawer(4)` split-depth drawing case labelled
+  `affine_splits`. This is NOT a grid-mode regression equivalent:
+  it tests a distinct supported affine subdivision configuration.
+  No grid/paving API is brought back to Evolution.
+- `tests/test_continuous_inclusions.cpp` used the existing
+  `ValidatedVectorMultivariateTaylorFunctionModelDP` alias while
+  including only `function/taylor_model.hpp`. The vector alias is
+  declared in Function's `function/taylor_function.hpp`. Add the
+  direct owning header. Retain the uniform-initial-error test's
+  error injection, bounded-input dynamics, UPPER assertions and exact
+  numeric thresholds unchanged.
+
+**Scope and verification.** The above changes keep all test
+functions and suites registered, retain the neural evaluator type
+assertion, and leave all numerical/evolver source unchanged. The
+removed `GridDrawer` *mode* cannot be tested with the pinned Drawing
+API; the new affine split-depth check is explicitly different.
+This is source-level validation, not a claim that macOS or the other
+CI workflows already succeed on this exact commit. No formatting
+step was performed.

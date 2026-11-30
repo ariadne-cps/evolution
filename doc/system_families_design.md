@@ -5445,3 +5445,82 @@ functional CI workflows pass on its exact SHA. Approximate
 remains 8/8, validated UPPER 8/8, validated LOWER four
 complete and four partial. Python/tutorial parity and Format
 are deferred.
+
+
+## v7.56 candidate — Closed source-invariant boundary at certified LOWER first contact
+
+**Exact baseline.** The v7.54 follow-up
+`74766c6cf3d9d7e2a4fcc6dd15c485ca353d3ef3` passed
+all five functional workflows (Ubuntu, macOS, Windows,
+Coverage, Sanitizers) on its exact SHA. At the start of this
+candidate, v7.55 `01585f730581c8f8496cabfb60734c81bce44f4e`
+had successful Ubuntu and macOS; Windows, Coverage and
+Sanitizers were in progress. Format remains deferred.
+
+**Physical model and missing certificate (before implementation).**
+The native clocked ODAE and bounded-input ODAI produce
+rigorous OUTER enclosures of the original flow
+`x'=f(x,t,p,u)`, retaining all admissible measurable input
+histories and the physical parameter/time chart. A LOWER
+enclosure `E_L` carries a nonempty reached subset `S_L`;
+it is not an INNER enclosure or a selected numerical child.
+For a first-contact candidate `a` with
+`g_a<0` on the complete initial set and `g_a>=0`
+on the complete validated endpoint, every actual continuous
+trajectory has a first time `tau_a` with `g_a=0`
+within the certified horizon.
+
+A source INVARIANT has a CLOSED admissible guard
+`g_i<=0`. It must hold on the entire actual source
+history before and AT `tau_a`, but need not hold later
+after a reset leaves that mode. Unlike a competing
+URGENT/IMPACT/PROGRESS blocker, an invariant can share
+the same boundary as `g_a` without creating a competing
+reset or precedence ambiguity. A sufficient certificate is
+the validated WHOLE-TUBE bound `inf(g_a-g_i)>=0`:
+before `tau_a` it gives `g_i<=g_a<0`, and at
+`tau_a` it gives `g_i<=0`. Thus equality at contact
+does not invalidate the original first-contact witness.
+This proof is deliberately NONSTRICT only for source
+INVARIANT. Competing URGENT, IMPACT and PROGRESS
+continue to require `inf(g_a-g_b)>0` so tied
+transitions cannot be silently ordered. The v7.53
+whole-reset target-invariant certificate is unchanged.
+
+**Minimal production extension.** In the existing
+`try_publish_lower_certified_crossings` companion-blocker
+loop of `src/hybrid_outer_flow.cpp`, retain the direct
+complete-tube invariant check `g_i<=0` first. If
+that check is inconclusive, calculate the existing correlated
+difference range on the full reach tube. For INVARIANT
+accept `lower_bound(g_a-g_i)>=0`; for all other
+blocking event kinds retain `>0`. No new event engine,
+numeric integrator, guard evaluation order, reset,
+input/parameter selection, or UPPER behavior is introduced.
+
+**Architectural positive and negative regressions.**
+`test_lower_first_contact_at_closed_source_invariant_boundary`
+verifies URGENT/IMPACT transitions at the EXACT closed
+source-invariant boundary for clocked ODAE, structured
+ODAI and rigorous box ODAI, flat/tree, with or without
+physical `p in [2,3]`, preserving full `u in [-1/8,1/8]`.
+The no-parameter model `x'=1` or `x'=1+u(t)`
+crosses `x=1/64` and resets to exactly `2+1/64`.
+The parameterized `x'=p+t` or `x'=p+t+u(t)`
+crosses `x=t+p/256`, then original reset
+`x'=x-t-p/256+2` reaches exactly 2. Check
+reachable reset witnesses, event provenance, time within
+the original step, preservation of complete physical
+parameter bounds and unchanged incoming source.
+An independent negative case adds TWO URGENT transitions
+on that same closed invariant boundary. They remain tied
+and hence unprovable as a uniquely ordered LOWER
+successor. The v7.55 earlier-invariant negative
+regression also remains registered unchanged.
+
+**Acceptance and status.** This is a source-level candidate,
+not a demonstrated exact-SHA functional pass. Require the
+five functional CI workflows before promotion.
+Approximate remains 8/8, validated UPPER 8/8, validated
+LOWER four complete plus four partial; Python/tutorial
+parity and Format remain deferred.

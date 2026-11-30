@@ -167,18 +167,20 @@ bool try_publish_lower_certified_crossings(
                               ? definitely(range.upper_bound() <= 0)
                               : definitely(range.upper_bound() < 0);
                 if (!safe) {
-                    // Until the FIRST zero of the selected guard, its value
-                    // is strictly negative. A strictly positive whole-tube
-                    // lower bound on g_selected-g_other proves that every
-                    // competing blocker remains negative through that first
-                    // contact, including a source INVARIANT that may fail
-                    // later in the numerical step. This proves admissibility
-                    // of the actual prefix; it never reorders events or
-                    // selects an artificial LOWER subbox.
+                    // Before the FIRST zero of the selected guard g_a, its
+                    // value is strictly negative. A whole-tube proof that
+                    // g_a - g_i >= 0 keeps a source INVARIANT g_i <= 0
+                    // admissible up to AND AT this first contact, including
+                    // a coincident boundary. Competing URGENT, IMPACT and
+                    // PROGRESS blockers still require strict g_a-g_b > 0
+                    // to exclude simultaneous events. These are validated
+                    // ordering proofs, not priorities or LOWER subbox choices.
                     const auto separation = tube.range_of(
                         crossing.guard_function - other.guard_function,
                         crossing.source_arguments);
-                    safe = definitely(separation.lower_bound() > 0);
+                    safe = other.event_kind == EventKind::INVARIANT
+                             ? definitely(separation.lower_bound() >= 0)
+                             : definitely(separation.lower_bound() > 0);
                 }
                 if (!safe) {
                     no_competing_blocker = false;

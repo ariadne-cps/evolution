@@ -8,12 +8,12 @@
 
 ## 1. Common mathematical contract
 
-Let `R(T)` be the set of actual states reachable at the requested time/index and along the admissible model behaviors. We distinguish a computed **outer enclosure** `E` from the true set it contains.
+Let `R(T)` be the states reached at the requested time/index, and `R(≤T)` all states reached along admissible histories up to that horizon. We distinguish a computed **outer enclosure** `E` from the true set it contains.
 
 | Semantics | Obligation | Meaning |
 | --- | --- | --- |
 | **UPPER** | `R(T) ⊆ S_U(T) ⊆ E_U(T)` | Include *all* legal behaviors and hybrid alternatives, possibly plus spurious states. A collection of branches is complete only if their union covers the intended reachability. |
-| **LOWER** | `∅ ≠ S_L(T) ⊆ R(T)` and `S_L(T) ⊆ E_L(T)` | Each published enclosure contains a **nonempty actually reached subset**; the enclosure itself need not lie inside `R`. It is still an OUTER enclosure, not an INNER approximation. |
+| **LOWER** | For each published enclosure `E_i` there is a nonempty actually reached subset `S_i ⊆ R(≤T)` with `S_i ⊆ E_i` | The enclosure itself need not be contained in the reachable set. Partial evolution may end before `T`; no unproved step or horizon-final state is published. |
 | **Both** | Same physical dynamics, admissible inputs, guards, invariants, resets and termination | A different numerical method is legitimate. A different physical model or fabricated event priority is not. |
 
 **Two logically different questions:** (i) *What set is computed by the original flow/map?* (ii) *Is a particular hybrid continuation/transition actually legal?* The event-free LOWER argument needs a genuinely reached initial subset and a validated image containing its continuation; it does not demand another flow/map or an INNER computation. Hybrid LOWER must **add** a proof of the particular legal branch, while UPPER must cover **every** possible legal branch.
@@ -155,7 +155,7 @@ Only two native discrete transition kinds are relevant here: **URGENT** and **PE
 | HD15 | Progression in an inclusion for multiple ticks | Fresh `U[k+1]` only when new tick's inputs are required | Preserve previous independent full input histories |
 | HD16 | Multiple output/state layouts and target auxiliary | Maintain correct pre-state/current input and target-output binding | Same; reject unsupported representation instead of fabricating data |
 | HD17 | Index, restart and zero horizon | Whole clock enclosure matches exact integer `k`; no omitted horizon leaves | Preserve exact tick and reached-root convention |
-| HD18 | Blocked/uncertified branch before requested horizon | Distinguish blocked leaves from complete horizon result | UNCERTIFIED is neither empty nor a valid final LOWER claim |
+| HD18 | Blocked/uncertified branch before requested horizon | Distinguish blocked leaves from complete horizon result | Stop the uncertified LOWER branch normally, retaining reached states; do not claim a horizon-final state without its certificate |
 | HD19 | Several ticks / full branch tree | Cover all possible histories with parent/event/index provenance | Every published child has its own reached-subset proof; no independently arbitrary split |
 | HD20 | Condition becomes true only at `k+1` | Evaluate it according to next *pre-state* decision, not an imaginary between-tick hit | Same pre-state rule; no continuous crossing proof |
 | HD21 | Tangency, impact normal, time of first zero inside tick | **Not applicable** to this native time model | **Not applicable** |
@@ -230,8 +230,25 @@ The historical capability accounting on the audited branch is **validated UPPER 
 | **P0.5** | Prove closure of each family in both flat/tree backends and every declared supported numerical configuration. | Per-situation ledger: mathematical case, original algorithm reused, positive/negative reachable analytic witness, unsupported model explicitly excluded by API contract, exact-SHA five-functional-workflow success. Only then change that family from partial to complete. |
 | **After LOWER 8/8** | Optional symbolic-shortcut optimization, performance, deduplication not required for functionality, Python/tutorial parity and Format. | Separate acceptance and explicit user prioritization. |
 
-**Non-goal until functional closure:** adding bespoke symbolic identity checks, case-specific rounding workarounds, alternative event engines, optional refactors, or optimizing sufficient predicates simply to pass an isolated test. The existing v7.56 identity check is permitted to remain, but is **not** a new development template or evidence of complete HC16 coverage. When the original `main` method is inadequate for a supported model, generalize its algorithm and proof, not another disconnected condition.
+**Non-goal until functional closure:** adding bespoke symbolic identity checks, case-specific rounding workarounds, alternative event engines, optional refactors, or optimizing sufficient predicates simply to pass an isolated test. The v7.56 symbolic identity fallback has been removed; it cannot be used as a general decision procedure for effective expressions. When the original `main` method is inadequate for a supported model, generalize its algorithm and proof, not another disconnected condition.
 
 **Completion invariant:** no family earns “complete LOWER” merely because event-free flow, one URGENT crossing, a few PERMISSIVE endpoints, or a zero-time reset works. The situation ledger must distinguish universal coverage, sufficient but partial certificates, true mathematical impossibility, unknown feasibility, and genuinely unsupported model declarations.
 
 **Required update discipline:** when changing functionality, mark which IDs and K-criteria changed, give the proof and both semantics' expected behavior, identify the implementation to **reuse**, list positive/negative regressions and record exact-SHA CI. Historical sections in [system_families_design.md](system_families_design.md) describe development history, not alternative current semantics.
+
+
+## LOWER early-stop semantics (30 November 2026)
+
+When a continuous flow step or a discrete transition/progression cannot be
+certified, LOWER simply does not take that step. If no certified successors
+remain, evolution terminates normally, including before the requested horizon.
+Published enclosures must still contain actually reached nonempty subsets at
+their actual time/index. A failed sufficient certificate is UNKNOWN, not
+unreachability or a fatal exception. `orbit.final()` retains its requested
+horizon/explicit termination meaning; an uncertified leaf cannot masquerade
+as a state at the horizon. Existing `initial()` and `reach()` results remain
+valid, including a one-node zero-progress result. Invalid model declaration,
+input mismatch, missing required integrators and resource exhaustion remain
+real API errors. UPPER still requires full coverage. LOWER 8/8 completion
+means all supported families implement this sound contract, not that every
+possible continuous/discrete successor is provable.

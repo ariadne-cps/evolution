@@ -251,3 +251,17 @@ uncertified; never publish an unsound LOWER transition.
 and source read; no local C++ compilation or exact-SHA functional CI pass
 has been established. F5–F8 LOWER remain partial, and the five
 functional CI workflows are mandatory before any promotion.
+
+
+### LOWER uncertified continuation: accepted early stop (30 November 2026)
+
+The inability to prove a flow, first contact, guard or target admissibility
+is a valid endpoint of a LOWER computation, not a model exception. Skip only
+the unproved step and retain all already reached subsets. Do not equate
+`NO_CONTINUATION` / `UNCERTIFIED` with an unreachable state or publish an
+unproved final-at-horizon enclosure. UPPER has the different obligation to
+cover all legal alternatives. On this branch, the continuous inclusion
+initial-guard precheck and post-integration publisher stop instead of
+throwing; the discrete hybrid `orbit(LOWER)` no longer requires at least one
+horizon terminal. Prior exception-based negative regressions are rewritten
+to require an empty `final()` so they continue to reject invented steps.

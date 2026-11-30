@@ -4911,3 +4911,27 @@ evolver behavior, tests, or UPPER/LOWER guarantees are changed.
 compiler include path checked; actual compilation and functional CI on
 the corrective commit remain to be verified. Do not treat this header
 correction as proof of the whole merged branch's build or regression.
+
+
+### newevolution — Hybrid paving header and bounded-set definition compatibility (30 November 2026)
+
+**CI Clang 16 failure and minimal correction (candidate).** In
+`src/hybrid_enclosure.cpp`, the obsolete `hybrid/hybrid_paving.hpp`
+include was retained after the decoupling merge even though no paving
+API is used in this translation unit. Remove that include; the
+paving adapters removed from Evolution remain removed. Include the
+owning `evolution/hybrid_bounded_constraint_set.hpp` explicitly to
+satisfy the local `HybridBoundedConstraintSet` constructor dependency.
+
+`src/hybrid_continuous_time_approximate_evolver.cpp` uses concrete
+`HybridBoundedConstraintSet::locations()` and `bounding_box()`
+inside its approximate orbit overload, but only saw the forward
+declaration through `hybrid/hybrid_set.decl.hpp`. Add the same
+Evolution-owned bounded-set header to obtain the complete definition.
+No sampling, flow, hybrid event, reset, numerical enclosure, or
+UPPER/LOWER semantics change, and no new dependency is introduced.
+
+**Verification status.** Source declarations and include ownership were
+inspected against the exact branch tree. The correction has not yet been
+compiled or tested; Ubuntu, macOS, Windows, Coverage and Sanitizers
+must be checked on the new exact commit SHA. Format remains deferred.

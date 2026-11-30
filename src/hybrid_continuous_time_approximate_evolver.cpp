@@ -38,6 +38,7 @@
 #include "function/function.hpp"
 #include "function/functional.hpp"
 #include "function/taylor_model.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "integration/runge_kutta_integrator.hpp"
 #include "logging/logging.hpp"

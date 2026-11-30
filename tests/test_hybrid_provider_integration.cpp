@@ -28,10 +28,10 @@
 
 #include <memory>
 
-#include "evolution/hybrid_evolver.hpp"
+#include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_expression_set.hpp"
 #include "logging/test_runner.hpp"
-#include "system/hybrid_automaton.hpp"
+#include "system/continuous_time_hybrid_automaton.hpp"
 
 #include "ariadne-testing.hpp"
 
@@ -44,10 +44,10 @@ class TestHybridProviderIntegration : public Testing::ContextFixture {
     void test_symbolic_initial_sets_and_location_spaces() {
         const RealVariable x("x"), y("y");
         const DiscreteLocation first(1), second(2);
-        HybridAutomaton system;
+        ContinuousTimeHybridAutomaton system;
         system.new_mode(first, {dot(x) = 1});
         system.new_mode(second, {dot(y) = 0, dot(x) = 0});
-        GeneralHybridEvolver evolver(system);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
 
         const HybridBoxSet box(first, {0 <= x <= 0});
         const HybridBoundedConstraintSet constrained(first, {0 <= x <= 0});

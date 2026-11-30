@@ -26,24 +26,19 @@
  *  @brief Register evolution interfaces with the Python extension.
  */
 
-#include <memory>
 #include <vector>
 
+#include "evolution/continuous_time_approximate_evolver.hpp"
+#include "evolution/continuous_time_evolver.hpp"
+#include "evolution/discrete_time_evolver.hpp"
 #include "evolution/enclosure_recombiner.hpp"
-#include "evolution/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_continuous_time_approximate_evolver.hpp"
 #include "evolution/hybrid_enclosure.hpp"
-#include "evolution/hybrid_evolver.hpp"
-#include "evolution/hybrid_set.hpp"
-#include "evolution/hybrid_simulator.hpp"
 #include "evolution/hybrid_time.hpp"
-#include "evolution/iterated_map_evolver.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/vector_field_evolver.hpp"
-#include "evolution/vector_field_simulator.hpp"
-#include "integration/integrator.hpp"
 #include "pybind11.hpp"
-#include "system/hybrid_automaton.hpp"
-#include "system/hybrid_automaton_interface.hpp"
+#include "system/continuous_time_hybrid_automaton.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 #include "function-utilities.hpp"
 
@@ -131,36 +126,36 @@ Void export_orbit(pybind11::module& module, const char* name) {
 }
 
 template<class SIM>
-Void export_simulator(pybind11::module& module, const char* name);
+Void export_approximate_evolver(pybind11::module& module, const char* name);
 
 template<>
-Void export_simulator<VectorFieldSimulator>(pybind11::module& module, const char* name) {
-    typedef VectorFieldSimulator::TerminationType TerminationType;
-    typedef VectorFieldSimulator::ApproximateListPointType ApproximateListPointType;
-    typedef VectorFieldSimulator::OrbitType OrbitType;
-    typedef VectorFieldSimulator::RealBoxType RealBoxType;
+Void export_approximate_evolver<ContinuousTimeEvolver<ApproximateTag>>(pybind11::module& module, const char* name) {
+    typedef ContinuousTimeEvolver<ApproximateTag>::TerminationType TerminationType;
+    typedef ContinuousTimeEvolver<ApproximateTag>::ApproximateListPointType ApproximateListPointType;
+    typedef ContinuousTimeEvolver<ApproximateTag>::OrbitType OrbitType;
+    typedef ContinuousTimeEvolver<ApproximateTag>::RealBoxType RealBoxType;
 
     const auto& reference_internal = pybind11::return_value_policy::reference_internal;
 
     pybind11::class_<LabelledInterpolatedCurve, pybind11::bases<LabelledDrawable2dInterface>> labelled_interpolated_curve_class(module, "LabelledInterpolatedCurve");
 
-    pybind11::class_<OrbitType, pybind11::bases<LabelledDrawable2dInterface>> simulator_orbit_class(module, "ApproximatePointOrbit");
-    simulator_orbit_class.def("curves", &OrbitType::curves);
+    pybind11::class_<OrbitType, pybind11::bases<LabelledDrawable2dInterface>> evolver_orbit_class(module, "ApproximatePointOrbit");
+    evolver_orbit_class.def("curves", &OrbitType::curves);
 
-    pybind11::class_<VectorFieldSimulator> simulator_class(module, name);
-    simulator_class.def(pybind11::init<const VectorFieldSimulator::SystemType&>());
-    simulator_class.def("configuration", pybind11::overload_cast<>(&VectorFieldSimulator::configuration), reference_internal);
-    simulator_class.def("orbit", (OrbitType (VectorFieldSimulator::*)(const ApproximateListPointType&, const TerminationType&) const) & VectorFieldSimulator::orbit);
-    simulator_class.def("orbit", pybind11::overload_cast<const ApproximateListPointType&, const TerminationType&>(&VectorFieldSimulator::orbit, pybind11::const_));
-    simulator_class.def("orbit", pybind11::overload_cast<const RealExpressionBoundedConstraintSet&, const TerminationType&>(&VectorFieldSimulator::orbit, pybind11::const_));
-    simulator_class.def("orbit", pybind11::overload_cast<const RealBoxType&, const TerminationType&>(&VectorFieldSimulator::orbit, pybind11::const_));
+    pybind11::class_<ContinuousTimeEvolver<ApproximateTag>> evolver_class(module, name);
+    evolver_class.def(pybind11::init<const OrdinaryDifferentialAlgebraicEquation&>());
+    evolver_class.def("configuration", pybind11::overload_cast<>(&ContinuousTimeEvolver<ApproximateTag>::configuration), reference_internal);
+    evolver_class.def("orbit", (OrbitType (ContinuousTimeEvolver<ApproximateTag>::*)(const ApproximateListPointType&, const TerminationType&) const) & ContinuousTimeEvolver<ApproximateTag>::orbit);
+    evolver_class.def("orbit", pybind11::overload_cast<const ApproximateListPointType&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
+    evolver_class.def("orbit", pybind11::overload_cast<const RealExpressionBoundedConstraintSet&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
+    evolver_class.def("orbit", pybind11::overload_cast<const RealBoxType&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
 
-    typedef typename VectorFieldSimulator::ConfigurationType ConfigurationType;
-    pybind11::class_<ConfigurationType> simulator_configuration_class(module, "VectorFieldSimulatorConfiguration");
-    simulator_configuration_class.def("set_step_size", &ConfigurationType::set_step_size);
-    simulator_configuration_class.def("set_sampling_count", &ConfigurationType::set_sampling_count);
-    simulator_configuration_class.def("clear_sampling_counts", &ConfigurationType::clear_sampling_counts);
-    simulator_configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
+    typedef typename ContinuousTimeEvolver<ApproximateTag>::ConfigurationType ConfigurationType;
+    pybind11::class_<ConfigurationType> evolver_configuration_class(module, "ContinuousTimeApproximateEvolverConfiguration");
+    evolver_configuration_class.def("set_step_size", &ConfigurationType::set_step_size);
+    evolver_configuration_class.def("set_sampling_count", &ConfigurationType::set_sampling_count);
+    evolver_configuration_class.def("clear_sampling_counts", &ConfigurationType::clear_sampling_counts);
+    evolver_configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
 }
 
 template<class EV>
@@ -169,7 +164,7 @@ Void export_evolver_interface(pybind11::module& module, const char* name) {
 }
 
 template<class EV, class... Params>
-Void export_evolver(pybind11::module& module, const char* name) {
+auto export_evolver(pybind11::module& module, const char* name) {
     typedef EV Evolver;
     typedef typename EV::Interface Interface;
     typedef typename EV::EnclosureType EnclosureType;
@@ -184,65 +179,34 @@ Void export_evolver(pybind11::module& module, const char* name) {
     evolver_class.def("orbit", (OrbitType (Evolver::*)(const EnclosureType&, const TerminationType&, Semantics) const) & Evolver::orbit);
     evolver_class.def("orbit", (OrbitType (Evolver::*)(const RealExpressionBoundedConstraintSet&, const TerminationType&, Semantics) const) & Evolver::orbit);
     evolver_class.def("configuration", (ConfigurationType & (Evolver::*)()) & Evolver::configuration, reference_internal);
+    return evolver_class;
 }
 
-Void export_vector_field_evolver_configuration(pybind11::module& module) {
-    typedef typename VectorFieldEvolver::ConfigurationType ConfigurationType;
+Void export_continuous_time_evolver_configuration(pybind11::module& module) {
+    typedef typename ContinuousTimeEvolver<ValidatedTag>::ConfigurationType ConfigurationType;
 
-    pybind11::class_<ConfigurationType> vector_field_evolver_configuration_class(module, "VectorFieldEvolverConfiguration");
-    vector_field_evolver_configuration_class.def("set_maximum_step_size", &ConfigurationType::set_maximum_step_size);
-    vector_field_evolver_configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
-    vector_field_evolver_configuration_class.def("set_maximum_spacial_error", &ConfigurationType::set_maximum_spacial_error);
-    vector_field_evolver_configuration_class.def("set_enable_reconditioning", &ConfigurationType::set_enable_reconditioning);
-    vector_field_evolver_configuration_class.def("set_enable_subdivisions", &ConfigurationType::set_enable_subdivisions);
-    vector_field_evolver_configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
+    pybind11::class_<ConfigurationType> continuous_time_evolver_configuration_class(module, "ContinuousTimeValidatedEvolverConfiguration");
+    continuous_time_evolver_configuration_class.def("set_maximum_step_size", &ConfigurationType::set_maximum_step_size);
+    continuous_time_evolver_configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
+    continuous_time_evolver_configuration_class.def("set_maximum_spacial_error", &ConfigurationType::set_maximum_spacial_error);
+    continuous_time_evolver_configuration_class.def("set_enable_reconditioning", &ConfigurationType::set_enable_reconditioning);
+    continuous_time_evolver_configuration_class.def("set_enable_subdivisions", &ConfigurationType::set_enable_subdivisions);
+    continuous_time_evolver_configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
 }
 
-Void export_iterated_map_evolver_configuration(pybind11::module& module) {
-    typedef IteratedMapEvolver::ConfigurationType ConfigurationType;
-    pybind11::class_<ConfigurationType> configuration_class(module, "IteratedMapEvolverConfiguration");
+Void export_discrete_time_evolver_configuration(pybind11::module& module) {
+    typedef DiscreteTimeEvolver<ValidatedTag>::ConfigurationType ConfigurationType;
+    pybind11::class_<ConfigurationType> configuration_class(module, "DiscreteTimeValidatedEvolverConfiguration");
     configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
     configuration_class.def("set_enable_subdivisions", &ConfigurationType::set_enable_subdivisions);
     configuration_class.def("set_enable_premature_termination", &ConfigurationType::set_enable_premature_termination);
     configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
 }
 
-Void export_hybrid_evolution_types(pybind11::module& module) {
-    using EvolverConfiguration = HybridEvolverBaseConfiguration;
-    const auto reference_internal = pybind11::return_value_policy::reference_internal;
-
-    // The concrete hybrid sets implement both the compact initial-set and
-    // open safe-set interfaces required by the analyser's C++ API.
-    pybind11::class_<HybridBoundedConstraintSet> hybrid_set_class(module, "HybridBoundedConstraintSet");
-    hybrid_set_class.def(pybind11::init<const DiscreteLocation&, const RealExpressionBoundedConstraintSet&>());
-    hybrid_set_class.def("adjoin", &HybridBoundedConstraintSet::adjoin, reference_internal);
-    hybrid_set_class.def("location", &HybridBoundedConstraintSet::location);
-    hybrid_set_class.def("__str__", &__cstr__<HybridBoundedConstraintSet>);
-
-    // Hybrid evolution was not previously constructible from the composed
-    // Python module.  Register an actual evolver, not a type-only placeholder.
-    pybind11::class_<GeneralHybridEvolver> evolver_class(module, "GeneralHybridEvolver");
-    evolver_class.def(pybind11::init([](const HybridAutomaton& system) {
-        return std::make_unique<GeneralHybridEvolver>(static_cast<const HybridAutomatonInterface&>(system));
-    }));
-    evolver_class.def("configuration", [](GeneralHybridEvolver& evolver) -> EvolverConfiguration& { return evolver.configuration(); }, reference_internal);
-    evolver_class.def("set_integrator", [](GeneralHybridEvolver& evolver, const IntegratorInterface& integrator) {
-        evolver.set_integrator(integrator);
-    });
-    evolver_class.def("__str__", &__cstr__<GeneralHybridEvolver>);
-
-    pybind11::class_<EvolverConfiguration> evolver_configuration_class(module, "HybridEvolverConfiguration");
-    evolver_configuration_class.def("set_flow_accuracy", &EvolverConfiguration::set_flow_accuracy);
-    evolver_configuration_class.def("set_maximum_step_size", &EvolverConfiguration::set_maximum_step_size);
-    evolver_configuration_class.def("set_maximum_enclosure_radius", &EvolverConfiguration::set_maximum_enclosure_radius);
-    evolver_configuration_class.def("set_maximum_spacial_error", &EvolverConfiguration::set_maximum_spacial_error);
-    evolver_configuration_class.def("set_enable_reconditioning", &EvolverConfiguration::set_enable_reconditioning);
-    evolver_configuration_class.def("set_enable_subdivisions", &EvolverConfiguration::set_enable_subdivisions);
-    evolver_configuration_class.def("__repr__", &__cstr__<EvolverConfiguration>);
-}
-
 Void evolution_submodule(pybind11::module& module) {
     export_labelled_drawable_2d_interface(module);
+    pybind11::class_<ApproximateTag>(module, "ApproximateTag");
+    pybind11::class_<ValidatedTag>(module, "ValidatedTag");
 
     export_semantics(module);
 
@@ -251,31 +215,21 @@ Void evolution_submodule(pybind11::module& module) {
 
     export_list_set<LabelledEnclosure>(module, "LabelledEnclosureListSet");
 
-    export_simulator<VectorFieldSimulator>(module, "VectorFieldSimulator");
+    export_approximate_evolver<ContinuousTimeEvolver<ApproximateTag>>(module, "ContinuousTimeApproximateEvolver");
 
-    export_evolver_interface<IteratedMapEvolver::Interface>(module, "IteratedMapEvolverInterface");
-    export_evolver_interface<VectorFieldEvolver::Interface>(module, "VectorFieldEvolverInterface");
+    export_evolver_interface<DiscreteTimeEvolver<ValidatedTag>::Interface>(module, "DiscreteTimeEvolverInterface");
+    export_evolver_interface<ContinuousTimeEvolver<ValidatedTag>::Interface>(module, "ContinuousTimeEvolverInterface");
 
-    export_orbit<VectorFieldEvolver::OrbitType>(module, "LabelledEnclosureOrbit");
+    export_orbit<ContinuousTimeEvolver<ValidatedTag>::OrbitType>(module, "LabelledEnclosureOrbit");
 
-    export_evolver<IteratedMapEvolver, IteratedMap>(module, "IteratedMapEvolver");
-    export_evolver<VectorFieldEvolver, VectorField, const IntegratorInterface&>(module, "VectorFieldEvolver");
+    export_evolver<DiscreteTimeEvolver<ValidatedTag>, DifferenceAlgebraicEquation>(module, "DiscreteTimeValidatedEvolver");
+    auto continuous = export_evolver<ContinuousTimeEvolver<ValidatedTag>, OrdinaryDifferentialAlgebraicEquation, const IntegratorInterface&>(module, "ContinuousTimeValidatedEvolver");
+    continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const IntegratorBase&,
+                                  const InputApproximation&, const InputApproximation&>());
+    continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const FirstOrderMultifunctionIntegrator&>());
 
-    export_vector_field_evolver_configuration(module);
-    export_iterated_map_evolver_configuration(module);
-
-    // Concrete hybrid representations are owned by Evolution.
-    pybind11::class_<HybridDrawableInterface> drawable_class(module, "HybridDrawableInterface");
-
-    pybind11::class_<HybridRealBox, pybind11::bases<HybridDrawableInterface>>
-        box_class(module, "HybridRealBox");
-    box_class.def(pybind11::init<const DiscreteLocation&, const RealSpace&, const RealBox&>());
-    box_class.def("location", &HybridRealBox::location);
-    box_class.def("space", &HybridRealBox::space);
-    box_class.def("dimension", &HybridRealBox::dimension);
-    box_class.def("euclidean_set", [](const HybridRealBox& b) { return b.euclidean_set(); });
-    box_class.def("__str__", &__cstr__<HybridRealBox>);
-    box_class.def("__repr__", &__cstr__<HybridRealBox>);
+    export_continuous_time_evolver_configuration(module);
+    export_discrete_time_evolver_configuration(module);
 
     // Hybrid evolution belongs here, not to a separate hybrid binding layer.
     pybind11::class_<HybridTime>(module, "HybridTime")
@@ -285,14 +239,19 @@ Void evolution_submodule(pybind11::module& module) {
     pybind11::class_<HybridEnclosure>(module, "HybridEnclosure")
         .def("location", &HybridEnclosure::location)
         .def("state_space", &HybridEnclosure::state_space);
-    pybind11::class_<HybridSimulator>(module, "HybridSimulator")
-        .def(pybind11::init<const HybridSimulator::SystemType&>())
-        // HybridAutomaton is exported by System without a Python base-class
+    pybind11::class_<HybridContinuousTimeEvolver<ApproximateTag>>(module, "HybridContinuousTimeApproximateEvolver")
+        .def(pybind11::init<const HybridContinuousTimeEvolver<ApproximateTag>::SystemType&>())
+        // ContinuousTimeHybridAutomaton is exported by System without a Python base-class
         // declaration; provide the concrete model overload explicitly.
-        .def(pybind11::init([](const HybridAutomaton& automaton) {
-            return std::make_unique<HybridSimulator>(
-                static_cast<const HybridAutomatonInterface&>(automaton));
+        .def(pybind11::init([](const ContinuousTimeHybridAutomaton& automaton) {
+            return std::make_unique<HybridContinuousTimeEvolver<ApproximateTag>>(
+                static_cast<const ContinuousTimeHybridAutomatonInterface&>(automaton));
         }));
-    // Register all Evolution-owned concrete types in the Evolution module.
-    export_hybrid_evolution_types(module);
+    template_<ContinuousTimeEvolver> continuousTime_template(module, "ContinuousTimeEvolver");
+    continuousTime_template.instantiate("ApproximateTag", "ContinuousTimeApproximateEvolver");
+    continuousTime_template.instantiate("ValidatedTag", "ContinuousTimeValidatedEvolver");
+    template_<HybridContinuousTimeEvolver> hybridContinuousTime_template(module, "HybridContinuousTimeEvolver");
+    hybridContinuousTime_template.instantiate("ApproximateTag", "HybridContinuousTimeApproximateEvolver");
+    template_<DiscreteTimeEvolver> discreteTime_template(module, "DiscreteTimeEvolver");
+    discreteTime_template.instantiate("ValidatedTag", "DiscreteTimeValidatedEvolver");
 }

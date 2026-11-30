@@ -1,0 +1,189 @@
+# Audit of continuous-hybrid mathematical criteria and implementation reuse
+
+**Audited repository:** `ariadne-cps/evolution`, `newevolution` at `0bd88f3ab6898c99cbd9bf5022e8b776dd64219c` (30 November 2026).  
+**Mathematical specification:** [validated evolution situation matrix](validated_evolution_situation_matrix.md), especially K02–K09 and HC01–HC26; the [canonical UPPER/LOWER contract](system_families_design.md#non-negotiable-contract--validated-upper--lower-semantics) takes precedence.  
+**Scope:** validated hybrid **continuous** evolution for ordinary differential algebraic equations (ODAE), with or without explicit time and trajectory-constant parameters, and bounded-input differential algebraic inclusions (ODAI). It compares existing implementations and **does not propose a new physical semantics or event engine**. Purely discrete tick logic is governed by HD01–HD23 in the situation matrix, not by real-time crossing geometry.
+
+**Evidence grades in this audit:**
+- **Verified code fact**: a direct property of the specified source snapshot, with file and line.
+- **Mathematical equivalence**: same admissibility proposition over original trajectories; different numeric evidence may suffice to establish it.
+- **Potential mismatch / requires proof**: a code path lacks an obvious certificate matching another path. This is **not** a demonstrated correctness bug without a counterexample or a proof of failure.
+- **Documented gap**: the existing tests/journal explicitly do not claim the general capability.
+
+## 1. Executive conclusion
+
+**Audit result: one event semantics, two partially overlapping engines.** The current dispatcher sends event-bearing autonomous, unparameterized equation modes to the geometric local-flow path, and clocked/parameterized equation or inclusion modes to a validated reach/endpoint bridge. This is an **implementation fork**, not a mathematical division between event criteria. Continuous event admissibility is independent of whether the right-hand side is written `f(x)`, `f(x,t,p)` or `f(x,t,p,u(t))`.
+
+The repository already shares important **correct** primitives: `transition_policy`, `classify_initial_guard`, `permits_initial_reset`, `restrict_reach_jump_candidate`, `apply_transition_reset` and target parameter setup. **Keep and generalize those primitives; do not introduce substitutes.** What remains split is the construction and certification of an admissible source prefix, first contact, competing blocker, optional reset-time family, horizon, and in some paths the evidence that a target-invariant restriction preserves an actual LOWER witness.
+
+**Main decision:** the same mathematical criterion must be decided by **one shared policy/certifier**, accepting numerical evidence from several integrators. A different evidence representation is sufficient reason for an adapter, **not** for a separate event policy. Do not copy native `CrossingData` assumptions into a box/input-history representation where they cannot be proved; do not create an alternate `URGENT`/`PERMISSIVE` handler in `hybrid_outer_flow.cpp`.
+
+**Functional baseline caution:** v7.55 (`01585f7`) had all five functional workflows successful when inspected. v7.56 (`6094d15`) had failures in Ubuntu Debug tests, macOS Debug tests and both observed Coverage jobs; the Release jobs inspected had succeeded, while some jobs were still running. The present documentation-only HEAD is **not** functional acceptance of v7.56. Failure specifics beyond the failing CI steps were not established in this audit. Preserve all v7.56 mathematical claims as **candidate** until failures are triaged independently.
+
+## 2. First state the mathematics; no dispatch conditions appear here
+
+Let `q` be the current mode; `t_0` the true arrival time; `p` any constant trajectory parameter; and `u(·)` an admissible input history, absent for an equation. The original source trajectory satisfies
+
+`dx/dt=f_q(x(t),t,p,u(t))`
+
+on a real interval until a legal exit, with the original constraints. A hybrid event `e` uses its declared guard `g_e` and original reset `r_e`; a source invariant `i` is of the form `g_i≤0`.
+
+| Criterion | Common mathematical question | UPPER obligation | LOWER obligation |
+| --- | --- | --- | --- |
+| **C0 – source admission** | Is the source a real admissible initial mode/time/state? | Do not lose possibly admissible sources | Carry an actual nonempty reached source subset; a necessary outer restriction alone is not existence |
+| **C1 – legal no-jump prefix** | Does the real source history satisfy invariants and avoid all mandatory blockers until exit/horizon? | Cover every admissible prefix | Prove at least one nonempty reached prefix; entire-tube universal checks are **sufficient**, not the definition |
+| **C2 – first forced contact** | Is `τ_e` a genuine first eligible contact of an URGENT/IMPACT event, with no earlier blocker? | Include every possibly real contact | Prove a real contacted subset, source-prefix legality, relevant direction, target and horizon |
+| **C3 – competing blockers** | Does another invariant/PROGRESS/URGENT/IMPACT invalidate that prefix or compete for exit? | Retain all legal alternatives without arbitrary priority | Prove the selected history has no earlier invalidating blocker; ties require independent proof for each claimed branch |
+| **C4 – closed source invariant** | Does `g_i(x(s),s,p)≤0` hold for every real source time `s≤τ_e`? | Include valid boundary histories | Equality at contact is allowed; the invariant need not hold on fictional post-exit source flow |
+| **C5 – optional PERMISSIVE event** | May a real history jump at some `τ∈[t_0,T]` while no-jump continuation is also legal? | Cover **all** permissible switching times plus legal no-jump flow | Each published optional jump must correspond to a real reached subset/time; no arbitrary time or input selection |
+| **C6 – original reset and target** | Does `r_e(x(τ),τ,p)` arrive in the declared target and satisfy target invariants? | Include every target-valid reset image | Certify **nonempty actually reached** target subset; a necessary intersection with an OUTER target box is insufficient |
+| **C7 – horizon / termination** | Does the real event/flow take place by the requested absolute horizon, respecting jump/terminal budgets? | Cover all allowed terminal/horizon histories | Only publish histories for which the real time/event count is certified |
+| **C8 – IMPACT direction / tangency** | Is the model's declared directional-contact predicate satisfied by the actual source history? | Keep possible contacts, including uncertain tangencies | Require independent actual contact and directional evidence; possible boundary intersection is not proof |
+
+**Same predicate, different numerical evidence:** For C2 a complete validated initial guard `g_e<0` and complete endpoint guard `g_e≥0`, together with continuity, can prove existence of a first zero *for every original trajectory*; the legality of its prefix/target/horizon remains separate. Alternatively, a validated first-entry time function may prove the same event directly. Neither numerical method redefines C2.
+
+For C3, one sufficient whole-tube order certificate is `inf(g_a-g_b)>0`, excluding an earlier competing blocker `b` up to the first zero of `a`. For a **closed source invariant** `i`, the weaker `inf(g_a-g_i)≥0` suffices, because `g_i≤0` at contact is legal. These are **sufficient proofs of C3/C4**, not new types of events. No ordering is inferred from an unproved bound. A continuous ODAI with arbitrary measurable inputs may need evidence that is uniform over all admitted histories or otherwise explicitly corresponds to a real reached subset; choosing one numerical input sample is not a valid replacement.
+
+**Critical IMPACT qualifier:** the implementation distinguishes directional and boundary contacts using autonomous Lie-derivative information. An ODAI may have nondifferentiable switching inputs and a set of possible velocities. Before claiming that a sign change, tangency or a boundary bound proves IMPACT in *all* F7/F8 cases, confirm the precise directional-contact definition in System and the quantifiers required by C8. The mathematical event meaning must be the same; proof strength need not be.
+
+## 3. Verified call graph and existing reuse (descriptive, subordinate to `2)
+
+The following arrows refer to **actual current code**, not desirable semantic partitions.
+
+| Stage | Native local-flow execution | Clocked/parameterized ODAE or ODAI execution | Shared today? |
+| --- | --- | --- | --- |
+| Path selection | [`_evolution_step`](../src/hybrid_continuous_time_validated_evolver.cpp#L802-L952) chooses native geometry for autonomous equation | Same dispatcher chooses [`_evolve_outer_equation`](../src/hybrid_continuous_time_validated_evolver.cpp#L1011-L1033) when `t` or `p` declared and [`_evolve_inclusion`](../src/hybrid_continuous_time_validated_evolver.cpp#L955-L1009) for ODAI | **No; technical dispatch, not separate semantics** |
+| Extract transitions | [`_extract_transitions`](../src/hybrid_continuous_time_validated_evolver.cpp#L447-L493) constructs transition metadata and Lie derivative | [`outer_flow_transitions`](../src/hybrid_outer_flow.cpp#L230-L256) constructs the same base transition metadata without Lie derivative | **Partial:** common `TransitionData` and target setup, duplicated extraction |
+| Start events | [`_process_starting_events`](../src/hybrid_continuous_time_validated_evolver.cpp#L504-L592) | Same function with extra `guarded_clocked_lower` conditions; ODAI also has `validate_lower_inclusion_initial_continuation` | **Partial:** shared routine, different LOWER admissibility gates |
+| Integrate original dynamics | `_compute_integration_step` → `FlowFunctionModel` → `analyze_crossings`, `estimate_hybrid_timing` | `compute_clocked_equation_step` or `compute_inclusion_step` → `apply_integration_step` | **Different numerical evidence; valid reason for separate adapters** |
+| Continuous UPPER flow | [`apply_flow_guard`](../src/hybrid_transition_handlers.cpp#L411-L436) using `CrossingData` | [`apply_outer_flow_blockers`](../src/hybrid_outer_flow.cpp#L270-L285) on reach and endpoint | **No:** similar mathematical condition, distinct restriction algorithms |
+| Continuous UPPER jump candidates | `make_jump_candidate` chooses source/tube/first-entry/boundary | `publish_outer_jump_candidates` restricts reach/tube for every possible event | **Partial:** shared guard restriction and reset, duplicated candidate orchestration |
+| Continuous LOWER flow | Native `apply_flow_guard` and candidate/constraint publication | `lower_flow_step_certified` proves every blocker safe over reach tube, except earlier certified contact | **No:** distinct **sufficient** witness evidence; no common result type |
+| Continuous LOWER first contact | `CrossingData` + `make_jump_candidate` + other blocker `apply_flow_guard` | `try_publish_lower_certified_crossings` sign/whole-tube/ordering proof and candidate construction | **No:** C2/C3 identical, implementation repeated |
+| PERMISSIVE switching time | `jump_guard_capability` → `TUBE_ACTIVATION` → `activate_tube` | UPPER tube candidates; LOWER `publish_lower_permissive_endpoint_resets` after whole-prefix proof | **Partial:** policy/guard/reset shared; LOWER time-family coverage differs |
+| Source and target invariants | Native initial restrictions, flow handlers, target-source phase restriction | Explicit `lower_target_invariants_certified` before LOWER jump publication | **Partial:** C4/C6 are the same, verification path differs |
+| Result publication | `publish_step_contributions`, `result.transition_to` | `publish_outer_step` or `publish_lower_certified_step`, `result.transition_to` | **Partial:** common result/backends, divergent branch assembly |
+| Termination | Native timing and step/terminal handling | Bridge absolute-horizon clips, same hybrid work-item phases | **Partial:** same time criterion C7, different numerical timing precision |
+
+**Already shared and not to be reimplemented:** [`transition_policy` / `classify_initial_guard` / `permits_initial_reset` / `restrict_reach_jump_candidate`](../src/hybrid_transition_handlers.cpp#L284-L408), [`apply_transition_reset` and parameter/target setup](../src/hybrid_parameters.cpp#L77-L97), the common `TransitionData`, `HybridEvolutionStepResult` and backend infrastructure. V7.50 already unified non-IMPACT guard-active and IMPACT-boundary restrictions. V7.51 already unified the *two outer-flow* LOWER callers (clocked ODAE and ODAI), but **not** the native local-flow route. V7.48's separate `publish_lower_permissive_reach_resets` was correctly **withdrawn** in v7.49 and must not be recreated.
+
+## 4. Findings: duplicate criterion, different evidence, or unverified soundness
+
+| Finding | Criterion | Code evidence | Audit conclusion | Priority |
+| --- | --- | --- | --- | --- |
+| **A01** | C0/C2/C6 | `_extract_transitions` vs `outer_flow_transitions` | Same event kind, guard, reset, target and source-argument description is assembled twice. Lie derivative is an **optional proof attachment**, not a different kind of transition. Share **one base extraction**, augment with analytic geometry where possible. | P1 |
+| **A02** | C1/C3/C4 | `apply_flow_guard` vs `apply_outer_flow_blockers` and `lower_flow_step_certified` | Same legal-prefix proposition, but native flow uses crossing/maximum/timing constraints and bridge uses whole-tube bounds. **No common prefix-admissibility certificate.** Do not replace native richer evidence with an all-tube test, or accept necessary UPPER restrictions as LOWER proof. | **P0** |
+| **A03** | C2/C3/C7 | `make_jump_candidate`/`estimate_hybrid_timing` vs `try_publish_lower_certified_crossings` | Two independent routines decide when a first forced contact is admissible. Sign-change, strict blocker separation, first-entry time and maximum geometry are **evidence providers** for C2/C3, not separate semantic rules. | **P0** |
+| **A04** | C5 | Native `TUBE_ACTIVATION` for `PERMISSIVE` under both semantics; bridge UPPER tube and LOWER endpoint-only | **Confirmed capability asymmetry** on the LOWER branch. The native candidate generator does not itself document an independent reached-subset existence check, so do **not** infer universal LOWER soundness or copy it blindly. Need one proof/branch policy for all numeric producers. | **P0** |
+| **A05** | C6 | Both paths share `apply_transition_reset`; bridge calls `lower_target_invariants_certified` before publishing a LOWER reset, native jump construction later applies target restrictions at a subsequent source/termination phase | **Potential proof mismatch, not a confirmed bug.** Necessary filtering of an OUTER image is not, alone, proof that the original reached subset survives. Establish a common target-validity result for each LOWER reset, or prove that native provenance already provides it. | **P0** |
+| **A06** | C0/C4 | `_process_starting_events` checks `guarded_clocked_lower` only for inclusion/clock/physical parameters; native initial path uses invariant-restricted source | A shared function still applies **different sufficient LOWER source certificates** according to representation. Check that the native constraints preserve a real subset before treating the paths as equivalent. | **P0** |
+| **A07** | C8 | `apply_impact_direction` uses a local Lie derivative; bridge `publish_outer_jump_candidates` retains all possible UPPER impacts, and `try_publish_lower_certified_crossings` infers contact from signs | The original IMPACT admissibility criterion needs one explicit mathematical definition/quantifier; numerical derivatives and sign changes may be different sufficient evidence, not automatically interchangeable. General uncertain-direction/tangency LOWER is still partial. | **P0** |
+| **A08** | C7 | Native `estimate_hybrid_timing` and `FIRST_ENTRY`; bridge `final_time` checks and `bound_time` | Same real-time horizon contract, different correlated time evidence. Need one **admission decision** on certified event time, keeping first-entry maps where available. | P1 |
+| **A09** | C1/C2 | Clocked ODAE and ODAI already both call `publish_lower_certified_step` | **Correct prior reuse** within the outer-flow family. Do not create a third clocked/inclusion policy. Instead generalize *this* decision and existing native handlers toward one criterion. | Preserve |
+| **A10** | C1/C3 | v7.54–v7.56 added whole-tube `g_a-g_b` proofs (strict blocker, nonstrict closed invariant) | Mathematically legitimate **sufficient evidence**, but not evidence of a new event type. These tests belong to a generalized source-prefix/first-contact certifier. V7.56 is not functionally accepted; do not normalize its implementation before CI triage. | P1 / CI gate |
+| **A11** | C6/C7 | ODAI currently throws `std::invalid_argument` on uncertified LOWER integrated step; clocked ODAE returns `NO_CONTINUATION` for the same underlying absence of certificate | Distinct **external failure presentation**, not distinct reachability semantics. A common internal `UNCERTIFIED`/not-proven result should be translated to established caller API behavior at the boundary; no behavior change without tests. | P2 |
+| **A12** | UPPER coverage | Native event-aware timing and flow guards vs bridge whole-tube possible contacts | Both must cover **all** admissible continuous histories, but different necessary restrictions can lose a real contact if used incorrectly. Cross-producer UPPER parity proofs are needed for first contact, tangency, competing guards, and horizon; current separate test suites do not prove global equivalence. | P1 |
+
+### Detailed caution on A04/A05/A06
+
+- `jump_guard_capability` selects `TUBE_ACTIVATION` for a nonblocking PERMISSIVE event **before** checking the requested semantics ([handlers L335–L345](../src/hybrid_transition_handlers.cpp#L335-L345)); `activate_tube` restricts the numerical candidate to the guard-active side. For UPPER, possible intersection is enough. For LOWER, **it is not** sufficient merely to show the outer tube intersects the guard. Search the native caller's full provenance and test fixtures for the additional reached-subset certificate before claiming correctness.
+- The outer-flow implementation calls [`lower_target_invariants_certified`](../src/hybrid_outer_flow.cpp#L70-L85) on the **whole reset image** before publishing a LOWER branch (first contact [L193–L209](../src/hybrid_outer_flow.cpp#L193-L209), optional endpoint [L99–L115](../src/hybrid_outer_flow.cpp#L99-L115)). Native `_apply_evolution_step` calls `apply_transition_reset` then `transition_to` without the same explicit whole-reset test at that point ([L1173–L1184](../src/hybrid_continuous_time_validated_evolver.cpp#L1173-L1184)). Later `_process_jumped_set` applies target invariants as **restrictions** ([L726–L759](../src/hybrid_continuous_time_validated_evolver.cpp#L726-L759)). This is **a proof obligation to reconcile**, not yet a demonstrated counterexample.
+- Native initial-event handling applies invariants to an **outer** source, while the clocked/ODAI branch has an additional `safely_flowable` gate ([L510–L590](../src/hybrid_continuous_time_validated_evolver.cpp#L510-L590)). The extra gate may be conservatively sufficient; the native branch may have richer geometric proof. Neither conclusion can be asserted solely from a branch on the type of the numeric producer. Need explicit actual-source witness provenance in both.
+
+## 5. Mathematical coverage matrix: what is shared, what is unresolved
+
+**F7 = hybrid continuous ODAE (any declared t,p). F8 = hybrid continuous ODAI (any admitted u(t), possibly t,p).** \`Y\` below means the source contains an execution path; it does **not** mean all combinations are CI-proven or every subcase complete.
+
+| Situations from master | Shared mathematical predicate | Current state and audit action |
+| --- | --- | --- |
+| HC01, HC02, HC05 | Legal flow, inactive blockers | Both paths compute validated reach; C1 certificate not unified (A02). |
+| HC03, HC04 | Invariants possibly violated at source | UPPER necessary filtering exists; LOWER witness-preservation proof needs A06 review. |
+| HC06–HC09 | Immediate URGENT, first URGENT/IMPACT contact | Shared initial activation classifier, but distinct first-contact certification and event candidate construction (A03). |
+| HC10–HC11 | Tangencies and uncertain direction | Native analytic maximum/geometry code exists; bridge conservative UPPER and limited LOWER contact. Investigate C8—not all native geometry transfers to ODAI. |
+| HC12–HC14 | Competing or simultaneous events, strict order | v7.54 strict sufficient proof in bridge; native has event-aware restriction. Equivalent C3, different evidence; need parity and no-priority checks. |
+| HC15–HC17 | Expiring invariant and coincident closed boundary | v7.55/v7.56 bridge certificates are C4 evidence; native is not a separate mathematical definition. V7.56 CI **failed** at audited point. |
+| HC18–HC21 | PERMISSIVE initial/interior/endpoint | Initial classifier shared; interior-time candidates native versus endpoint-only LOWER bridge. A04 is a genuine generality gap, not reason to clone routines. |
+| HC22 | Closed horizon / uncertain arrival | C7 shared criterion; local-event time maps vs whole-tube interval/absolute clock need generalized horizon proof. |
+| HC23 | Reset target and target invariant | Reset itself shared; C6 LOWER source/target proof mismatch A05. |
+| HC24 | Multiple jumps/stop conditions | Work-item/backend/common termination partly shared; test timing and no-unrequested-flow invariants. |
+| HC25 | UNKNOWN/incomplete certificates | UNKNOWN must remain not-proven LOWER; UPPER must not silently drop possibilities. Standardize internal outcome (A11). |
+| HC26 | Autonomous/t,p/ODAI difference | **No change to C0–C8.** Differences are in numerical proof representation and admissible input histories, not policy. |
+
+## 6. Existing tests: what they prove and what they do NOT
+
+| Test suite / case | Existing meaningful coverage | Explicit unverified comparison |
+| --- | --- | --- |
+| [`test_hybrid_continuous_time_evolver.cpp`](../tests/test_hybrid_continuous_time_evolver.cpp) | Native autonomous crossings, grazing, curvature, simultaneous events, impact, timing, start events | Not a direct comparison with timed/p/ODAI for the exact same event proposition |
+| [`test_hybrid_step_contracts.cpp`](../tests/test_hybrid_step_contracts.cpp) | Native `CrossingData` capability/handlers, distinct time maps, IMPACT direction and guard restrictions | Does not itself prove a candidate from `hybrid_outer_flow.cpp` carries a LOWER reached subset |
+| [`test_clocked_odae_odai_certified_event_policy_parity`](../tests/test_hybrid_inclusions.cpp#L1693-L1774) | Clocked equation vs structured/box inclusion, both semantics for some event cases | It explicitly **skips UPPER crossing cases** and does not include autonomous native ODAE |
+| [`test_native_odae_and_odai_share_permissive_reach_activation`](../tests/test_hybrid_inclusions.cpp#L1846-L1927) | Autonomous/timed equation and inclusion; no-jump and optional endpoint; UPPER also demands interior optional witness | LOWER demands only endpoint witness; **does not establish interior-time LOWER parity** |
+| [`test_lower_certified_contact_requires_whole_reset_target_invariant`](../tests/test_hybrid_inclusions.cpp#L1776-L1845) | Clocked ODAE and ODAI target whole-reset invariant proof | Does not directly test native autonomous route's C6 behavior |
+| [`test_hybrid_constant_parameters.cpp`](../tests/test_hybrid_constant_parameters.cpp) | Time/parameter correlations, guard order, reset/time witnesses | Does not prove a reusable certifier shared with autonomous native geometry |
+| [`test_hybrid_inclusion_impacts.cpp`](../tests/test_hybrid_inclusion_impacts.cpp) | UPPER tangent contact, direction/impact model scenarios, horizon and arrival | General LOWER grazing/direction for arbitrary ODAI not closed |
+| V7.55/v7.56 new invariant regressions | Positive/negative invariant-expiry and exact closed-boundary conditions | Current v7.56 failure means new tests/capability cannot be counted as accepted until triage |
+
+A test passing in one path is **not** mathematical evidence of parity. In particular, treating an unsolved native LOWER target-invariant case as equivalent to a bridge-certified whole-reset check would be circular.
+
+## 7. Recommended target architecture — no implementation yet
+
+The smallest useful refactoring is a **common continuous-hybrid event admissibility decision**, with several numerical *proof providers* but **one set of semantic rules**. This is an interface/design requirement, not a proposal to invent an extra event engine.
+
+### 7.1 Conceptual common certificate
+
+A common decision needs to know:
+
+1. **Model context:** source mode, original event kind/guard, actual target/reset, declared clock and constant parameters, required source/target invariants.
+2. **Provenance:** the incoming genuinely reached nonempty subset (or proof obligation stating why the branch is reached), correlated state/time/parameter and full input histories.
+3. **Continuous evidence:** an enclosure of the original source tube and endpoint, and *optionally* a first-entry time map, guard maximum, Lie-derivative interval or whole-tube sign/separation bound.
+4. **Admissibility proofs:** initial event activity, source-prefix invariants, competitor order/blocker exclusion, permitted IMPACT direction, event-time horizon, target-reset invariants.
+5. **Result:** for UPPER, possibility/necessary constraints and complete alternative coverage; for LOWER, **PROVED_REACHED** only with an actual reached-subset certificate, otherwise **UNDECIDED** or **PROVED_IMPOSSIBLE** where evidence justifies it.
+
+A mathematical criterion should be implemented **once**, e.g. one rule for "a closed source invariant is valid at first contact." A numerical provider is responsible only for furnishing a proof of its assumptions. The runtime may still have different integrators or optimize using stronger autonomous evidence; it must not have different event admissibility **policies**.
+
+**Important distinction:** `CrossingData` is not the common event semantics. It is an autonomous numerical/analytic **evidence format**. The common abstraction may accept its proof, a validated full-tube sign certificate, an interval-valued derivative certificate, or another rigorously justified provider. It must not pretend that every ODAI has a single differentiable flow patch.
+
+### 7.2 Minimal migration sequence (do this order, not case-by-case)
+
+| Step | Work | Mandatory proof/check | Affected findings |
+| --- | --- | --- | --- |
+| **0 — gate** | Triage v7.56 Debug/Coverage CI regressions on its exact SHA; classify test vs production vs mathematical assumption | Preserve closed-invariant and simultaneous-blocker negative cases; don't mark v7.56 accepted on a failed job | A10 |
+| **1 — semantics** | State the exact System `IMPACT` directional predicate under nonsmooth ODAI and target-invariant acceptance on real reached subsets | A mathematical definition and counterexamples for insufficient boundary-only evidence | A05, A07 |
+| **2 — consolidate model descriptions** | Make one base transition extraction with optional analytic Lie-derivative data | Bit-for-bit same original guard/reset/target/argument binding for all producers | A01 |
+| **3 — common admissibility outcome** | Share source admission, prefix validity, competing blocker and real contact decisions, taking stronger/weaker **proof evidence** via adapters | UPPER alternative union preserved; LOWER per-branch reached-subset certificate; UNKNOWN never turned into TRUE | A02, A03, A06, A09 |
+| **4 — target/horizon** | Move whole-reset target-invariant and real-horizon validation into the common certified branch decision, leaving numeric time estimation in adapters | Native and bridge cannot publish a LOWER reset merely because an outer target intersection is nonempty | A05, A08 |
+| **5 — PERMISSIVE** | Reuse existing `TUBE_ACTIVATION` *semantics* with the common certifier for full legal activation-time families; add any missing reached-subset proof for numeric representations | Retain legal no-jump branch; cover UPPER switch times; prove actual LOWER interior-time subset without sampling | A04 |
+| **6 — remove redundant orchestration** | Only after parity is demonstrated, simplify old code paths; retain separate numerical integrations where mathematically necessary | Same tests and declared provenance; no implementation fork for a mathematically identical event rule | A02–A12 |
+
+Do not start step 5 by resurrecting the v7.48 `publish_lower_permissive_reach_resets` implementation. Do not start step 3 by transplanting all of `apply_flow_guard` to ODAI; the evidence it assumes may not exist. Reuse **existing** transition policy, source guard, reset and branch/result infrastructure as migration anchors.
+
+## 8. Required cross-producer architectural regressions
+
+Run each situation on the **same mathematical model**, changing the declaration/numerical representation only when its admitted behaviors remain mathematically identical. Use bounded-input inclusions with a **singleton input domain** when testing strict equivalence to ODAE, and separate nondegenerate full-input tests for actual inclusion guarantees. Compare correctness/coverage of actual reachable witnesses and event histories—not exact widths of differing validated outer enclosures.
+
+| Test ID | Mathematical situation | Requested producers / semantics | Required positive and negative checks |
+| --- | --- | --- | --- |
+| **R01** | Event-free `x'=1` | Autonomous ODAE; explicit-time ODAE with unused clock; fixed singleton-p ODAE; ODAI with singleton input, structured and box; both semantics | Equal physical reachable witness/time and complete provenance, irrespective of representation |
+| **R02** | URGENT first contact `x=1/64` | Same producer matrix; UPPER/LOWER; flat/tree | Both guarantee legal first reached reset and time; negative initially inactive/late horizon |
+| **R03** | Two blockers ordered/tied | Same producers, nondegenerate ODAI separately | Strict earlier event selected only if proved for LOWER; tie not prioritized; UPPER retains all legal alternatives |
+| **R04** | First contact at closed source invariant, or after earlier invariant violation | Same producers; both semantics | Nonstrict invariant equality accepted; earlier violation blocks claimed LOWER jump |
+| **R05** | PERMISSIVE guard over an interior time interval, reset `x↦x+2` | Same producer matrix; flat/tree; both semantics | UPPER covers no-jump and all legal interior reset times. LOWER must have an explicitly proved interior-time witness if claimed; do **not** silently promote existing endpoint-only bridge |
+| **R06** | Valid target invariant vs invariant excluding the actual reset | Same producers, URGENT and PERMISSIVE, UPPER/LOWER | No invalid LOWER reset; target-binding and real reached-subset proof, not mere outer-set filtering |
+| **R07** | IMPACT crossing versus tangency/ambiguous direction | Autonomous ODAE and equivalent singleton-input ODAI first; then nondegenerate inclusion | Same System event definition; UPPER retains possible contacts, LOWER only directional contact proved from valid histories |
+| **R08** | Uncertain arrival clock and exact final horizon | Clocked/parameterized ODAE, ODAI; native ODAE on equivalent fixed-time model | No post-horizon branch; no selection of favorable outer arrival time |
+| **R09** | Initial guard full/partial/unknown, zero horizon, terminal after reset | All feasible producers/semantics | No false LOWER witness after invariant restriction; terminal result needs no unrelated following-flow certificate |
+| **R10** | Resource cap / uncertain numeric certificate | All producer/backends | Hard failure for incomplete UPPER; LOWER unproved or terminated without fabricated final; no false capability promotion |
+
+**Existing test limitations are actionable:** R01/R02/R06/R07 are particularly important because the current clocked-vs-inclusion parity test excludes native ODAE or UPPER crossings, and the target-invariant suite does not test native autonomous C6 directly. R05 is an explicit known asymmetric obligation, not a reason to duplicate the optional-event implementation.
+
+## 9. Validation state and audit boundary
+
+- **Code verified at** `0bd88f3ab6898c99cbd9bf5022e8b776dd64219c`. This audit is documentation-only; no production files, tests, gitlinks, formatting or CI configuration have been modified.
+- **v7.55** `01585f7`: all five functional workflows reported success in the inspected action runs.
+- **v7.56** `6094d15`: Ubuntu Debug and macOS Debug **test** steps failed; Ubuntu Release and macOS Release inspected succeeded; both observed Coverage jobs failed. More logs are needed to identify the failing test cases. Do **not** claim v7.56 functional acceptance.
+- **Documentation commit CI** may still be running. Its result cannot retroactively validate the mathematical change on a different commit.
+- **Format** remains deferred as agreed. Existing independent Format workflow failures do not turn mathematical regressions into acceptable behavior.
+- **Family accounting unchanged:** 8/8 native validated UPPER complete; 4 ordinary LOWER complete, 4 hybrid LOWER partial. No row promoted by this audit.
+
+### Decision
+
+**Proceed with proof reconciliation and shared implementation of C0–C8**, starting with native source/target LOWER witness soundness and the definition of IMPACT. Do not add further `URGENT`, `IMPACT`, invariant or `PERMISSIVE` special cases to the bridge until the corresponding mathematical proposition, existing native implementation, and transferable evidence have been compared. A separate numerical integrator is allowed; **a separate mathematical event policy is not**.

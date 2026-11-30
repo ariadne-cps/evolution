@@ -5059,3 +5059,26 @@ numerical/evolver source is unchanged. The drawing suite exercises
 only currently supported rendering configurations. Source-level
 checks do not establish macOS or other exact-SHA CI success.
 No formatting step was performed.
+
+
+### newevolution — GCC 13 hybrid step contract Taylor-model include (30 November 2026)
+
+**Build compatibility correction (candidate).** The GCC 13
+`-D_GLIBCXX_DEBUG` test build fails in
+`tests/test_hybrid_step_contracts.cpp` when evaluating
+`constraint.function()(admitted)` at line 199. The constrained
+`Function::operator()` overload set asks `std::is_convertible`
+to instantiate checks involving multiple `TaylorModel`
+specializations. The test only sees their forward declarations
+through Function's declarations header. Include
+`function/taylor_model.hpp` directly to supply the complete
+template definition. The owner header was inspected in Function;
+no modification of generic conversion constraints or numerical
+functions is required.
+
+**Semantics and verification.** The test's admitted and inactive
+witnesses, guard constraints, rejection checks, state refinement,
+and UPPER/LOWER contract coverage are unchanged. Only the test
+translation unit's include graph changes. No local GCC 13 build or
+exact-SHA functional CI success is claimed; run all five workflows
+before considering the merge validated. Format remains deferred.

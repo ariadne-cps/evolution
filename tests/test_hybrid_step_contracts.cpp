@@ -30,6 +30,7 @@
 #include "../src/hybrid_step_results.hpp"
 #include "../src/hybrid_transition_handlers.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
+#include "function/taylor_model.hpp"
 #include "integration/integrator.hpp"
 #include "integration/validated_integration_step.hpp"
 #include "log_verbosity_scope.hpp"

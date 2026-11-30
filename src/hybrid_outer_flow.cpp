@@ -33,8 +33,6 @@
 #include "continuous_integration.hpp"
 #include "hybrid_parameters.hpp"
 #include "hybrid_transition_handlers.hpp"
-#include "function/formula.hpp"
-#include "function/function.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne::EvolutionDetail {
@@ -177,25 +175,14 @@ bool try_publish_lower_certified_crossings(
                     // PROGRESS blockers still require strict g_a-g_b > 0
                     // to exclude simultaneous events.
                     //
-                    // The two mode predicates use the same source arguments.
-                    // When they are symbolically identical, their difference
-                    // is EXACTLY zero. Generic interval subtraction of two
-                    // independently evaluated copies may straddle zero,
-                    // concealing this valid nonstrict invariant certificate.
-                    // Identity is used only as a proof of equality for the
-                    // CLOSED invariant; never to order competing jumps.
-                    if (other.event_kind == EventKind::INVARIANT)
-                        safe = identical(
-                            simplify(make_formula(crossing.guard_function)),
-                            simplify(make_formula(other.guard_function)));
-                    if (!safe) {
-                        const auto separation = tube.range_of(
-                            crossing.guard_function - other.guard_function,
-                            crossing.source_arguments);
-                        safe = other.event_kind == EventKind::INVARIANT
-                                 ? definitely(separation.lower_bound() >= 0)
-                                 : definitely(separation.lower_bound() > 0);
-                    }
+                    // Only validated numerical evidence can certify the order.
+                    // Inconclusive bounds do not establish an admissible LOWER jump.
+                    const auto separation = tube.range_of(
+                        crossing.guard_function - other.guard_function,
+                        crossing.source_arguments);
+                    safe = other.event_kind == EventKind::INVARIANT
+                             ? definitely(separation.lower_bound() >= 0)
+                             : definitely(separation.lower_bound() > 0);
                 }
                 if (!safe) {
                     no_competing_blocker = false;

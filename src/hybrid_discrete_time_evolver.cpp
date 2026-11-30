@@ -328,16 +328,12 @@ Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
         if (node.index < tree.termination_index)
             orbit.adjoin_intermediate(node.enclosure);
     }
-    Bool reached_horizon = false;
     for (const auto& terminal: tree.terminals) {
-        if (terminal.kind != HybridDiscreteTimeLowerTerminalKind::HORIZON)
-            continue;
-        reached_horizon = true;
-        orbit.adjoin_final(tree.nodes[terminal.node_index].enclosure);
+        if (terminal.kind == HybridDiscreteTimeLowerTerminalKind::HORIZON)
+            orbit.adjoin_final(tree.nodes[terminal.node_index].enclosure);
+        // An uncertified leaf stops; it does not invalidate reached states
+        // and must never be reported as a state at the requested horizon.
     }
-    if (!reached_horizon)
-        throw std::invalid_argument(
-            "Discrete hybrid LOWER has no certain continuation to the requested horizon");
     return orbit;
 }
 

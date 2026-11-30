@@ -599,8 +599,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                               x >= 0, EventKind::URGENT);
         HybridContinuousTimeEvolver<ValidatedTag> blocked(urgent);
         blocked.set_integrator(base, ZeroApproximation(), ConstantApproximation());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      blocked.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((blocked.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
         const auto blocked_zero = blocked.orbit(
             initial, HybridTime(0u, 1), Semantics::LOWER);
         ARIADNE_TESTING_PROVE(blocked_zero.initial().location() == source);
@@ -611,8 +610,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         constrained.new_invariant(source, x <= 0, DiscreteEvent("bound"));
         HybridContinuousTimeEvolver<ValidatedTag> invariant(constrained);
         invariant.set_integrator(base, ZeroApproximation(), ConstantApproximation());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      invariant.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((invariant.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_inclusion_certified_whole_tube_invariants() {
@@ -675,8 +673,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         const auto zero = evolver.orbit(
             boundary, HybridTime(0u, 1), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(zero.final().size() == 1u);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(boundary, HybridTime(0.125_x, 1), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
 
         // At zero horizon an invalid invariant slice is represented by
         // an empty result, rather than pre-emptively rejecting the source.
@@ -764,9 +761,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
 
             // A source strictly below the guard does NOT prove that
             // the complete following tube stays below it.
-            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                          evolver.orbit(near_crossing,
-                                                        HybridTime(0.125_x, 1), Semantics::LOWER));
+            ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(near_crossing,
+                                                        HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
             // An initial slice at t=0 requires no flow certificate.
             // Active blockers still prevent uncertified positive-time flow.
             const auto active_zero = evolver.orbit(
@@ -842,9 +838,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         x
         }),
             ExactBoxType({{0, 0}}));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(boundary, HybridTime(0.125_x, 2),
-                                                    Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, HybridTime(0.125_x, 2),
+                                                    Semantics::LOWER)).final().size(), 0u);
 
         // An IMPACT guard being true is not a direction witness.
         // Reuse the same full-source initial state, but no fabricated
@@ -858,9 +853,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
         HybridContinuousTimeEvolver<ValidatedTag> impact_evolver(impact);
         impact_evolver.set_integrator(
             base, ZeroApproximation(), ConstantApproximation());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      impact_evolver.orbit(initial, HybridTime(0.125_x, 2),
-                                                           Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((impact_evolver.orbit(initial, HybridTime(0.125_x, 2),
+                                                           Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_inclusion_certified_reset_beside_uncertain_progress() {
@@ -1016,8 +1010,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-                ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                              evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::LOWER));
+                ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::LOWER)).final().size(), 0u);
             }
         }
     }
@@ -1193,10 +1186,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
         HybridContinuousTimeEvolver<ValidatedTag> rejected(undecidable);
         rejected.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
                                 ZeroApproximation(), ConstantApproximation());
-        ARIADNE_TESTING_EXPECT_THROWS(
-            std::invalid_argument,
-            rejected.orbit(HybridExactBox(source, RealSpace({x}),
-                ExactBoxType({{0, 0}})), HybridTime(0.125_x, 1), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((rejected.orbit(HybridExactBox(source, RealSpace({x}),
+                ExactBoxType({{0, 0}})), HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_certified_first_contact_precedes_later_blockers() {
@@ -1299,8 +1290,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                 const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
                 if (inclusion)
-                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                        evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                    ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                 else {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
@@ -1424,8 +1414,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                 const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
                 if (inclusion)
-                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                        evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                    ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                 else {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
@@ -1550,8 +1539,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                 const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
                 if (inclusion)
-                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                        evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                    ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                 else {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
@@ -1606,8 +1594,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 } else {
                     // An earlier PROGRESS blocker or violated invariant
                     // makes the original crossing uncertifiable.
-                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                        evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                    ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                 }
             }
             // Some inputs cross while others remain negative: an outer
@@ -1624,12 +1611,11 @@ class TestHybridInclusions : public Testing::ContextFixture {
             evolver.configuration().set_maximum_step_size(0.03125);
             if (tree)
                 evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                          evolver.orbit(HybridExactBox(source, RealSpace({
+            ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(HybridExactBox(source, RealSpace({
                                                                                    x
             }),
                                                                        ExactBoxType({{0, 0}})),
-                                                        HybridTime(0.125_x, 1), Semantics::LOWER));
+                                                        HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
         }
     }
 
@@ -1671,8 +1657,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                               initial.parameter_domain(), Real(0.03125_x)) +
                                           FloatDPBounds(-0.03125_x, 0.0_x, dp));
                 if (inclusion) {
-                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                                  evolver.orbit(initial, HybridTime(0.046875_x, 1), Semantics::LOWER));
+                    ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.046875_x, 1), Semantics::LOWER)).final().size(), 0u);
                 } else {
                     const auto uncertified = evolver.orbit(initial, HybridTime(0.046875_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_EXPECT_EQUAL(uncertified.final().size(), 0u);
@@ -1820,8 +1805,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         const auto initial = evolver.enclosure(HybridExactBox(
                             source, RealSpace({x}), ExactBoxType({{0, 0}})));
                         if (!target_valid && inclusion) {
-                            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                            ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                             continue;
                         }
                         const auto orbit = evolver.orbit(
@@ -2100,12 +2084,11 @@ class TestHybridInclusions : public Testing::ContextFixture {
             evolver.configuration().set_maximum_step_size(0.03125);
             if (tree)
                 evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                          evolver.orbit(HybridExactBox(source, RealSpace({
+            ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(HybridExactBox(source, RealSpace({
                                                                                    x
             }),
                                                                        ExactBoxType({{0, 0}})),
-                                                        HybridTime(0.03125_x, 1), Semantics::LOWER));
+                                                        HybridTime(0.03125_x, 1), Semantics::LOWER)).final().size(), 0u);
         }
     }
 
@@ -2333,9 +2316,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         // with independent inputs [-1,1]. Do not select an input to pass.
         const auto boundary = HybridExactBox(
             source, RealSpace({x}), ExactBoxType({{0.0_x, 0.0_x}}));
-        ARIADNE_TESTING_EXPECT_THROWS(
-            std::invalid_argument,
-            evolver.orbit(boundary, HybridTime(0.125_x, 1), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
 
         // A PERMISSIVE event with a universally true guard and valid
         // invariant gives both no-jump flow and independently reset
@@ -2439,10 +2420,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 // Without either stop, positive-time evolution in the
                 // same target must still refuse the uncertified blocker;
                 // the reordering does not invent a flow witness.
-                ARIADNE_TESTING_EXPECT_THROWS(
-                    std::invalid_argument,
-                    evolver.orbit(
-                        initial, HybridTime(0.125_x, 2), Semantics::LOWER));
+                ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(
+                        initial, HybridTime(0.125_x, 2), Semantics::LOWER)).final().size(), 0u);
             }
     }
 

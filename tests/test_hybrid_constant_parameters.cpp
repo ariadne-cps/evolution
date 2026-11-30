@@ -568,8 +568,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                     const auto held = evolver.orbit(seed, HybridTime(0u, 1), Semantics::LOWER);
                     ARIADNE_TESTING_REQUIRE(held.final().size() == 1u);
                     if (crossing) {
-                        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                                      evolver.orbit(seed, HybridTime(0.125_x, 1), Semantics::LOWER));
+                        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(seed, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                         continue;
                     }
                     const auto orbit = evolver.orbit(seed, HybridTime(0.125_x, 1), Semantics::LOWER);
@@ -616,8 +615,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                     if (!certain) {
                         // An UNKNOWN physical-parameter guard cannot select
                         // a reachable parameter subbox to bypass PROGRESS.
-                        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                                      evolver.orbit(seed, HybridTime(2.125_x, 2), Semantics::LOWER));
+                        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(seed, HybridTime(2.125_x, 2), Semantics::LOWER)).final().size(), 0u);
                         continue;
                     }
                     const auto orbit = evolver.orbit(seed, HybridTime(2.125_x, 2), Semantics::LOWER);

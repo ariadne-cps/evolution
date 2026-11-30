@@ -1,0 +1,227 @@
+# Mathematical situation matrix for validated evolution
+
+**Status:** normative working checklist for the eight native ordinary/hybrid, continuous/discrete, equation/inclusion families. **Baseline:** `ariadne-cps/evolution` `newevolution`, 30 November 2026, v7.56 candidate. The canonical [UPPER/LOWER contract](system_families_design.md#non-negotiable-contract--validated-upper--lower-semantics) takes precedence. This document states mathematical obligations **first**; implementation ownership and test coverage are a separate audit at the end.
+
+**Primary design rule:** **same mathematical predicate and same proof obligations must have one shared implementation of the certificate**, regardless of whether the equation is autonomous, explicitly time-dependent, parameterized, or has bounded inputs. Numerical methods may deliver different *evidence representations*; adapt them to a common certificate. Implement a distinct algorithm only when there is a genuinely distinct mathematical criterion, not merely a different system class or integrator. Never duplicate a mathematical event rule because a new numerical producer is introduced.
+
+## 1. Common mathematical contract
+
+Let `R(T)` be the set of actual states reachable at the requested time/index and along the admissible model behaviors. We distinguish a computed **outer enclosure** `E` from the true set it contains.
+
+| Semantics | Obligation | Meaning |
+| --- | --- | --- |
+| **UPPER** | `R(T) ⊆ S_U(T) ⊆ E_U(T)` | Include *all* legal behaviors and hybrid alternatives, possibly plus spurious states. A collection of branches is complete only if their union covers the intended reachability. |
+| **LOWER** | `∅ ≠ S_L(T) ⊆ R(T)` and `S_L(T) ⊆ E_L(T)` | Each published enclosure contains a **nonempty actually reached subset**; the enclosure itself need not lie inside `R`. It is still an OUTER enclosure, not an INNER approximation. |
+| **Both** | Same physical dynamics, admissible inputs, guards, invariants, resets and termination | A different numerical method is legitimate. A different physical model or fabricated event priority is not. |
+
+**Two logically different questions:** (i) *What set is computed by the original flow/map?* (ii) *Is a particular hybrid continuation/transition actually legal?* The event-free LOWER argument needs a genuinely reached initial subset and a validated image containing its continuation; it does not demand another flow/map or an INNER computation. Hybrid LOWER must **add** a proof of the particular legal branch, while UPPER must cover **every** possible legal branch.
+
+**Necessity versus sufficient evidence:** the mathematical LOWER definition is existential (a nonempty reached subset). A uniformly true guard on the entire source, or a full-input-fiber witness, is a **sufficient computable certificate**, not a new definition of LOWER and not necessarily a logically necessary condition. Likewise, a failed sufficient certificate means **not proved**, not **unreachable**. All numerical constraints/provenance needed to connect a proposed subset with original trajectories must be retained. Do not select arbitrary children of an outer LOWER enclosure, nor sample admissible inclusion inputs, to create that correspondence.
+
+## 2. First choose the mathematical dynamics: eight families
+
+The dimensions below are orthogonal: **time domain** (`t∈ℝ` / `k∈ℤ`), **hybrid mode changes** (none / present), and **evolution law** (single-valued equation / bounded-input inclusion).
+
+| ID | Family | Original mathematical law | Additional choices to account for | UPPER versus LOWER |
+| --- | --- | --- | --- | --- |
+| F1 | Ordinary, discrete, equation | `x[k+1]=f(x[k])` | Initial set; possible auxiliary output | UPPER covers image; LOWER encloses a nonempty reached image |
+| F2 | Ordinary, discrete, inclusion | `x[k+1]=f(x[k],u[k]), u[k]∈U[k]` | Every *independent full* input at each tick | Same original update; no LOWER input sample |
+| F3 | Ordinary, continuous, ODAE | `x'(t)=f(x(t),t,p)` | Explicit clock `t`; constant physical `p∈P` if declared | Same original flow with complete time/parameter binding |
+| F4 | Ordinary, continuous, ODAI | `x'(t)=f(x(t),t,p,u(t))` | Every admissible input history `u(·)` and fixed `p` | Full-history validated enclosure; no LOWER chosen input |
+| F5 | Hybrid, discrete, equation | At tick `k`: progression `f_q(x[k])` or reset `r_{q,e}` | Pre-state branch predicates, target mode, index `k+1` | UPPER all legal branches; LOWER only reached, certified branches |
+| F6 | Hybrid, discrete, inclusion | At tick `k`: progression `f_q(x[k],u[k])` or reset `r_{q,e}` | Full current/past inputs, outputs, branch predicates | Same branch criterion as F5, with complete input quantification |
+| F7 | Hybrid, continuous, ODAE | In mode `q`, `x'=f_q(x,t,p)`; guard-controlled reset `r_{q,e}` | Entire real-time source prefix and event time | UPPER all legal flow/jump histories; LOWER proved legal histories/subsets |
+| F8 | Hybrid, continuous, ODAI | In mode `q`, `x'=f_q(x,t,p,u(t))`; guard-controlled reset | Every admissible input history, real-time source prefix | **Same event criteria as F7**, but numerical evidence must cover full input behavior |
+
+**No artificial family split:** `f(x)`, `f(x,t)`, `f(x,p)` and `f(x,t,p)` are variations of the **same continuous ODAE mathematical evolution and hybrid admissibility criteria**. Adding bounded `u(t)` changes the set of trajectories and the strength of the required numerical enclosure, **not the definitions** of an invariant, legal jump, first contact, or reset. A method specialized to autonomous equations is merely one *way to prove* a criterion. It must not silently become the criterion's definition.
+
+## 3. Shared mathematical obligations to check in every family
+
+| Criterion | Precise question | UPPER obligation | LOWER obligation |
+| --- | --- | --- | --- |
+| M01 — Initial admission | Is the starting state/mode/time binding compatible with the original model? | Retain all possibly feasible sources, or explicitly fail on invalid representation | Carry a genuinely reached nonempty subset for any published result; UNKNOWN feasibility is not a fabricated proof |
+| M02 — Validated numerical image | Does the produced set enclose the original update/flow for the relevant state/input/parameter domain? | Enclose **all** real updates or flows | Enclose continuation of the reached subset, using the **same** update/flow |
+| M03 — Source constraints | Does the proposed history satisfy original source constraints? | Necessary outer restrictions must not exclude real histories | Actual reached subset must satisfy the constraints; an outer intersection alone is insufficient |
+| M04 — Inputs | Are admissible input choices and their correlations retained? | Include every input choice/history | Preserve a nonempty reached continuation **without** an artificial input selection; sufficient certificates may quantify over full histories |
+| M05 — Constant physical parameters | Is the parameter consistent along the same trajectory and across transitions? | Preserve every allowed parameter tuple and correlations | Preserve actual parameter provenance; cannot replace `P` by a favorable unproved child |
+| M06 — Auxiliary outputs | Do outputs use the correct state, time and input context? | Include complete declared output image | Retain the output binding of the reached subset |
+| M07 — Subdivision | Does the output cover the source or identify a reached part? | Union of children must cover all actual possibilities | Independently published child needs its own reached-subset/provenance proof; otherwise do not split |
+| M08 — Horizon | Is the reached time or discrete index within the requested termination condition? | Cover the complete legal horizon and all allowed stopping branches | Only publish actual admissible histories ending at permitted horizon/terminal event |
+| M09 — Failure/uncertainty | Is the result mathematically certified? | Incomplete exploration must fail rather than claim global coverage | Unproved branch is UNCERTIFIED, not necessarily impossible or empty |
+| M10 — Hybrid branch | Is a particular flow/progression or jump allowed under the native automaton semantics? | Retain every possibly legal alternative | Prove nonempty actual continuation for **each** published alternative |
+| M11 — Reset/target | Is the original reset applied to a legal source and is the target admissible? | Include every legal target image and restriction | Prove actual reached reset subset and target feasibility; an outer target intersection alone is insufficient |
+| M12 — Iteration | Does the proof survive several steps and branches? | Coverage by induction/union with provenance | Carry reached-subset witnesses by induction; never lose source/input/time correspondence |
+
+These criteria are intentionally **system-independent**. What changes is the native evolution law and, in the hybrid case, the precise **time-domain definition** of a legal branch.
+
+## 4. Ordinary systems: mathematical situations without events
+
+No guard, event priority, first-contact or reset test is needed in this section. The distinction between UPPER and LOWER is **coverage** versus **reached-subset persistence**, not a different field.
+
+| ID | Situation | UPPER must establish | LOWER must establish |
+| --- | --- | --- | --- |
+| O01 | Continuous autonomous equation | Validated complete real-time reach tube and endpoint | A nonempty reached flow continuation lies in the same validated tube/endpoint |
+| O02 | Continuous equation explicitly depending on `t` | Original time-dependent field is enclosed for the true absolute clock | Same clock/initial-time correlation for reached subset; no chosen fictitious time |
+| O03 | Continuous equation with physical `p∈P` | All original trajectories over `P` are enclosed | The reached subset retains an original constant parameter binding |
+| O04 | Continuous inclusion `u(·)` | Every admissible time-varying input history is covered | A nonempty reached continuation is retained; **not** by sampling a preferred input |
+| O05 | Continuous structured or box validated representation | Representation encloses all actual flow states/time pairs | Regardless of representation, its outer set encloses an actual nonempty continuation |
+| O06 | Continuous multiple steps / uncertain initial time | All correlations and full continuation histories survive | No witness lost by reconditioning or by discarding/independently splitting the source |
+| O07 | Discrete single-valued map | Whole set image under original `f` | Nonempty reached subset propagated by the same `f` |
+| O08 | Discrete input-dependent map | Full `x[k]×U[k]` image with any declared auxiliary `a[k]` | Same original image with complete `U[k]`, no sampled midpoint |
+| O09 | Discrete multiple ticks | Fresh independent `U[k]` at each step; older choices remain correlated | Full admissible history is carried; no equality imposed between different `u[k]` |
+| O10 | Initial constrained/possibly empty source | Preserve constraints; never claim coverage after silently dropping feasible states | Do not infer a witness from an outer box known only to be *possibly* feasible |
+| O11 | Zero horizon | Correct original source/time/index and auxiliary bindings, with no fabricated step | Only the genuine initial reached subset is asserted |
+| O12 | Oversize enclosure or numerical failure | Any subdivision covers all possibilities; incomplete work is not a complete UPPER | Stop/uncertified if the reached subset cannot safely be carried, rather than invent a child |
+
+**Difference that matters:** ordinary continuous evolves a real-time **tube and endpoint**; ordinary discrete applies a **map at integers**. Both satisfy M01–M09/M12. A continuous first-entry certificate has no role in ordinary discrete evolution.
+
+## 5. Continuous hybrid systems: mathematical event situations (F7 and F8)
+
+Use a mode `q`, its source trajectory `x(t)`, a possible reset event `e` with activation `g_e(x,t,p)≥0`, source invariant `g_i(x,t,p)≤0`, and original reset `r_e(x,t,p)`. If an ODAI is considered, `x(t)` ranges over trajectories generated by **all admissible `u(·)`**. Predicates may also depend on declared auxiliary variables where the model supports them.
+
+**One criterion across continuous families:** the proposition "*this is an admissible first contact of event `e` after a legal source prefix and before all competing mandatory blockers*" is identical for autonomous ODAE, clocked/parameterized ODAE and ODAI. Only the available *proof evidence* (for example certified event time, guard range over a correlated tube, interval field) may differ. A single reusable certifier should accept whichever evidence proves the same proposition.
+
+### 5.1 Native event meanings
+
+| Event | Mathematical effect | Key distinction |
+| --- | --- | --- |
+| **INVARIANT** | The source history must satisfy a closed constraint, including any last point still in that mode | It is **not** a reset; equality on its boundary is admissible |
+| **PROGRESS** | May prevent continued flow once its blocking condition is reached | It is **not** a reset; don't manufacture a successor mode |
+| **URGENT** | Guard activation forces exit according to the automaton's transition semantics | Requires valid source history, legal contact and target |
+| **IMPACT** | Boundary/direction-sensitive contact may cause a reset | Unproved contact or direction is not an actual LOWER witness; UPPER must retain possible ones |
+| **PERMISSIVE** | An optional jump at any legal activation time | No-jump flow and possibly many jump times are distinct legal alternatives |
+
+### 5.2 Complete situation checklist
+
+In the LOWER column, "**prove**" always means original reachable trajectories or a genuine reached subset, not a favorable point extracted from an outer approximation.
+
+| ID | Continuous hybrid situation | UPPER: cover all allowed behaviors | LOWER: prove for each published behavior |
+| --- | --- | --- | --- |
+| HC01 | No active/possible events on a step | Full uninterrupted reach and endpoint | Real nonempty uninterrupted continuation |
+| HC02 | Source invariant true for entire step | Keep all invariant-valid histories | Invariant holds on the actual source history |
+| HC03 | Invariant undecidable/possibly violated | Preserve all still-legal prefixes and stops | Do not promote an outer invariant intersection into a reached subset |
+| HC04 | Source invariant already violated | Exclude invalid source behaviors without discarding potentially valid ones elsewhere | No continuation unless an actual admissible subset is proved |
+| HC05 | PROGRESS blocker certainly inactive | No-jump flow possible | Continuation is legal through requested prefix |
+| HC06 | PROGRESS blocker active/uncertain | Include appropriate blocked prefixes; no reset | Certify uninterrupted prefix or abstain; no invented event |
+| HC07 | URGENT initially active on whole reached source | Immediate reset(s), original target constraints | Actual immediate branch with preserved source provenance |
+| HC08 | URGENT initially active on only a possible part | All legal activation and nonactivation alternatives | No branch based solely on a possibly active outer subbox |
+| HC09 | URGENT crossing at interior step time | Retain every legal first contact and successor | Actual first contact after legal source prefix, before earlier mandatory blockers |
+| HC10 | IMPACT crossing/directed boundary | Retain every possible admissible contact/direction | Real boundary contact and required direction along reached history |
+| HC11 | Grazing/tangency, returning contact | Possible contacts retained, even if numerically unresolved | Separate contact proof; a tangent outer tube intersection does not prove a real hit |
+| HC12 | Two mandatory events on different thresholds | Keep all legal possible orders and respective branches | Prove claimed event occurs before relevant competitors |
+| HC13 | Strictly ordered events inside one numerical step | Include genuine earlier event without losing other actual alternatives | A sufficient certificate is whole-tube `inf(g_a-g_b)>0` for selected first event `a`: `g_b<g_a<0` before first contact, hence no earlier `b` |
+| HC14 | Two simultaneous/unordered blocking events | Preserve model-permitted alternatives, **no invented priority** | Do not assert unique first event without evidence. If model allows multiple real branches, they require independent reached-subset certificates |
+| HC15 | Invariant boundary reached *after* a prior valid jump | Include source prefix, jump, and target continuation | Invariant need only hold while in source mode, not on fictional post-jump source flow |
+| HC16 | First jump exactly at closed invariant boundary | Keep equality boundary | A sufficient certificate is `inf(g_a-g_i)≥0`, with valid first contact: before contact `g_i<0`, at contact `g_i≤0` |
+| HC17 | Invariant becomes invalid before attempted jump | Preserve any admissible earlier stop/jump | Cannot claim the later jump from an invalid source prefix |
+| HC18 | PERMISSIVE guard inactive | No-jump flow | No jumped branch without actual activation |
+| HC19 | PERMISSIVE initially active | No-jump and every allowed reset | Each reset needs an actual reached source and legal target; retain no-jump when legal |
+| HC20 | PERMISSIVE becomes active at an intermediate real time | All legal switching times and uninterrupted continuation | Prove actual reached switching-time subset and correlate source state/time, no arbitrary selected time |
+| HC21 | PERMISSIVE certainly active at validated endpoint | Keep optional endpoint reset and original flow | Legal full prefix, actually reached endpoint guard, target-valid original reset |
+| HC22 | Closed time horizon, uncertain arrival time | All legal contacts up to horizon, no post-horizon transitions | Prove the actual jump/endpoint occurred by the horizon; do not choose a favorable outer clock value |
+| HC23 | Reset into another equation/inclusion mode | All compatible target states/auxiliary values and legal follow-on histories | Real reset subset satisfies target invariants and retains time/parameter/input provenance |
+| HC24 | Multiple jumps, zero-time/initial events, termination by event count | All legal finite event histories within stopping rule | Each published history individually reached; a terminal jump needs no unrequested next flow |
+| HC25 | UNKNOWN guard or insufficient numerical evidence | Retain possibly legal alternatives | **Uncertified**, not necessarily impossible; do not turn numerical precision failure into changed event semantics |
+| HC26 | Continuous equation with `t,p`, versus bounded-input inclusion | All declared states/times/parameters and input histories | **Exactly the same HC01–HC25 propositions** for each original trajectory; proof representations may vary |
+
+**Mathematical sufficiency, not separate semantics:** for a candidate event `a`, uniform `g_a(start)<0` and `g_a(endpoint)≥0` plus continuity imply some first zero on each covered trajectory. Legal source prefix, competitors, reset, target and horizon are **additional obligations**, not consequences of the sign-change test. A validated strict separation `g_a-g_b>0` is one sufficient way to exclude competing blocking `b`; a nonstrict comparison with a **closed source invariant** is sufficient for its boundary. These formulas are the same for F7 and F8. Other mathematical proofs may legitimately satisfy the same conditions; they should feed the same result/certificate type, not a parallel event policy.
+
+**Open questions are mathematically explicit:** general LOWER tangency/direction, optional reset at interior switching times, ambiguous first contact, and complete handling of all legal alternatives require targeted proof/coverage audits. The latest strict/nonstrict guard-difference additions are *sufficient partial certificates*, not a claim that HC07–HC26 are universally solved.
+
+## 6. Discrete hybrid systems: mathematical tick situations (F5 and F6)
+
+**Native model:** at integer index `k`, inspect the **pre-state** `(q[k],x[k],a[k],u[k])`, choose an allowed **progression** or **transition** using the declared discrete predicates, apply the *original* update/reset, and produce a state at `k+1`. There is **no** underlying continuous trajectory between the indices in the native discrete model.
+
+Only two native discrete transition kinds are relevant here: **URGENT** and **PERMISSIVE**. For URGENT the progression condition is the logical complement of its guard; for PERMISSIVE there is a separately declared progression invariant. Their names do not import real-time impact/contact semantics.
+
+| ID | Discrete hybrid situation at `k` | UPPER: cover all legal alternatives | LOWER: prove each published alternative |
+| --- | --- | --- | --- |
+| HD01 | No event, equation progression | Full original map image at `k+1` | Nonempty reached image under same map |
+| HD02 | No event, bounded-input progression | Full `U[k]` and source/output correlations | Nonempty reached image with all relevant input-history axes |
+| HD03 | Current input-dependent auxiliary | Correct `a[k]=g(x[k],u[k])` before predicates | Same full current input binding; no sample |
+| HD04 | Pre-state guard definitely FALSE | Exclude impossible transition; evaluate progression | No reset claim |
+| HD05 | Pre-state guard definitely TRUE | Include enabled transition and any *separately* legal progression | A certified actually reachable branch |
+| HD06 | Guard UNKNOWN on outer set | Retain every *possibly* legal branch | UNKNOWN alone proves no branch; an independent reached-subset certificate can |
+| HD07 | URGENT guard and progression complement | Respect exact complement at **same tick** | Prove actual guard or actual complement for chosen branch |
+| HD08 | PERMISSIVE guard and separate progression invariant | Independently enumerate reset and progression where legal | Independently prove each published branch; no automatic suppression of flow |
+| HD09 | Several enabled competing transitions | Enumerate all permitted alternatives; no priority | Publish each separately certified actually reached branch |
+| HD10 | Guard holds only on a subregion of an outer set | Necessary closed pre-state restriction may cover legal branch | Outer subregion intersection alone is not a nonempty reached witness |
+| HD11 | Certifiable physical parameter point/full-input fiber | Preserve all input-history alternatives in image | A sufficient reached-fiber proof may fix physical coordinates **but keeps all declared INPUT boxes**; no input sample |
+| HD12 | Source constraint undecidable/empty | Preserve potentially valid histories, or fail explicitly | Do not invent feasibility or reached subset from UNKNOWN |
+| HD13 | Transition reset | Apply declared pre-state reset; successor index `k+1` | Actual reached source satisfies guard; original reset reaches a target-valid subset |
+| HD14 | Transition into an inclusion mode | No fictitious current input selected on reset; fresh target input when next progression needs it | Same original reset and later independent complete input box |
+| HD15 | Progression in an inclusion for multiple ticks | Fresh `U[k+1]` only when new tick's inputs are required | Preserve previous independent full input histories |
+| HD16 | Multiple output/state layouts and target auxiliary | Maintain correct pre-state/current input and target-output binding | Same; reject unsupported representation instead of fabricating data |
+| HD17 | Index, restart and zero horizon | Whole clock enclosure matches exact integer `k`; no omitted horizon leaves | Preserve exact tick and reached-root convention |
+| HD18 | Blocked/uncertified branch before requested horizon | Distinguish blocked leaves from complete horizon result | UNCERTIFIED is neither empty nor a valid final LOWER claim |
+| HD19 | Several ticks / full branch tree | Cover all possible histories with parent/event/index provenance | Every published child has its own reached-subset proof; no independently arbitrary split |
+| HD20 | Condition becomes true only at `k+1` | Evaluate it according to next *pre-state* decision, not an imaginary between-tick hit | Same pre-state rule; no continuous crossing proof |
+| HD21 | Tangency, impact normal, time of first zero inside tick | **Not applicable** to this native time model | **Not applicable** |
+| HD22 | Real-time invariant expiration, creep/unwind, intermediate-time permissive jump | **Not applicable** absent a new explicit model | **Not applicable** |
+| HD23 | Exploration budget/unsupported mode | Fail explicitly rather than drop possible UPPER branches | No false horizon final; uncertified diagnostic allowed |
+
+**The discrete distinction:** the universal criteria M01–M12 still apply, but the **branch admissibility proposition differs** from continuous first contact: it is a predicate on the source at integer `k` and a legal map/reset to `k+1`. Therefore the implementation of a *predicate classifier, set constraint, original reset and reached-subset check* should be reusable; a *continuous first-entry solver, Lie derivative, grazing calculation or time-of-contact proof* has no discrete analogue to reuse.
+
+## 7. Criterion equivalence classes and mandatory code-sharing policy
+
+This table is the **architectural decision**, not a description of today's file layout. Each row says when implementation must be **one shared mathematical check** and where a different proof is legitimate.
+
+| Mathematical proposition | Applies to | Required implementation relationship |
+| --- | --- | --- |
+| K01 — Validated image contains original reachable image | F1–F8 | One contract/test principle; distinct discrete map versus continuous integration kernels are mathematically necessary |
+| K02 — Predicate known TRUE/FALSE/UNKNOWN over a correlated source set | Hybrid F5–F8 | **Share the semantic classifier** and its certificates whenever predicate interpretation is the same; adapt argument domains, not rules |
+| K03 — Necessary closed source restriction | Hybrid F5–F8 | **Share constraint/restriction semantics**. Whether that restriction suffices for LOWER is decided separately |
+| K04 — Certified nonempty reached subset for a published branch | All LOWER F1–F8, especially hybrid | **One witness/provenance contract and checker** parameterized by discrete/continuous evidence; never a new midpoint/split policy per family |
+| K05 — Original reset image and target admissibility | Hybrid F5–F8 | **Share the model-level reset/target obligation** and reusable binding checks; numeric composition may differ |
+| K06 — Complete alternative enumeration | All UPPER hybrid; all certified LOWER branches | **Share no-priority/fan-out policy**; a different time scheduler may be required, not different admissibility rules |
+| K07 — Continuous legal source prefix and first contact | F7, F8; autonomous, clocked, parameterized | **Exactly one mathematical criterion and certifier interface**. Geometry/interval evidence are adapters/providers. No parallel event policy for ODAI |
+| K08 — Continuous invariant validity at contact | F7, F8, all numeric representations | **One criterion** `g_i≤0` along actual source prefix; closed boundary allowed. Strict/nonstrict guard-difference tests are sufficient evidence providers |
+| K09 — Continuous optional jump over real activation time | F7, F8 | **One permissive event/branch policy**, regardless of numerical producer. Do not duplicate the real-time event engine; extend evidence input if needed |
+| K10 — Discrete pre-state branch predicate | F5, F6 | **One tick planner/classification** for equation and inclusion. It is not K07 and must not call a continuous first-entry solver |
+| K11 — Full input handling | F2, F4, F6, F8 | **One non-sampling principle**, with intentionally distinct discrete fresh-index inputs and continuous input histories; domain/provenance adapters required |
+| K12 — Horizon and terminal provenance | F1–F8 | One result contract; exact integer index versus real-time/hybrid stopping are genuinely distinct checks |
+
+**Implementation rule for reviews:**
+
+1. State the **mathematical proposition** and quantify over source states, constant parameters, input histories, times and model-permitted event choices. Mark assumptions.
+2. Check if the proposition already exists under another family; compare proof preconditions, not filenames. If equivalent, **reuse/refactor/generalize its implementation** and introduce only an *evidence adapter* for the different numerical representation.
+3. If not equivalent (notably continuous first contact versus discrete pre-state choice), state the exact mathematical difference and keep a separate criterion.
+4. Distinguish *a sufficient numerical test* from *the semantics*: failure of one certificate is UNKNOWN, not a new event rule.
+5. Give one positive and one negative test of the **same proposition** across every family/representation claiming parity. Cross-family equality in admissible cases must be checked; coverage is not justified by a separate internal success in each.
+6. Only after this audit modify the owning code. No new standalone handler may reimplement K02–K10 without a written proof that its criterion is different. Update this document and the cumulative journal in the same commit.
+
+### Known duplication risks to investigate before further development
+
+| Mathematical topic | Existing risk and required investigation |
+| --- | --- |
+| Continuous first contact (K07) | Autonomous equation code uses detailed crossing-time/geometry evidence; clocked/parameterized equations and inclusions use validated tube/endpoint evidence. **This is not a difference in the definition of first contact.** Determine how both establish the *same* first-contact claim via a generalized certifier instead of accumulating special cases in parallel code. |
+| Continuous invariants (K08) | Distinguish the invariant's *actual prefix obligation* from checking a large numerical tube. Share the result of the same proof across autonomous, clocked and inclusion paths. |
+| Continuous PERMISSIVE (K09) | A previous duplicate implementation was withdrawn (v7.48–v7.49). Inspect the already existing optional-jump policy before attempting any new real-time tube reset implementation. |
+| Hybrid source guards and resets (K02, K03, K05) | A shared restriction/result contract is legitimate across continuous and discrete **only for the identical mathematical predicate**. Different temporal meanings of URGENT are not interchangeable. |
+| Lower input witness (K04, K11) | Ordinary event-free propagation does not need a hybrid branch witness. A physical-parameter witness with full input history is not permission for an independent numerical child or sampled input. |
+
+## 8. Proof-and-test coverage inventory (status, not semantics)
+
+### 8.1 Exact current implementation scope
+
+The historical capability accounting on the audited branch is **validated UPPER 8/8 complete**, **validated LOWER 4 ordinary families complete + 4 hybrid families partial**. This describes the native declared models and valid configured numerical methods; it does **not** mean every arbitrary implicit DAE/DAI or every event geometry is supported. Recent continuous hybrid source-prefix/closed-invariant extensions v7.55–v7.56 remain **candidate** unless all five functional CI workflows pass for their exact commits. Never promote a family just because one extra sufficient certificate was added.
+
+| Mathematical group | Existing source and tests to audit **after** the criteria above |
+| --- | --- |
+| Ordinary continuous (F3/F4) | `src/continuous_time_validated_evolver.cpp`; `tests/test_continuous_time_evolver.cpp`, `tests/test_continuous_inclusions.cpp` |
+| Ordinary discrete (F1/F2) | `src/discrete_time_evolver.cpp`, `src/discrete_time_inclusion_evolver.cpp`; similarly named test suites |
+| Hybrid continuous native first-contact evidence | `src/hybrid_crossing_analysis.cpp`, `src/hybrid_timing.cpp`, `src/hybrid_transition_handlers.cpp`; `tests/test_hybrid_continuous_time_evolver.cpp` and `tests/test_hybrid_step_contracts.cpp` |
+| Hybrid continuous clock/parameter/inclusion evidence | `src/hybrid_outer_flow.cpp`, `src/hybrid_continuous_time_validated_evolver.cpp`; `tests/test_hybrid_inclusions.cpp`, `tests/test_hybrid_constant_parameters.cpp`, `tests/test_hybrid_inclusion_impacts.cpp` |
+| Hybrid discrete (F5/F6) | `src/hybrid_discrete_time_predicate_evaluator.cpp`, `src/hybrid_discrete_time_step_planner.cpp`, `src/hybrid_discrete_time_step_executor.cpp`, `src/hybrid_discrete_time_evolver.cpp`; `tests/test_hybrid_discrete_time_evolver.cpp` |
+
+### 8.2 Priority audit/implementation queue
+
+| Priority | Task defined by *criterion*, not file | Acceptance |
+| --- | --- | --- |
+| P0 | Compare F7 and F8 against **HC01–HC26**, starting with K07–K09; distinguish same mathematical claim from different evidence providers | A single shared certificate interface/policy or a precise mathematical proof of why sharing is impossible; composed positive and negative parity tests |
+| P0 | Verify v7.55/v7.56 CI, and specifically source-invariant boundary and competing-event negatives | Five exact-SHA functional workflows; no relaxed expected behavior simply for CI |
+| P1 | Audit F5 and F6 against **HD01–HD23** under K02–K06 and K10–K11 | No duplication of continuous contact logic; no unproved LOWER branch; complete UPPER fan-out |
+| P1 | Mixed-mode resets, physical parameter and input provenance, horizon boundaries | Original-system analytic witnesses and target invariants across supported source/target combinations |
+| Later | Python parity, tutorials, Format | Separate from the mathematical capability proof |
+
+**Required update discipline:** when changing functionality, mark which IDs and K-criteria changed, give the proof and both semantics' expected behavior, identify the implementation to **reuse**, list positive/negative regressions and record exact-SHA CI. Historical sections in [system_families_design.md](system_families_design.md) describe development history, not alternative current semantics.

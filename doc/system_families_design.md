@@ -5524,3 +5524,12 @@ five functional CI workflows before promotion.
 Approximate remains 8/8, validated UPPER 8/8, validated
 LOWER four complete plus four partial; Python/tutorial
 parity and Format remain deferred.
+
+
+## newevolution — Mathematical situation matrix and mandatory reuse criteria (30 November 2026)
+
+**Documentation-only baseline:** add [validated_evolution_situation_matrix.md](validated_evolution_situation_matrix.md). Before any new feature, classify it by mathematical UPPER/LOWER obligation rather than by existing implementation path. The matrix treats all eight ordinary/hybrid, continuous/discrete, equation/inclusion families; includes ordinary O01–O12, continuous hybrid HC01–HC26 and discrete hybrid HD01–HD23 situations; distinguishes common criteria M01–M12/K01–K12 from continuous first contact and discrete pre-state tick decisions.
+
+**Architecture:** identical mathematical criteria for autonomous, explicitly timed, parameterized ODAE and ODAI require shared certifier/event-policy implementations generalized for different numerical evidence. A different integration representation alone is not justification for a second event algorithm. Tick-based discrete guards share common predicate/reset/witness principles but cannot inherit Lie-derivative, tangency, creep or real-time crossing-time logic. The canonical opening semantics remain unmodified. Historic journal entries, including the withdrawn v7.48/v7.49 permissive duplication, are not treated as active specifications.
+
+**Scope:** exactly two documentation files change; no numerical/event algorithm, test or configuration changes. V7.55/v7.56 functional acceptance remains to be verified on their exact SHAs; current matrix counts are unchanged.

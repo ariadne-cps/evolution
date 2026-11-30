@@ -213,3 +213,41 @@ Run each situation on the **same mathematical model**, changing the declaration/
 ### Decision
 
 **Proceed with proof reconciliation and shared implementation of C0–C8**, starting with native source/target LOWER witness soundness and the definition of IMPACT. Do not add further `URGENT`, `IMPACT`, invariant or `PERMISSIVE` special cases to the bridge until the corresponding mathematical proposition, existing native implementation, and transferable evidence have been compared. A separate numerical integrator is allowed; **a separate mathematical event policy is not**.
+
+
+### v7.56 follow-up — Exact equality of coincident guard and closed invariant (30 November 2026)
+
+**Observed regression:** exact v7.56 CI failed the new
+`lower_first_contact_at_closed_source_invariant_boundary` case in
+`test_hybrid_inclusions`, reporting `std::invalid_argument` from
+`_evolve_inclusion` because `publish_lower_certified_step` could not
+certify the crossing or uninterrupted whole tube. The existing
+positive test uses `x >= b` for the event and `x <= b` for the
+source invariant with the same symbolic `b`; the normalized
+event function `g_a=x-b` and invalidity function `g_i=x-b`
+are mathematically identical. The correct closed-invariant proof is
+`g_a-g_i=0`, so the original first-contact argument proves
+`g_i<0` beforehand and `g_i=0` at contact. Neither the test's
+expected reachable reset nor the original physical dynamics should
+be altered to accommodate the conservative numerical false-negative.
+
+**Minimal proof refinement, not a second event engine:** retain the
+existing v7.55/v7.56 shared post-integration decision and source-
+prefix check. For a *source INVARIANT only*, use Function's pre-existing
+`make_formula`, `simplify` and `identical` to certify **exact
+symbolic equality of normalized guard functions** when the interval
+range of their difference need not collapse to the single point zero.
+When identity is not proven, retain the original validated full-tube
+inequality `inf(g_a-g_i)>=0`; other URGENT/IMPACT/PROGRESS events
+still require strictly positive separation, including when two guards
+are exactly equal (no imposed priority). This adds no numerical input
+sample, no model alteration, no source subset selection, and no new
+publication path. It preserves the original `main` event semantics;
+only the evidence for the common mathematical closed-invariant
+criterion is made exact when possible.
+
+**Verification boundary:** this correction addresses a plausible
+numerical dependency false-negative documented by the CI symptom;
+the exact failing iteration and exact-SHA post-fix CI are not yet
+verified. Do not mark v7.56 accepted until all five functional
+workflows pass with its existing positive and negative tests intact.

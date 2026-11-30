@@ -275,13 +275,14 @@ class TestHybridInclusionImpacts : public Testing::ContextFixture {
                     cast_exact_interval(lower_final.time_range()),
                     ExactIntervalType(0, 0)));
 
-                // A tangent or input-dependent crossing is possible
-                // before t=1/8. Neither a structured model nor a rigorous
-                // outer box proves a legal unblocked LOWER continuation,
-                // and neither backend may claim this tangent as a reset.
-                ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                              evolver.orbit(initial, HybridTime(0.125_x, 1),
-                                                            Semantics::LOWER));
+                // Tangency alone does not certify a LOWER reset. An
+                // inconclusive numerical guard test must simply stop,
+                // not throw or invent a final state at the horizon.
+                const auto lower = evolver.orbit(
+                    initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
+                ARIADNE_TESTING_PROVE(lower.initial().location() == scenario.source);
+                ARIADNE_TESTING_PROVE(lower.initial().previous_events().empty());
             }
         }
     }

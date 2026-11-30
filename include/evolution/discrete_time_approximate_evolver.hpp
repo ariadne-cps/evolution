@@ -40,7 +40,7 @@
 #include "evolution/orbit.hpp"
 #include "evolution/sampling_counts.hpp"
 #include "geometry/box.hpp"
-#include "labelled/point.hpp"
+#include "drawing/labelled_point.hpp"
 #include "utility/macros.hpp"
 
 namespace Ariadne {

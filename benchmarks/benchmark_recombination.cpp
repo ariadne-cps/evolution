@@ -43,6 +43,7 @@
 
 #include "evolution/enclosure_recombiner.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
+#include "evolution/hybrid_expression_set.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "integration/integrator.hpp"

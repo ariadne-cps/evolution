@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"

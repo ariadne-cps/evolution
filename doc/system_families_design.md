@@ -4980,3 +4980,26 @@ interpretation, or tests. The owning headers and source locations
 were confirmed in the exact branch tree. No local compilation or
 exact-SHA CI success is claimed; five functional workflows remain
 to be verified. No formatting work was performed.
+
+
+### newevolution — Benchmark initial-set header reconciliation (30 November 2026)
+
+**Clang 16 benchmark build compatibility (candidate).** Two benchmark
+translation units instantiate hybrid set classes whose definitions were
+no longer transitively visible after the module decoupling. In
+`benchmarks/benchmark_watertank.cpp`, `HybridSet` is the existing alias
+for `HybridBoundedConstraintSet`, now defined by
+`evolution/hybrid_bounded_constraint_set.hpp`. In
+`benchmarks/benchmark_recombination.cpp`, `HybridBoxSet` is defined
+by `evolution/hybrid_expression_set.hpp`. Include each owning header
+explicitly in the respective benchmark source.
+
+**Scope and verification.** The two benchmarks retain their original
+initial boxes, model modes, events, configurations and measurements;
+no benchmark assertions, numerical algorithms, CI configuration,
+CMake dependencies, event/reset mechanisms or UPPER/LOWER semantics
+are altered. The source definitions and the affected usages were
+checked against the current branch tree. This resolves the identified
+missing-complete-type dependencies at the source level only: compile
+and functional CI on the exact new SHA have not yet been confirmed.
+Format remains deferred.

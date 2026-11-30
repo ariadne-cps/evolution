@@ -5369,3 +5369,79 @@ canonical LOWER proof changes. This is a test-only behavioral
 expectation migration plus journal entry. The candidate must
 pass the same five functional CI workflows on its new exact SHA;
 Format remains deferred.
+
+
+## v7.55 candidate — Certify LOWER first contact before source-invariant expiry
+
+**Baseline at candidate creation.** v7.54 follow-up
+`74766c6cf3d9d7e2a4fcc6dd15c485ca353d3ef3` had
+successful Ubuntu and macOS builds/tests; Windows, Coverage and
+Sanitizers were still running. Format is deferred and not considered
+a functional acceptance criterion. Do not treat v7.54 or this
+candidate as validated across all five jobs until the exact SHA's
+results are available.
+
+**Original dynamics and LOWER proof.** In clocked ODAE and
+bounded-input ODAI, continue the original
+`x'=f(x,t,p,u)`, with every admitted physical parameter and
+complete input history. The incoming `E_L` is an OUTER enclosure
+of a nonempty reached `S_L`; it is not an inner box. For a
+selected URGENT or IMPACT event `a`, the already-existing
+certificate proves the initial guard `g_a<0` uniformly and
+the endpoint guard `g_a>=0` uniformly, so continuity forces
+a first contact `tau_a` along every source history.
+Any source invariant `g_i<=0` must hold up to and at
+`tau_a`, NOT after the transition has left the source mode.
+The old implementation conservatively required `g_i<=0`
+on the ENTIRE numerical reach tube, which can include states
+strictly after `tau_a` and outside the source invariant.
+
+A sufficient alternative with the original correlated source,
+time and physical/input coordinates is the rigorous whole-tube
+proof `inf(g_a-g_i)>0`. Then `g_i<g_a<0` before the
+first contact and `g_i<0` at that contact. The source
+invariant is therefore satisfied on the complete real prefix,
+regardless of its possible failure later in the enclosing
+numerical step. There is NO event priority, independent input
+choice or arbitrary LOWER subbox. Existing target whole-reset
+invariant certificates from v7.53 remain mandatory. The
+published reset remains an OUTER enclosure of a genuine
+reachable nonempty subset, with unchanged UPPER behavior.
+
+**Implementation.** Reuse the strict separation check already
+introduced in v7.54 inside
+`try_publish_lower_certified_crossings` in the existing
+`hybrid_outer_flow` module, allowing its proof path for an
+uncertified source INVARIANT as well as URGENT, IMPACT and
+PROGRESS competing blockers. Retain the original direct
+whole-tube nonpositive invariant check as a fast path and the
+strict `>0` requirement for the new prefix certificate.
+Do not modify the autonomous ODAE event/timing engine,
+numerical integrators, original reset, target-invariant
+certificate or the incomplete-certificate rejection path.
+
+**Architectural and negative regressions.** Add
+`test_lower_first_contact_before_later_source_invariant`
+in the existing `test_hybrid_inclusions` suite, including
+clocked ODAE, structured ODAI and rigorous-box ODAI, flat/tree,
+URGENT and IMPACT. With `x'=1` or `x'=1+u(t)`, complete
+`u in [-1/8,1/8]`, the first crossing at `x=1/64`
+precedes the source invariant `x<=3/128`; the original reset
+reaches `2+1/64`. A second joint time/physical-parameter
+case uses `x'=p+t` or `x'=p+t+u(t)`, `p in [2,3]`;
+the first guard `x>=t+p/256` precedes the invariant
+`x<=t+p/128` on the full parameter chart, and original reset
+`x'=x-t-p/256+2` reaches exactly `2`. Validate the
+final target, event provenance, reachable state/time witness,
+and whole physical-parameter range.
+For an earlier source invariant `x<=t+p/512`, the same
+positive certificate does NOT hold: preserve the caller's
+existing rejection/no-continuation behavior, without modifying
+assertions on unrelated tests. This is intentional negative
+coverage, not a numerical inner test.
+
+**Status and future work.** v7.55 is a candidate until all five
+functional CI workflows pass on its exact SHA. Approximate
+remains 8/8, validated UPPER 8/8, validated LOWER four
+complete and four partial. Python/tutorial parity and Format
+are deferred.

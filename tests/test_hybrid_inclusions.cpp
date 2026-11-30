@@ -1308,6 +1308,132 @@ class TestHybridInclusions : public Testing::ContextFixture {
             }
     }
 
+    Void test_lower_first_contact_before_later_source_invariant() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x"), u("u"), p("p");
+        const TimeVariable t;
+        const DiscreteEvent first("first"), invariant("source_invariant");
+
+        // A whole numerical step passes both the first crossing and the
+        // source-invariant boundary. Only the prefix before the first
+        // crossing matters for a LOWER first-contact reset. Each input
+        // history and each physical parameter crosses in the same order.
+        for (auto kind: {EventKind::URGENT, EventKind::IMPACT})
+            for (Nat form: {0u, 1u, 2u})
+                for (bool parameters: {false, true})
+                    for (bool tree: {false, true}) {
+                        const bool inclusion = form != 0u;
+                        const bool boxes = form == 2u;
+                        const RealVariablesBox physical = parameters
+                            ? RealVariablesBox({2 <= p <= 3}) : RealVariablesBox();
+                        const RealExpression drift = parameters ? RealExpression(p + t) : RealExpression(1);
+                        const RealExpression first_boundary = parameters
+                            ? RealExpression(t + p / 256) : RealExpression(1 / 64_q);
+                        const RealExpression later_boundary = parameters
+                            ? RealExpression(t + p / 128) : RealExpression(3 / 128_q);
+                        const RealExpression reset_value = parameters
+                            ? RealExpression(x - t - p / 256 + 2) : RealExpression(x + 2);
+                        ContinuousTimeHybridAutomaton system;
+                        if (inclusion)
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                {dot(x) = drift + u},
+                                RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                physical, t));
+                        else
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                {dot(x) = drift}, physical, t));
+                        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                            {dot(x) = 0}, physical, t));
+                        system.new_invariant(source, x <= later_boundary, invariant);
+                        system.new_transition(source, first, target,
+                                              {next(x) = reset_value},
+                                              x >= first_boundary, kind);
+
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                        TaylorPicardIntegrator base(step_maximum_error = 1e-7);
+                        if (boxes)
+                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        else if (inclusion)
+                            evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
+                        else
+                            evolver.set_integrator(base);
+                        evolver.configuration().set_maximum_step_size(0.03125);
+                        evolver.configuration().set_enable_reconditioning(false);
+                        if (tree)
+                            evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+
+                        const auto initial = evolver.enclosure(HybridExactBox(
+                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                        const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                        const auto& final = orbit.final()[0u];
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first);
+                        const ExactIntervalType expected = parameters
+                            ? ExactIntervalType(2, 2)
+                            : ExactIntervalType(2.015625_x, 2.015625_x);
+                        ARIADNE_TESTING_PROVE(subset(
+                            expected, cast_exact_interval(final.state_bounding_box()[0u])));
+                        ARIADNE_TESTING_PROVE(subset(
+                            cast_exact_interval(final.time_range()), ExactIntervalType(0, 0.03125_x)));
+                        if (parameters) {
+                            ARIADNE_TESTING_EXPECT_EQUAL(
+                                final.continuous_set().constant_parameter_space(), RealSpace({p}));
+                            ARIADNE_TESTING_PROVE(subset(
+                                ExactIntervalType(2, 3),
+                                cast_exact_interval(final.continuous_set()
+                                    .constant_parameter_function(1u).get(0u).range())));
+                        }
+                        ARIADNE_TESTING_PROVE(initial.previous_events().empty());
+                    }
+
+        // If the original source invariant becomes invalid BEFORE the
+        // requested first contact, there is no certified LOWER reset.
+        // This negative check uses both the clock and the full physical
+        // parameter range; an outer intersection cannot repair it.
+        for (Nat form: {0u, 1u, 2u})
+            for (bool tree: {false, true}) {
+                const bool inclusion = form != 0u;
+                const bool boxes = form == 2u;
+                const RealVariablesBox physical({2 <= p <= 3});
+                ContinuousTimeHybridAutomaton system;
+                if (inclusion)
+                    system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                        {dot(x) = p + t + u},
+                        RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                        physical, t));
+                else
+                    system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                        {dot(x) = p + t}, physical, t));
+                system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                    {dot(x) = 0}, physical, t));
+                system.new_invariant(source, x <= t + p / 512, invariant);
+                system.new_transition(source, first, target,
+                                      {next(x) = x - t - p / 256 + 2},
+                                      x >= t + p / 256, EventKind::URGENT);
+                HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                TaylorPicardIntegrator base(step_maximum_error = 1e-7);
+                if (boxes)
+                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                else if (inclusion)
+                    evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
+                else
+                    evolver.set_integrator(base);
+                evolver.configuration().set_maximum_step_size(0.03125);
+                if (tree)
+                    evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
+                if (inclusion)
+                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                        evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                else {
+                    const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
+                }
+            }
+    }
+
     Void test_lower_inclusion_crossing_requires_universal_certificates() {
         const DiscreteLocation source(1), target(2), alternate(3);
         const RealVariable x("x"), u("u");
@@ -2311,6 +2437,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_urgent_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_impact_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_certified_first_contact_precedes_later_blockers);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_first_contact_before_later_source_invariant);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_odae_odai_certified_event_policy_parity);

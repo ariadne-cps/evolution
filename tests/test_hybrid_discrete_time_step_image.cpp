@@ -30,7 +30,7 @@
 
 #include "evolution/hybrid_discrete_time_step_image.hpp"
 #include "function/taylor_function.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "logging/test_runner.hpp"
 #include "numeric/rational.hpp"
 #include "system/discrete_time_hybrid_automaton.hpp"

@@ -41,7 +41,7 @@
 #include "function/function.hpp"
 #include "geometry/box.hpp"
 #include "integration/integrator.hpp"
-#include "labelled/figure.hpp"
+#include "drawing/labelled_figure.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/test_runner.hpp"
 #include "numeric/rational.hpp"

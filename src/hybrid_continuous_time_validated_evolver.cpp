@@ -998,18 +998,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         source, step, numerical.arguments, semantics, representation);
     const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
     if (semantics == Semantics::LOWER) {
-        if (EvolutionDetail::try_publish_lower_certified_crossings(
-                initial, applied, transitions, final_time, processed_time, result))
-            return;
-        if (!EvolutionDetail::lower_flow_step_certified(initial, applied, transitions))
+        if (!EvolutionDetail::publish_lower_certified_step(
+                this->system(), initial, applied, transitions, final_time, processed_time, result))
             throw std::invalid_argument(
                 "Hybrid inclusion LOWER invariant/blocker is not certified throughout the reach tube");
-        // Preserve the no-jump branch and append only independently
-        // certified optional resets of the complete endpoint.
-        result = EvolutionDetail::publish_outer_step(
-            initial, applied, {}, final_time, processed_time);
-        EvolutionDetail::publish_lower_permissive_endpoint_resets(
-            this->system(), initial, applied.evolved, transitions, final_time, result);
     } else {
         result = EvolutionDetail::publish_outer_step(
             initial, applied, transitions, final_time, processed_time);
@@ -1030,26 +1022,14 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_outer_equation(
     const auto applied = EvolutionDetail::apply_integration_step(initial.continuous_set(), numerical.step,
                                                                  numerical.arguments, Semantics::UPPER);
     const auto transitions = this->_extract_transitions(initial.location());
+    const double processed_time = std::min(numerical.step.time_step().get_d(), remaining.get_d());
     if (semantics == Semantics::LOWER) {
-        if (EvolutionDetail::try_publish_lower_certified_crossings(
-                initial, applied, transitions, final_time,
-                std::min(numerical.step.time_step().get_d(), remaining.get_d()), result))
-            return;
-        if (!EvolutionDetail::lower_flow_step_certified(initial, applied, transitions)) {
+        if (!EvolutionDetail::publish_lower_certified_step(
+                this->system(), initial, applied, transitions, final_time, processed_time, result))
             result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
-            return;
-        }
-        // A fully admissible unbranched tube carries the same reachable
-        // subset. PERMISSIVE endpoint resets need their own whole-source
-        // guard and target certificates; UPPER candidates are not reused.
-        result = EvolutionDetail::publish_outer_step(initial, applied, {}, final_time,
-                                                     std::min(numerical.step.time_step().get_d(), remaining.get_d()));
-        EvolutionDetail::publish_lower_permissive_endpoint_resets(
-            this->system(), initial, applied.evolved, transitions, final_time, result);
         return;
     }
-    result = EvolutionDetail::publish_outer_step(initial, applied, transitions, final_time,
-                                                 std::min(numerical.step.time_step().get_d(), remaining.get_d()));
+    result = EvolutionDetail::publish_outer_step(initial, applied, transitions, final_time, processed_time);
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::

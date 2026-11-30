@@ -76,6 +76,19 @@ bool try_publish_lower_certified_crossings(
 HybridEvolutionStepResult publish_outer_step(const HybridEnclosure&, const AppliedIntegrationStep&,
                                              const Map<DiscreteEvent, TransitionData>&, const Real& final_time, double processed_time);
 
+/** @brief Reuse the certified LOWER event/flow/reset policy for clocked ODAE and ODAI.
+ *  First publish a certified URGENT/IMPACT crossing, if available.
+ *  Otherwise certify the complete uninterrupted reach tube, publish
+ *  that no-jump flow, and append only whole-endpoint PERMISSIVE resets.
+ *  Return false exactly when the uninterrupted tube is uncertified
+ *  and no crossing certificate was published. The caller retains its
+ *  existing error/no-continuation policy for this case.
+ */
+bool publish_lower_certified_step(
+    const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&,
+    const AppliedIntegrationStep&, const Map<DiscreteEvent, TransitionData>&,
+    const Real& final_time, double processed_time, HybridEvolutionStepResult&);
+
 /** @brief Admit event kinds handled by the outer-flow bridge.
  *  UPPER may produce conservative candidates. LOWER requires independent
  *  flow/reset certificates; event-kind admission alone proves no crossing

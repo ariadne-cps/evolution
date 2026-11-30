@@ -5082,3 +5082,54 @@ and UPPER/LOWER contract coverage are unchanged. Only the test
 translation unit's include graph changes. No local GCC 13 build or
 exact-SHA functional CI success is claimed; run all five workflows
 before considering the merge validated. Format remains deferred.
+
+
+## v7.51 candidate — Shared certified LOWER post-integration policy after decoupling
+
+**Exact baseline.** On `newevolution` the integrated v7.50 code
+already shares `restrict_reach_jump_candidate` for UPPER guard activation.
+Its ODAI and clocked/parameterized ODAE validated LOWER callers still
+duplicated a three-stage event policy: (1) `try_publish_lower_certified_crossings`
+for URGENT/IMPACT; (2) `lower_flow_step_certified` for the whole
+uninterrupted numerical reach tube; (3) `publish_outer_step` without
+UPPER jump candidates followed by `publish_lower_permissive_endpoint_resets`
+for FULL_SOURCE optional endpoint resets.
+
+**Mathematical contract recorded before the change.** Both callers keep
+their original physical dynamics `x'=f(x,t,p,u)`, their native validated
+integrators and their complete input/physical-parameter histories.
+For the incoming nonempty reachable subset `S_L` represented by
+the outer enclosure `E_L`, the existing crossing certificate proves a
+real URGENT/IMPACT first contact when used. Otherwise the existing
+whole-tube guard/invariant certificate preserves an uninterrupted
+nonempty reachable subset through the original numerical flow;
+the optional PERMISSIVE endpoint proof retains that subset or adds
+its original reset images without choosing an input, parameter or
+unproven outer subbox. In all cases `S_L' ⊆ R` and `S_L' ⊆ E_L'`;
+the computed LOWER enclosures remain OUTER. This patch does not change
+any individual certificate or its ordering.
+
+**Minimal implementation.** Move exactly the common post-integration
+decision sequence to `publish_lower_certified_step` in the existing
+`hybrid_outer_flow` module, and call it from both
+`_evolve_inclusion` and `_evolve_outer_equation`. Its boolean result
+distinguishes existing successful publication from an uncertified
+whole-tube path. The callers preserve their DIFFERENT existing failure
+contracts: ODAI throws the same `std::invalid_argument`, whereas
+clocked ODAE sets `NO_CONTINUATION`. ODAE's original autonomous
+`_evolution_step`/crossing-time engine is untouched. The UPPER path,
+numerical integrators, event policy, reset mapping, entire set of
+original tests and native model API are untouched.
+
+**Regressions and status.** Existing
+`test_native_odae_and_odai_share_permissive_reach_activation`,
+`test_lower_permissive_endpoints_keep_flow_and_all_certain_resets`,
+`test_lower_inclusion_certified_urgent_crossing`,
+`test_lower_inclusion_certified_impact_crossing`,
+`test_lower_urgent_crossing_respects_uncertain_arrival_horizon`
+and negative blocker/target-invariant tests exercise the affected
+stages with both flat/tree backends and supported numerical methods.
+No semantic expectations are loosened. This is a source-level
+refactor candidate, NOT a new LOWER capability or a promotion of the
+4-complete/4-partial hybrid matrix: all five functional CI workflows
+must pass on the exact new SHA. Format remains deferred.

@@ -339,4 +339,25 @@ HybridEvolutionStepResult publish_outer_step(const HybridEnclosure& initial,
     return result;
 }
 
+bool publish_lower_certified_step(
+    const ContinuousTimeHybridAutomatonInterface& system,
+    const HybridEnclosure& initial, const AppliedIntegrationStep& applied,
+    const Map<DiscreteEvent, TransitionData>& transitions,
+    const Real& final_time, double processed_time, HybridEvolutionStepResult& result) {
+    // Use the original crossing certificate before attempting uninterrupted
+    // flow, preserving the existing URGENT/IMPACT priority and all blockers.
+    if (try_publish_lower_certified_crossings(
+            initial, applied, transitions, final_time, processed_time, result))
+        return true;
+    if (!lower_flow_step_certified(initial, applied, transitions))
+        return false;
+    // The full validated tube carries the same nonempty reachable subset.
+    // The original endpoint reset policy only appends certified optional
+    // branches; no guard intersection is promoted to a LOWER witness.
+    result = publish_outer_step(initial, applied, {}, final_time, processed_time);
+    publish_lower_permissive_endpoint_resets(
+        system, initial, applied.evolved, transitions, final_time, result);
+    return true;
+}
+
 } // namespace Ariadne::EvolutionDetail

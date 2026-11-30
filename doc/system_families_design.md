@@ -4956,3 +4956,27 @@ units revealed no additional direct references to this stale path.
 no compilation or functional CI has yet been confirmed for this
 correction's exact SHA. Format remains deferred. The merge is still
 a candidate pending Ubuntu, macOS, Windows, Coverage and Sanitizers.
+
+
+### newevolution — Validated hybrid evolver concrete initial-set headers (30 November 2026)
+
+**Clang 16 merge build compatibility (candidate).**
+`src/hybrid_continuous_time_validated_evolver.cpp` uses concrete
+`HybridBoxSet` (logging, `location()`) and
+`HybridBoundedConstraintSet` (logging, `location()`) in its
+validated orbit/enclosure overloads. After decoupling, the existing
+include chain only exposed their forward declarations. Add direct
+includes of `evolution/hybrid_expression_set.hpp` for
+`HybridBoxSet` and `evolution/hybrid_bounded_constraint_set.hpp`
+for `HybridBoundedConstraintSet`. This addresses the five compiler
+errors at lines 252, 253, 265, 266 and 408 in the reported build.
+Stream insertion requires the concrete derived classes to be known;
+no overload or logging behavior needs changing.
+
+**Scope and verification.** The modification changes only these
+includes; there is no change to the original system, solver,
+flow, constraints, event decisions, resets, UPPER/LOWER
+interpretation, or tests. The owning headers and source locations
+were confirmed in the exact branch tree. No local compilation or
+exact-SHA CI success is claimed; five functional workflows remain
+to be verified. No formatting work was performed.

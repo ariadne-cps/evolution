@@ -35,6 +35,8 @@
 #include "algebra/vector.hpp"
 #include "continuous_integration.hpp"
 #include "evolution/hybrid_continuous_time_validated_evolver.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_expression_set.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/orbit.hpp"
 #include "evolution_time.hpp"

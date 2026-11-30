@@ -36,10 +36,10 @@
 #include <utility>
 #include <vector>
 
+#include "evolution/enclosure.hpp"
 #include "drawing/labelled_curve.hpp"
 #include "drawing/labelled_graphics_interface.hpp"
 #include "drawing/labelled_point.hpp"
-#include "evolution/enclosure.hpp"
 #include "numeric/numeric.hpp"
 #include "set/curve.hpp"
 #include "set/function_set.hpp"

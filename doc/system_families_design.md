@@ -5574,3 +5574,19 @@ exact-SHA compilation, semantic regressions and five CI workflows.
 ## newevolution — Priority correction: finish validated LOWER 8/8 before optimizations (30 November 2026)
 
 **Binding development priority.** The remaining goal is complete validated LOWER semantics across all eight native families. F1–F4 are the accepted ordinary baseline; F5–F8 are currently partial and must be completed over the full applicable situation matrix (continuous HC01–HC26, discrete HD01–HD23) with analytic positive/negative reachability proofs and five functional CI workflows. Improve or generalize the **original algorithms present on `main`** for the relevant mathematical cases, independent of changed names or file layout. Do not divert work into isolated optimizations, additional symbolic equality checks, special-case numerical tests or cosmetic deduplication before functional closure. The v7.56 symbolic-identity fallback is allowed to remain as an exception, not as the model for future development. Fix CI regressions without weakening behavior, then close F7, F8, F5 and F6 with a per-situation ledger; promote each family only once all its declared supported cases are proved and tested. Keep UPPER 8/8, original dynamics, input-history and parameter provenance intact. The normative matrix and continuous reuse audit have been updated to reflect this priority. This commit is documentation-only.
+
+
+## newevolution — Validated LOWER early stop (30 November 2026)
+
+LOWER is allowed to halt at any state/time/index for which no further
+continuous or discrete step is certified. Its output remains an outer
+enclosure of a genuinely reached subset, possibly with no certified state
+at the requested horizon. Failure of an event/guard/invariant certificate
+means no step, not a fatal error, forced successor or invented model priority.
+`src/hybrid_continuous_time_validated_evolver.cpp` now returns
+`NO_CONTINUATION` for uncertified inclusion flow; the discrete hybrid
+`orbit(LOWER)` retains partial reach and leaves `final()` empty when no
+certified horizon branch exists. The original model and UPPER behavior,
+input histories, and actual API errors are unchanged. The related negative
+tests now assert no horizon publication instead of expecting exceptions.
+The exact-SHA functional CI remains mandatory before calling this accepted.

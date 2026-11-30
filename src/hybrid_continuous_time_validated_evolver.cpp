@@ -181,7 +181,7 @@ Bool is_activating(EventKind evk) { return EvolutionDetail::transition_policy(ev
 // A FULL_SOURCE URGENT or PERMISSIVE reset is independent of permission
 // to progress. IMPACT still requires direction evidence, while uncertain
 // URGENT guards and unproved invariants retain their existing obligations.
-Void validate_lower_inclusion_initial_continuation(
+bool validate_lower_inclusion_initial_continuation(
     const HybridEnclosure& initial_set, const Map<DiscreteEvent, TransitionData>& transitions) {
     bool has_full_source_initial_reset = false;
     for (const auto& entry: transitions) {
@@ -203,9 +203,9 @@ Void validate_lower_inclusion_initial_continuation(
             continue;
         if (predicate.event_kind == EventKind::PROGRESS && has_full_source_initial_reset)
             continue;
-        throw std::invalid_argument(
-            "Hybrid inclusion LOWER initial guard does not certify a legal whole-source continuation");
+        return false; // No certified initial continuation; not a model error.
     }
+    return true;
 }
 
 // Extract the blocking events.
@@ -764,8 +764,12 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     // or a terminating event is already a legal final state at its actual
     // arrival time, even if the target mode has an active blocker.
     // This preserves the target's original invariant restrictions above.
-    if (semantics == Semantics::LOWER && this->system().inclusion(location))
-        validate_lower_inclusion_initial_continuation(initial_set, transitions);
+    if (semantics == Semantics::LOWER && this->system().inclusion(location) &&
+        !validate_lower_inclusion_initial_continuation(initial_set, transitions)) {
+        // Keep the already reached LOWER orbit; take no unproved step.
+        result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
+        return;
+    }
 
     // Process the initially active events; cut out active points to leave initial flowable set.
     LOGGING_PRINTLN_AT(2, "initial_set has not reached the discrete termination condition");
@@ -1000,8 +1004,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     if (semantics == Semantics::LOWER) {
         if (!EvolutionDetail::publish_lower_certified_step(
                 this->system(), initial, applied, transitions, final_time, processed_time, result))
-            throw std::invalid_argument(
-                "Hybrid inclusion LOWER invariant/blocker is not certified throughout the reach tube");
+            // Failed certification is not a model error or a horizon state.
+            result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
     } else {
         result = EvolutionDetail::publish_outer_step(
             initial, applied, transitions, final_time, processed_time);

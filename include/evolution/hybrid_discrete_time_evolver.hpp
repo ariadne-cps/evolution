@@ -128,9 +128,10 @@ class HybridDiscreteTimeEvolverConfiguration<ValidatedTag> : public Configuratio
 //! each is returned when its own preconditions are certain. UNKNOWN
 //! guard or invariant evidence never becomes a certain branch;
 //! URGENT events block progression as prescribed by the model.
-//! If no certain continuation reaches the requested horizon, LOWER
-//! fails conservatively. These are sufficient implemented conditions,
-//! not a redefinition of the mathematical LOWER semantics.
+//! If no certified continuation reaches the requested horizon, LOWER
+//! returns normally with the already reached subsets. orbit.final() is
+//! empty when no certified branch reaches that horizon; this is not
+//! a proof of unreachability or a malformed-model error.
 //! All equation and inclusion modes apply the same set-valued map as UPPER,
 //! keeping full input boxes and auxiliary correlations. A reset may
 //! target equation or inclusion modes, with full fresh arrival inputs.

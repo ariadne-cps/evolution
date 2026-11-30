@@ -231,9 +231,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(
             blocked.terminals[0u].kind == HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED);
         ARIADNE_TESTING_EXPECT_EQUAL(blocked.terminals[0u].node_index, 0u);
-        ARIADNE_TESTING_EXPECT_THROWS(
-            std::invalid_argument,
-            uncertain.orbit(source, Termination(Integer(0), Integer(1)), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((uncertain.orbit(source, Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
 
         // Zero horizon requires no guard decision, even for a source
         // whose one-step continuation cannot be certified.
@@ -316,8 +314,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(tree.nodes[1u].incoming_branch->event.has_value());
         ARIADNE_TESTING_EXPECT_EQUAL(
             tree.nodes[2u].enclosure.continuous_set().number_of_parameters(), 2u);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(source, Termination(Integer(0), Integer(1)), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(source, Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_public_transition_into_inclusion_and_continue_upper() {
@@ -722,9 +719,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                         {next(x) = x + a + 3}, a >= 0);
         Evolver undecided(ambiguous);
         // A varying guard is not a licence to sample u or prefer a branch.
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      undecided.orbit(source, Termination(Integer(0), Integer(1)),
-                                                      Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((undecided.orbit(source, Termination(Integer(0), Integer(1)),
+                                                      Semantics::LOWER)).final().size(), 0u);
 
         // The SAME guard may be optional: with a uniformly safe
         // progression invariant, LOWER ignores PERMISSIVE reset and
@@ -1020,9 +1016,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 
         // An ambiguous whole source cannot be replaced by an
         // independently selected child of its outer LOWER enclosure.
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(source, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(source, Termination(Integer(0), Integer(1)),
+                                                    Semantics::LOWER)).final().size(), 0u);
 
         // The caller provides a uniformly guard-positive source,
         // with reachable reset witness x[0]=7/8. No split is made.
@@ -1119,9 +1114,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }),
                                            ExactBoxType({{0.5_x, 0.5_x}})),
                                        configuration());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(boundary, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, Termination(Integer(0), Integer(1)),
+                                                    Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_preserves_unsplit_multidimensional_source() {
@@ -1145,9 +1139,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }),
                                             ExactBoxType({{0.0_x, 1.0_x}, {0.0_x, 1.0_x}})),
                                         configuration());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(ambiguous, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(ambiguous, Termination(Integer(0), Integer(1)),
+                                                    Semantics::LOWER)).final().size(), 0u);
         // Uniformly decided whole sources remain supported.
         const HybridEnclosure reset_source(HybridExactBox(
                                                source_mode, RealSpace({
@@ -1208,9 +1201,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }),
                                            ExactBoxType({{0.0_x, 1.0_x}, {0.5_x, 0.5_x}})),
                                        configuration());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      evolver.orbit(boundary, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, Termination(Integer(0), Integer(1)),
+                                                    Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_unique_permissive_branch() {
@@ -1381,9 +1373,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         uncertain_invariant.new_permissive_transition(source_mode, event, target_mode,
                                                       {next(x) = x + 3}, x >= 1 / 2_q, x <= 1 / 2_q);
         Evolver blocked(uncertain_invariant);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                      blocked.orbit(initial(source_mode),
-                                                    Termination(Integer(0), Integer(1)), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((blocked.orbit(initial(source_mode),
+                                                    Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_unique_branch_across_competing_events() {
@@ -1556,10 +1547,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }),
                                     EnclosureVariableKind::ERROR);
         error_history.replace_continuous_set(error_set);
-        ARIADNE_TESTING_EXPECT_THROWS(
-            std::invalid_argument,
-            reset_evolver.orbit(error_history,
-                                Termination(Integer(0), Integer(1)), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((reset_evolver.orbit(error_history,
+                                Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_inclusion_full_input_fiber_certificate() {
@@ -1620,10 +1609,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         uncertain.new_urgent_transition(source_mode, event, target_mode,
                                         {next(x) = x + 3}, a >= 0);
         Evolver blocked(uncertain);
-        ARIADNE_TESTING_EXPECT_THROWS(
-            std::invalid_argument,
-            blocked.orbit(initial(source_mode),
-                          Termination(Integer(0), Integer(1)), Semantics::LOWER));
+        ARIADNE_TESTING_EXPECT_EQUAL((blocked.orbit(initial(source_mode),
+                          Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
     }
 
     Void test_lower_inclusion_carried_input_history() {

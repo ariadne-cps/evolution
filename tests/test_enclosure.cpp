@@ -366,7 +366,7 @@ class TestEnclosure : public Ariadne::Testing::ContextFixture {
 
     Void test_labelled_drawers() {
         _draw(BoxDrawer(), "box");
-        _draw(GridDrawer(4), "grid");
+        _draw(AffineDrawer(4), "affine_splits");
         _draw(AffineDrawer(1), "affine");
     }
 

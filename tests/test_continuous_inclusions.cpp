@@ -31,6 +31,7 @@
 #include <sstream>
 
 #include "evolution/continuous_time_evolver.hpp"
+#include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "integration/integrator.hpp"
 #include "integration/validated_integration_step.hpp"

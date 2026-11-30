@@ -166,12 +166,15 @@ bool try_publish_lower_certified_crossings(
                 bool safe = other.event_kind == EventKind::INVARIANT
                               ? definitely(range.upper_bound() <= 0)
                               : definitely(range.upper_bound() < 0);
-                if (!safe && other.event_kind != EventKind::INVARIANT) {
-                    // Before the FIRST zero of the selected guard, it is
-                    // strictly negative. If g_selected-g_other > 0 on the
-                    // entire tube, g_other remains negative throughout that
-                    // prefix, even if it becomes active later in the step.
-                    // This is a validated ordering proof, not an event priority.
+                if (!safe) {
+                    // Until the FIRST zero of the selected guard, its value
+                    // is strictly negative. A strictly positive whole-tube
+                    // lower bound on g_selected-g_other proves that every
+                    // competing blocker remains negative through that first
+                    // contact, including a source INVARIANT that may fail
+                    // later in the numerical step. This proves admissibility
+                    // of the actual prefix; it never reorders events or
+                    // selects an artificial LOWER subbox.
                     const auto separation = tube.range_of(
                         crossing.guard_function - other.guard_function,
                         crossing.source_arguments);

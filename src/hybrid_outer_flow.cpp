@@ -67,6 +67,23 @@ bool lower_flow_step_certified(
     return true;
 }
 
+namespace {
+// A LOWER reset can be published only when the original whole reset
+// image satisfies every target invariant. Necessary intersections of an
+// outer enclosure alone cannot prove the reached subset survives.
+bool lower_target_invariants_certified(
+    const ContinuousTimeHybridAutomatonInterface& system,
+    const HybridEnclosure& reset, DiscreteLocation target) {
+    for (const auto& entry: outer_flow_transitions(system, target)) {
+        const auto& predicate = entry.second;
+        if (predicate.event_kind == EventKind::INVARIANT &&
+            !lower_flow_predicate_certified(reset, predicate))
+            return false;
+    }
+    return true;
+}
+} // namespace
+
 Void publish_lower_permissive_endpoint_resets(
     const ContinuousTimeHybridAutomatonInterface& system,
     const HybridEnclosure& initial, const Enclosure& evolved,
@@ -86,18 +103,9 @@ Void publish_lower_permissive_endpoint_resets(
             continue;
         HybridEnclosure reset = endpoint;
         apply_transition_reset(reset, transition);
-        bool target_valid = true;
-        for (const auto& target_entry: outer_flow_transitions(system, transition.target)) {
-            const auto& predicate = target_entry.second;
-            if (predicate.event_kind == EventKind::INVARIANT &&
-                !lower_flow_predicate_certified(reset, predicate)) {
-                target_valid = false;
-                break;
-            }
-        }
         // A necessary target-invariant restriction of an outer image
         // cannot prove that the actually reached subset survives it.
-        if (!target_valid)
+        if (!lower_target_invariants_certified(system, reset, transition.target))
             continue;
         result.record_reach(endpoint);
         result.record_intermediate(reset);
@@ -110,6 +118,7 @@ Void publish_lower_permissive_endpoint_resets(
 }
 
 bool try_publish_lower_certified_crossings(
+    const ContinuousTimeHybridAutomatonInterface& system,
     const HybridEnclosure& initial, const AppliedIntegrationStep& applied,
     const Map<DiscreteEvent, TransitionData>& transitions,
     const Real& final_time, double processed_time, HybridEvolutionStepResult& result) {
@@ -171,10 +180,17 @@ bool try_publish_lower_certified_crossings(
             restrict_reach_jump_candidate(witnessed_crossing, crossing, true);
             if (definitely(witnessed_crossing.is_empty()))
                 continue;
+            HybridEnclosure reset = witnessed_crossing;
+            apply_transition_reset(reset, crossing);
+            // The first-contact proof covers the source trajectory,
+            // not automatically the invariant-validity of its target.
+            // Do not publish a LOWER reset after merely intersecting the
+            // outer reset image with an uncertain target invariant.
+            if (!lower_target_invariants_certified(system, reset, crossing.target))
+                continue;
             result.record_reach(witnessed_crossing);
-            apply_transition_reset(witnessed_crossing, crossing);
-            result.record_intermediate(witnessed_crossing);
-            result.transition_to(witnessed_crossing, crossing.event, crossing.event_kind);
+            result.record_intermediate(reset);
+            result.transition_to(reset, crossing.event, crossing.event_kind);
             // One certified integration step furnished this crossing.
             // The precise first-entry time is deliberately not guessed.
             result.continuous_evolution_time = processed_time;
@@ -347,7 +363,7 @@ bool publish_lower_certified_step(
     // Use the original crossing certificate before attempting uninterrupted
     // flow, preserving the existing URGENT/IMPACT priority and all blockers.
     if (try_publish_lower_certified_crossings(
-            initial, applied, transitions, final_time, processed_time, result))
+            system, initial, applied, transitions, final_time, processed_time, result))
         return true;
     if (!lower_flow_step_certified(initial, applied, transitions))
         return false;

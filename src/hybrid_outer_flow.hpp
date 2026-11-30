@@ -64,7 +64,7 @@ Void publish_lower_permissive_endpoint_resets(
  *  possible tangencies alone do not authorize a LOWER transition.
  */
 bool try_publish_lower_certified_crossings(
-    const HybridEnclosure&, const AppliedIntegrationStep&,
+    const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&, const AppliedIntegrationStep&,
     const Map<DiscreteEvent, TransitionData>&, const Real& final_time, double processed_time,
     HybridEvolutionStepResult&);
 

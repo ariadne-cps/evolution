@@ -4892,3 +4892,22 @@ compile fixes. Automatically triggered Format is not part of
 this functional merge gate and must not be addressed until
 the user permits formatting. The canonical LOWER semantics in
 this document are unchanged.
+
+
+### newevolution — Discrete approximate labelled-point header after decoupling (30 November 2026)
+
+**Build compatibility correction (candidate).** The merged
+`include/evolution/discrete_time_approximate_evolver.hpp` still included
+`labelled/point.hpp`, which is no longer present in the pinned Drawing
+submodule. Drawing gitlink `ss/dra` points to
+`f2ef313a2410dfec6c39d38a80c84e37f9a99c02`, where
+`LabelledPoint` is defined in `include/drawing/labelled_point.hpp`.
+Replace only this obsolete include with `drawing/labelled_point.hpp`.
+The existing compiler include path already contains `ss/dra/include`, so
+no dependency or CMake change is necessary. No numerical semantics,
+evolver behavior, tests, or UPPER/LOWER guarantees are changed.
+
+**Verification status.** File location, pinned submodule revision, and
+compiler include path checked; actual compilation and functional CI on
+the corrective commit remain to be verified. Do not treat this header
+correction as proof of the whole merged branch's build or regression.

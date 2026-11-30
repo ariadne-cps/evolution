@@ -29,7 +29,7 @@
 #include "hybrid_crossing_analysis.hpp"
 
 #include "function/function.hpp"
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "logging/logging.hpp"
 
 #include "equation-solving/equation_solver.hpp"

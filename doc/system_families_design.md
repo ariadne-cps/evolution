@@ -4935,3 +4935,24 @@ UPPER/LOWER semantics change, and no new dependency is introduced.
 inspected against the exact branch tree. The correction has not yet been
 compiled or tested; Ubuntu, macOS, Windows, Coverage and Sanitizers
 must be checked on the new exact commit SHA. Format remains deferred.
+
+
+### newevolution — Crossing analysis hybrid-set header reconciliation (30 November 2026)
+
+**Clang 16 failure and minimal correction (candidate).** The new
+`src/hybrid_crossing_analysis.cpp` source retained a pre-decoupling
+`hybrid/hybrid_set.hpp` include, although the concrete hybrid basic
+set/box definitions now live in `evolution/hybrid_set.hpp` in the
+merged Evolution tree. Replace the include with the correct
+Evolution-owned header. Its public include directory is already in
+the existing compiler command. The source continues using the same
+`HybridEnclosure`, bounding boxes, flows and crossing geometry;
+no crossing certificates, guard classification, events, algorithms,
+UPPER/LOWER semantics, or test assertions change. No System or paving
+API is restored. A focused check of other nearby hybrid translation
+units revealed no additional direct references to this stale path.
+
+**Verification status.** File location and include ownership checked;
+no compilation or functional CI has yet been confirmed for this
+correction's exact SHA. Format remains deferred. The merge is still
+a candidate pending Ubuntu, macOS, Windows, Coverage and Sanitizers.

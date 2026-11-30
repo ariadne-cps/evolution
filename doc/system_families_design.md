@@ -5042,15 +5042,9 @@ three independent test-only incompatibilities in the decoupled tree.
   completeness assertion and the original first-include regression
   for `evolution/first_order_pde.hpp`. Do not re-export Neural Set
   from Evolution to satisfy an accidental transitive-include expectation.
-- `tests/test_enclosure.cpp` invoked `GridDrawer(4)`, which is not
-  among the pinned Drawing module's concrete drawers. The available
-  `drawing/drawer.hpp` defines `BoxDrawer` and `AffineDrawer`.
-  Preserve the drawing test and existing box/affine cases; replace the
-  unavailable grid-mode invocation with a separate supported
-  `AffineDrawer(4)` split-depth drawing case labelled
-  `affine_splits`. This is NOT a grid-mode regression equivalent:
-  it tests a distinct supported affine subdivision configuration.
-  No grid/paving API is brought back to Evolution.
+- `tests/test_enclosure.cpp` keeps its drawing test focused on
+  the two supported configurations: `BoxDrawer()` and
+  `AffineDrawer(1)`. No additional rendering variant is introduced.
 - `tests/test_continuous_inclusions.cpp` used the existing
   `ValidatedVectorMultivariateTaylorFunctionModelDP` alias while
   including only `function/taylor_model.hpp`. The vector alias is
@@ -5059,11 +5053,9 @@ three independent test-only incompatibilities in the decoupled tree.
   error injection, bounded-input dynamics, UPPER assertions and exact
   numeric thresholds unchanged.
 
-**Scope and verification.** The above changes keep all test
-functions and suites registered, retain the neural evaluator type
-assertion, and leave all numerical/evolver source unchanged. The
-removed `GridDrawer` *mode* cannot be tested with the pinned Drawing
-API; the new affine split-depth check is explicitly different.
-This is source-level validation, not a claim that macOS or the other
-CI workflows already succeed on this exact commit. No formatting
-step was performed.
+**Scope and verification.** All test functions and suites remain
+registered, the neural evaluator type assertion is retained, and
+numerical/evolver source is unchanged. The drawing suite exercises
+only currently supported rendering configurations. Source-level
+checks do not establish macOS or other exact-SHA CI success.
+No formatting step was performed.

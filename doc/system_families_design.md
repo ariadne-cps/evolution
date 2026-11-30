@@ -5320,3 +5320,52 @@ weakened to force CI.
 functional CI workflows succeed. Approximate remains 8/8,
 UPPER remains 8/8, LOWER remains four complete plus four
 partial families; Python parity and Format remain deferred.
+
+
+### v7.54 CI follow-up — Migrate obsolete parameterized first-contact expectations (30 November 2026)
+
+**Classified regression on v7.54 SHA `fb2911c01bcf799b4b9cabc0962f2d9e8f682fd6`.**
+The existing `test_hybrid_constant_parameters` reported 13 passed
+and three failed subcases: `lower_crossing_with_competing_urgent_guard`,
+`lower_joint_clock_parameter_guard`, and
+`lower_guard_depending_on_clock_and_parameter`. Each old assertion
+required an empty final LOWER orbit because the former whole-tube
+competitor filter rejected any two guards activated within one
+numerical step. That expectation is **obsolete after the new
+v7.54 validated temporal-order proof**. In each reported case the
+actual output is one final enclosure. The source and guard formulas
+were audited before test migration; this is not a production
+algorithm bug or an artificial relaxation for CI.
+
+**Reachability proof and positive regressions.**
+1. In the autonomous parameterized `x'=p` (`p in [2,3]`) or
+   timed `x'=1+t` model, the guard `x>=1/128` strictly
+   precedes `x>=1/64` along each original trajectory.
+   The earlier URGENT reset `x'=x+2` reaches exactly
+   `2+1/128`. The updated test demands precisely one final
+   branch, its `earlier` event provenance, an enclosing reset
+   witness and legal first-contact time; the physical parameter
+   binding is checked when present.
+2. With `x'=p+t`, the earlier guard `x>=t+1/128`
+   precedes `x>=t+1/64` over the full parameter/time chart.
+   Its original reset `x'=x-t+2` reaches `2+1/128`.
+   Both tree/flat variants must enclose the witness and retain
+   the original parameter binding, event identity and time.
+3. With the same `x'=p+t`, `p in [2,3]`, the earlier
+   guard `x>=t+p/512` precedes `x>=t+p/256` because
+   their strict gap is `p/512>0` everywhere in the original
+   physical domain. Its reset `x'=x-t-p/512+2` reaches
+   exactly `2`, independently of p. Both backends verify
+   the original reset witness, parameter binding and event/time
+   provenance.
+
+**Preserved coverage.** The noncompeting positive cases in this
+suite are unchanged. The separate v7.54 negative regressions for
+simultaneous equal guards and the existing uncertain-input,
+earlier-PROGRESS, and INVARIANT blocker cases remain registered and
+unchanged. No algorithm, numerical policy, guard ordering,
+UPPER behavior, permitted input domain, target invariant or
+canonical LOWER proof changes. This is a test-only behavioral
+expectation migration plus journal entry. The candidate must
+pass the same five functional CI workflows on its new exact SHA;
+Format remains deferred.

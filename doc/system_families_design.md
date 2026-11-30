@@ -5549,3 +5549,24 @@ parity and Format remain deferred.
 **Documentation-only correction of the audit's interpretation.** For the same mathematical UPPER/LOWER criterion, preserve the pre-existing *algorithm* on Evolution `main` (audited at `a32d9be77cafe5c7564999de52010f69cddca274`), not necessarily the original file/class/function names. `main` contains the original `src/hybrid_evolver.cpp` implementation, whereas `newevolution` reorganizes these computations among `hybrid_continuous_time_validated_evolver.cpp`, `hybrid_crossing_analysis.cpp`, `hybrid_timing.cpp` and `hybrid_transition_handlers.cpp`. The updated [algorithm lineage audit](hybrid_continuous_criteria_reuse_audit.md#11-algorithm-preservation-and-baseline-provenance--binding-implementation-rule) maps the original transition extraction, initial events, validated crossing geometry, event timing, flow restrictions, jump candidates, step publication and reset processing to their current counterparts, including their essential mathematical/numerical cases. All 32 named tests in `main/tests/test_hybrid_evolver.cpp` occur in the renamed `newevolution/tests/test_hybrid_continuous_time_evolver.cpp`, which is continuity evidence, not proof of behavior equivalence.
 
 **Mandatory future rule.** Refactor/generalize the original `main` algorithms for time, parameters and input inclusions; retain their sound crossing, grazing, invariant, PERMISSIVE, horizon and reset behavior. Treat `hybrid_outer_flow.cpp` as additional numerical evidence/adapter logic under review, not a new independent event semantics. The original implementation is the default reference, but mathematically proven original bugs may still need corrections. Any true algorithmic change (rather than a rename/extraction) must have explicit proof and paired regression tests. No source, tests, gitlinks, formatting or CI configuration changed in this commit; the v7.56 functional CI failures remain unresolved.
+
+
+## newevolution — Closed-invariant symbolic identity certificate (30 November 2026)
+
+**CI regression and proof correction.** v7.56 failed `test_hybrid_inclusions` on
+`lower_first_contact_at_closed_source_invariant_boundary` with an
+uncertified hybrid inclusion LOWER step. The test's coincident
+`x>=b` event and `x<=b` source invariant normalize to the same
+exact mathematical function `x-b`. The nonstrict source-prefix
+criterion `g_event-g_invariant>=0` is proved exactly by symbolic
+identity, even if evaluating an unsimplified difference using outward
+interval arithmetic reports a negative lower rounding bound.
+The existing Function `make_formula`/`simplify`/`identical`
+operations are used solely to recognize equality for a closed
+source invariant. For all other cases, the original interval proof
+remains; competing reset events still require strict ordering.
+No test assertion, event policy, numeric integrator, reset, original
+main algorithm, or physical input is modified. The new commit is a
+candidate until the five exact-SHA functional CI workflows pass;
+Format remains deferred. The mathematical audit records the
+reasoning and retains previous evidence/algorithm lineage.

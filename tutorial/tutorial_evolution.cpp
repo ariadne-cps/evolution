@@ -29,8 +29,8 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "function/function.hpp"
 #include "evolution/hybrid_set.hpp"
+#include "function/function.hpp"
 #include "integration/integrator.hpp"
 #include "numeric/float_bounds.hpp"
 

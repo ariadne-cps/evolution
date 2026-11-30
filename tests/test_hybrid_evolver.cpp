@@ -32,12 +32,12 @@
 #include <type_traits>
 
 #include "evolution/hybrid_evolver.hpp"
+#include "evolution/hybrid_expression_set.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "function/function.hpp"
 #include "function/taylor_function.decl.hpp"
 #include "function/taylor_model.hpp"
-#include "evolution/hybrid_expression_set.hpp"
 #include "integration/integrator.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/test_runner.hpp"

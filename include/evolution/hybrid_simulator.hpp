@@ -32,8 +32,8 @@
 #include <utility>
 
 #include "evolution/configuration_interface.hpp"
-#include "evolution/sampling_counts.hpp"
 #include "evolution/hybrid_set.hpp"
+#include "evolution/sampling_counts.hpp"
 #include "logging/logging.hpp"
 #include "numeric/numeric.hpp"
 

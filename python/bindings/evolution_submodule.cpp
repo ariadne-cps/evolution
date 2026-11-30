@@ -26,24 +26,24 @@
  *  @brief Register evolution interfaces with the Python extension.
  */
 
-#include <vector>
 #include <memory>
+#include <vector>
 
 #include "evolution/enclosure_recombiner.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_enclosure.hpp"
+#include "evolution/hybrid_evolver.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "evolution/hybrid_simulator.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/iterated_map_evolver.hpp"
 #include "evolution/orbit.hpp"
 #include "evolution/vector_field_evolver.hpp"
 #include "evolution/vector_field_simulator.hpp"
+#include "integration/integrator.hpp"
 #include "pybind11.hpp"
 #include "system/hybrid_automaton.hpp"
 #include "system/hybrid_automaton_interface.hpp"
-#include "evolution/hybrid_set.hpp"
-#include "evolution/hybrid_bounded_constraint_set.hpp"
-#include "evolution/hybrid_evolver.hpp"
-#include "integration/integrator.hpp"
 
 #include "function-utilities.hpp"
 
@@ -239,7 +239,6 @@ Void export_hybrid_evolution_types(pybind11::module& module) {
     evolver_configuration_class.def("set_enable_reconditioning", &EvolverConfiguration::set_enable_reconditioning);
     evolver_configuration_class.def("set_enable_subdivisions", &EvolverConfiguration::set_enable_subdivisions);
     evolver_configuration_class.def("__repr__", &__cstr__<EvolverConfiguration>);
-
 }
 
 Void evolution_submodule(pybind11::module& module) {
@@ -270,11 +269,11 @@ Void evolution_submodule(pybind11::module& module) {
 
     pybind11::class_<HybridRealBox, pybind11::bases<HybridDrawableInterface>>
         box_class(module, "HybridRealBox");
-    box_class.def(pybind11::init<const DiscreteLocation &, const RealSpace &, const RealBox &>());
+    box_class.def(pybind11::init<const DiscreteLocation&, const RealSpace&, const RealBox&>());
     box_class.def("location", &HybridRealBox::location);
     box_class.def("space", &HybridRealBox::space);
     box_class.def("dimension", &HybridRealBox::dimension);
-    box_class.def("euclidean_set", [](const HybridRealBox &b) { return b.euclidean_set(); });
+    box_class.def("euclidean_set", [](const HybridRealBox& b) { return b.euclidean_set(); });
     box_class.def("__str__", &__cstr__<HybridRealBox>);
     box_class.def("__repr__", &__cstr__<HybridRealBox>);
 

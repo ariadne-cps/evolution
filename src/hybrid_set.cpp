@@ -28,10 +28,10 @@
 
 #include "evolution/hybrid_set.hpp"
 
-#include "function/functional.hpp"
 #include "evolution/hybrid_expression_set.hpp"
-#include "hybrid/hybrid_space.hpp"
 #include "evolution/hybrid_validated_constrained_image_set.hpp"
+#include "function/functional.hpp"
+#include "hybrid/hybrid_space.hpp"
 #include "numeric/casts.hpp"
 #include "numeric/real.hpp"
 #include "numeric/rounding.hpp"

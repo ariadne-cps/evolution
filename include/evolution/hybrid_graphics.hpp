@@ -35,8 +35,8 @@
 
 #include "drawing/labelled_figure.hpp"
 #include "drawing/labelled_graphics_interface.hpp"
-#include "hybrid/discrete_location.hpp"
 #include "evolution/hybrid_graphics_interface.hpp"
+#include "hybrid/discrete_location.hpp"
 #include "logging/logging.hpp"
 #include "rendering/colour.hpp"
 #include "rendering/figure.hpp"

@@ -1199,6 +1199,115 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 ExactBoxType({{0, 0}})), HybridTime(0.125_x, 1), Semantics::LOWER));
     }
 
+    Void test_lower_certified_first_contact_precedes_later_blockers() {
+        const DiscreteLocation source(1), target(2), late_target(3);
+        const RealVariable x("x"), u("u");
+        const TimeVariable t;
+        const DiscreteEvent first("first"), later("later");
+
+        // For each complete physical trajectory x'=1 or x'=1+u(t),
+        // u in [-1/8,1/8], the first guard x=1/64 precedes x=3/128.
+        // The entire numerical tube crosses BOTH guards: checking only
+        // whether the competitor is inactive over that tube is too strong.
+        for (auto first_kind: {EventKind::URGENT, EventKind::IMPACT})
+            for (auto later_kind: {EventKind::URGENT, EventKind::IMPACT, EventKind::PROGRESS})
+                for (Nat form: {0u, 1u, 2u})
+                    for (bool tree: {false, true}) {
+                        const bool inclusion = form != 0u;
+                        const bool boxes = form == 2u;
+                        ContinuousTimeHybridAutomaton system;
+                        if (inclusion)
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                RealVariablesBox(), t));
+                        else
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                {dot(x) = 1}, RealVariablesBox(), t));
+                        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                            {dot(x) = 0}, RealVariablesBox(), t));
+                        system.new_mode(late_target, OrdinaryDifferentialAlgebraicEquation(
+                            {dot(x) = 0}, RealVariablesBox(), t));
+                        system.new_transition(source, first, target, {next(x) = x + 2},
+                                              x >= Real(0.015625_x), first_kind);
+                        if (later_kind == EventKind::PROGRESS)
+                            system.new_guard(source, later,
+                                             x >= Real(0.0234375_x), EventKind::PROGRESS);
+                        else
+                            system.new_transition(source, later, late_target, {next(x) = x + 4},
+                                                  x >= Real(0.0234375_x), later_kind);
+
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                        TaylorPicardIntegrator base(step_maximum_error = 1e-7);
+                        if (boxes)
+                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        else if (inclusion)
+                            evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
+                        else
+                            evolver.set_integrator(base);
+                        evolver.configuration().set_maximum_step_size(0.03125);
+                        evolver.configuration().set_enable_reconditioning(false);
+                        if (tree)
+                            evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                        const auto initial = evolver.enclosure(HybridExactBox(
+                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                        const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                        const auto& final = orbit.final()[0u];
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first);
+                        ARIADNE_TESTING_PROVE(subset(
+                            ExactIntervalType(2.015625_x, 2.015625_x),
+                            cast_exact_interval(final.state_bounding_box()[0u])));
+                        ARIADNE_TESTING_PROVE(subset(
+                            cast_exact_interval(final.time_range()),
+                            ExactIntervalType(0, 0.03125_x)));
+                    }
+
+        // Equal guard surfaces do NOT establish a strict temporal order.
+        // Keep both alternatives uncertified rather than invent priority.
+        for (Nat form: {0u, 1u, 2u})
+            for (bool tree: {false, true}) {
+                const bool inclusion = form != 0u;
+                const bool boxes = form == 2u;
+                ContinuousTimeHybridAutomaton simultaneous;
+                if (inclusion)
+                    simultaneous.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                        {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                        RealVariablesBox(), t));
+                else
+                    simultaneous.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                        {dot(x) = 1}, RealVariablesBox(), t));
+                simultaneous.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                    {dot(x) = 0}, RealVariablesBox(), t));
+                simultaneous.new_mode(late_target, OrdinaryDifferentialAlgebraicEquation(
+                    {dot(x) = 0}, RealVariablesBox(), t));
+                simultaneous.new_transition(source, first, target, {next(x) = x + 2},
+                                            x >= Real(0.015625_x), EventKind::URGENT);
+                simultaneous.new_transition(source, later, late_target, {next(x) = x + 4},
+                                            x >= Real(0.015625_x), EventKind::URGENT);
+                HybridContinuousTimeEvolver<ValidatedTag> evolver(simultaneous);
+                TaylorPicardIntegrator base(step_maximum_error = 1e-7);
+                if (boxes)
+                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                else if (inclusion)
+                    evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
+                else
+                    evolver.set_integrator(base);
+                evolver.configuration().set_maximum_step_size(0.03125);
+                if (tree)
+                    evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
+                if (inclusion)
+                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                        evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                else {
+                    const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
+                }
+            }
+    }
+
     Void test_lower_inclusion_crossing_requires_universal_certificates() {
         const DiscreteLocation source(1), target(2), alternate(3);
         const RealVariable x("x"), u("u");
@@ -1230,8 +1339,25 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                                                 x
                 }),
                                                     ExactBoxType({{0, 0}}));
-                ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-                                              evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                if (competitor == EventKind::URGENT || competitor == EventKind::IMPACT) {
+                    // The competing crossing x=1/128 is provably earlier
+                    // than the original x=1/64. It is the only published
+                    // LOWER branch; no event priority is assumed.
+                    const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                    const auto& final = orbit.final()[0u];
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.location(), alternate);
+                    ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], other);
+                    ARIADNE_TESTING_PROVE(subset(
+                        ExactIntervalType(2.0078125_x, 2.0078125_x),
+                        cast_exact_interval(final.state_bounding_box()[0u])));
+                } else {
+                    // An earlier PROGRESS blocker or violated invariant
+                    // makes the original crossing uncertifiable.
+                    ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                        evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER));
+                }
             }
             // Some inputs cross while others remain negative: an outer
             // candidate cannot establish a whole-source/input certificate.
@@ -2184,6 +2310,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_permissive_reset_requires_whole_source_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_urgent_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_impact_crossing);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_certified_first_contact_precedes_later_blockers);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_odae_odai_certified_event_policy_parity);

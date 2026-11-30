@@ -5551,26 +5551,25 @@ parity and Format remain deferred.
 **Mandatory future rule.** Refactor/generalize the original `main` algorithms for time, parameters and input inclusions; retain their sound crossing, grazing, invariant, PERMISSIVE, horizon and reset behavior. Treat `hybrid_outer_flow.cpp` as additional numerical evidence/adapter logic under review, not a new independent event semantics. The original implementation is the default reference, but mathematically proven original bugs may still need corrections. Any true algorithmic change (rather than a rename/extraction) must have explicit proof and paired regression tests. No source, tests, gitlinks, formatting or CI configuration changed in this commit; the v7.56 functional CI failures remain unresolved.
 
 
-## newevolution — Closed-invariant symbolic identity certificate (30 November 2026)
+## newevolution — Retraction of symbolic identity approach (30 November 2026)
 
-**CI regression and proof correction.** v7.56 failed `test_hybrid_inclusions` on
-`lower_first_contact_at_closed_source_invariant_boundary` with an
-uncertified hybrid inclusion LOWER step. The test's coincident
-`x>=b` event and `x<=b` source invariant normalize to the same
-exact mathematical function `x-b`. The nonstrict source-prefix
-criterion `g_event-g_invariant>=0` is proved exactly by symbolic
-identity, even if evaluating an unsimplified difference using outward
-interval arithmetic reports a negative lower rounding bound.
-The existing Function `make_formula`/`simplify`/`identical`
-operations are used solely to recognize equality for a closed
-source invariant. For all other cases, the original interval proof
-remains; competing reset events still require strict ordering.
-No test assertion, event policy, numeric integrator, reset, original
-main algorithm, or physical input is modified. The new commit is a
-candidate until the five exact-SHA functional CI workflows pass;
-Format remains deferred. The mathematical audit records the
-reasoning and retains previous evidence/algorithm lineage.
+The experimental symbolic guard/invariant identity fallback from `5fcdf847`
+was removed by `5d037aa` in `src/hybrid_outer_flow.cpp`.
+Effective expressions are mathematically exact but general equality and
+zero testing are undecidable; formula simplification cannot serve as a
+decision oracle in validated numerical evolution. The remaining test
+is the original validated numerical interval enclosure for closed
+invariants (nonstrict separation) and for competing blockers (strict
+separation). A failed certificate means UNKNOWN, not impossibility.
 
+This removal intentionally does **not** solve the coincident-boundary
+LOWER regression or certify F7/F8 completeness. Continue auditing
+the original main numerical first-contact and invariant algorithms,
+preserve original models and positive/negative tests, and seek
+sound numerical evidence of source-prefix validity and reached
+boundary. No symbolic shortcut, sampled input, arbitrary LOWER
+subbox, or invented priority is permitted. New commits require
+exact-SHA compilation, semantic regressions and five CI workflows.
 
 ## newevolution — Priority correction: finish validated LOWER 8/8 before optimizations (30 November 2026)
 

@@ -223,39 +223,31 @@ Run each situation on the **same mathematical model**, changing the declaration/
 **Proceed with proof reconciliation and shared implementation of C0–C8**, starting with native source/target LOWER witness soundness and the definition of IMPACT. Do not add further `URGENT`, `IMPACT`, invariant or `PERMISSIVE` special cases to the bridge until the corresponding mathematical proposition, existing native implementation, and transferable evidence have been compared. A separate numerical integrator is allowed; **a separate mathematical event policy is not**.
 
 
-### v7.56 follow-up — Exact equality of coincident guard and closed invariant (30 November 2026)
+### v7.56 follow-up — numerical-only proof discipline (30 November 2026)
 
-**Observed regression:** exact v7.56 CI failed the new
-`lower_first_contact_at_closed_source_invariant_boundary` case in
-`test_hybrid_inclusions`, reporting `std::invalid_argument` from
-`_evolve_inclusion` because `publish_lower_certified_step` could not
-certify the crossing or uninterrupted whole tube. The existing
-positive test uses `x >= b` for the event and `x <= b` for the
-source invariant with the same symbolic `b`; the normalized
-event function `g_a=x-b` and invalidity function `g_i=x-b`
-are mathematically identical. The correct closed-invariant proof is
-`g_a-g_i=0`, so the original first-contact argument proves
-`g_i<0` beforehand and `g_i=0` at contact. Neither the test's
-expected reachable reset nor the original physical dynamics should
-be altered to accommodate the conservative numerical false-negative.
+The symbolic identity certificate introduced by `5fcdf847` has been removed in
+`5d037aa`. Effective expressions denote exact functions but general equality
+or zero testing is undecidable. `make_formula`/`simplify`/`identical` must
+not be treated as a general numerical evolution decision procedure. The
+validated first-contact test in `src/hybrid_outer_flow.cpp` once again uses
+only enclosures: for a closed source invariant require a certified
+`inf(g_event - g_invariant) >= 0`, and for competing flow-blocking
+events a certified strict `inf(g_event - g_competitor) > 0`. Failure to
+certify either inequality is UNKNOWN, not a proof of impossible contact.
+The continuous first-contact mechanism on `main` remains the reference.
 
-**Minimal proof refinement, not a second event engine:** retain the
-existing v7.55/v7.56 shared post-integration decision and source-
-prefix check. For a *source INVARIANT only*, use Function's pre-existing
-`make_formula`, `simplify` and `identical` to certify **exact
-symbolic equality of normalized guard functions** when the interval
-range of their difference need not collapse to the single point zero.
-When identity is not proven, retain the original validated full-tube
-inequality `inf(g_a-g_i)>=0`; other URGENT/IMPACT/PROGRESS events
-still require strictly positive separation, including when two guards
-are exactly equal (no imposed priority). This adds no numerical input
-sample, no model alteration, no source subset selection, and no new
-publication path. It preserves the original `main` event semantics;
-only the evidence for the common mathematical closed-invariant
-criterion is made exact when possible.
+**Open regression:** the positive coincident-boundary inclusion case
+`lower_first_contact_at_closed_source_invariant_boundary` previously
+failed. Removal of symbolic equality does not resolve that numerical
+dependency or prove the witness. The correct next step is to audit the
+original first-contact/boundary algorithm against the bridge's validated
+enclosure evidence and construct a numerical certificate of the *actual
+source prefix and reached boundary* without artificially strengthening
+tests, choosing a convenient outer subbox, or deciding symbolic equality.
+Where the current enclosure cannot prove the property, report
+uncertified; never publish an unsound LOWER transition.
 
-**Verification boundary:** this correction addresses a plausible
-numerical dependency false-negative documented by the CI symptom;
-the exact failing iteration and exact-SHA post-fix CI are not yet
-verified. Do not mark v7.56 accepted until all five functional
-workflows pass with its existing positive and negative tests intact.
+**Scope and gate:** symbolic fallback removal is verified by GitHub commit
+and source read; no local C++ compilation or exact-SHA functional CI pass
+has been established. F5–F8 LOWER remain partial, and the five
+functional CI workflows are mandatory before any promotion.

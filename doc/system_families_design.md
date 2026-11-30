@@ -5570,3 +5570,8 @@ main algorithm, or physical input is modified. The new commit is a
 candidate until the five exact-SHA functional CI workflows pass;
 Format remains deferred. The mathematical audit records the
 reasoning and retains previous evidence/algorithm lineage.
+
+
+## newevolution — Priority correction: finish validated LOWER 8/8 before optimizations (30 November 2026)
+
+**Binding development priority.** The remaining goal is complete validated LOWER semantics across all eight native families. F1–F4 are the accepted ordinary baseline; F5–F8 are currently partial and must be completed over the full applicable situation matrix (continuous HC01–HC26, discrete HD01–HD23) with analytic positive/negative reachability proofs and five functional CI workflows. Improve or generalize the **original algorithms present on `main`** for the relevant mathematical cases, independent of changed names or file layout. Do not divert work into isolated optimizations, additional symbolic equality checks, special-case numerical tests or cosmetic deduplication before functional closure. The v7.56 symbolic-identity fallback is allowed to remain as an exception, not as the model for future development. Fix CI regressions without weakening behavior, then close F7, F8, F5 and F6 with a per-situation ledger; promote each family only once all its declared supported cases are proved and tested. Keep UPPER 8/8, original dynamics, input-history and parameter provenance intact. The normative matrix and continuous reuse audit have been updated to reflect this priority. This commit is documentation-only.

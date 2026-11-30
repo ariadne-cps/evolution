@@ -40,7 +40,7 @@
 #include "function/taylor_function.hpp"
 #include "geometry/box.hpp"
 #include "integration/integrator.hpp"
-#include "labelled/figure.hpp"
+#include "drawing/labelled_figure.hpp"
 #include "logging/logging.hpp"
 #include "logging/test_runner.hpp"
 #include "numeric/rational.hpp"

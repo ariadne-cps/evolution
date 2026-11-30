@@ -30,7 +30,6 @@
 #include <stdexcept>
 
 #include "logging/test_runner.hpp"
-#include "paving/paver.hpp"
 
 #include "ariadne-evolution.hpp"
 #include "ariadne-testing.hpp"
@@ -142,8 +141,6 @@ class TestConstantParameterAuxiliaries : public Testing::ContextFixture {
         }),
                               EnclosureVariableKind::PARAMETER);
         set.set_auxiliary_mapping(mapping, EnclosureFunctionArguments::STATE_PARAMETERS, 1u);
-        Paver paver(new AffinePaver());
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, outer_approximation(set, Grid(1u), 1u, paver));
         const List<Enclosure> sources{set, set};
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, recombine(sources));
         const auto identity = recombine(List<Enclosure>{set});

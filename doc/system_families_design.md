@@ -4838,3 +4838,57 @@ established. No existing test is weakened.
 verification before further missing simulator operations, not an
 optimization or an independent event-path invention.
 Requires all five exact-SHA CI workflows. Format remains deferred.
+
+
+## newevolution — Post-decoupling merge candidate and header/test reconciliation (30 November 2026)
+
+**Branch merge audit, exact parents.** The latest System `main`
+`f9a9916a185aef5d599259ec775334fd12b8981e` and System
+`multifunction` `7df54dc96de1fc26cedb29ac88baefdfa1f7d7d8`
+were merged as `ariadne-cps/system:newevolution`
+`568ffd6ee752aad4ef90376f744b059e8a734022`. The merged
+tree intentionally retains main's new ANN and decoupled Hybrid
+submodule gitlinks and its generic Hybrid<T> provider regression;
+the native typed ODAE, ODAI, difference equations/inclusions and
+hybrid automata come from multifunction. Removed System HybridPaving
+and ODAI::grid adapters are not reintroduced. This is draft PR #26.
+
+Integration `main` was still an ancestor of `multifunction`,
+so `ariadne-cps/integration:newevolution` fast-forwarded to
+`406a50d3f819b1341dda443714ee8d7654bc1359`; draft PR #6.
+
+The latest Evolution `main`
+`a32d9be77cafe5c7564999de52010f69cddca274` and Evolution
+`multifunction` `7a7f3ff68d18d3d9ec47f2c38bccf20e6a4d0de4`
+were combined in the two-parent merge candidate
+`d9e4e7f96af570c13cfe9bddb2cd513e2a3c2fdc`
+on `ariadne-cps/evolution:newevolution`, draft PR #37. Its
+gitlinks are pinned to System `568ffd6ee` and Integration
+`406a50d3`; all other dependencies retain latest main.
+Existing decoupling generic Hybrid/Located projection/provider,
+drawing-hosted labelled graphics, sampling and downstream test
+coverage are retained. The old Evolution enclosure-to-paving
+adapters and Paver/Grid interfaces are *not* brought back;
+new numerical ODAE/ODAI and hybrid/discrete evolvers are preserved.
+
+**Follow-up mechanical test compatibility.** Some newly introduced
+multifunction test sources still included pre-decoupling headers:
+`hybrid/hybrid_set.hpp` or `labelled/figure.hpp`.
+Only their include paths are adjusted to existing
+`evolution/hybrid_set.hpp` and
+`drawing/labelled_figure.hpp`. The prior System-independent
+`Paver/Grid` negative test of an auxiliary-parameter enclosure
+is no longer a valid Evolution test after the paving API moved
+out of Evolution; remove only that now-unavailable conversion
+test and its paving header, retaining all other auxiliary binding,
+recombination, negative and positive contracts.
+
+**Safety/verification.** Neither `main` nor `multifunction` branch
+was moved. All three pull requests are in DRAFT and trigger
+native functional CI. The integration is a candidate, NOT an
+accepted or tested merge: it requires exact-SHA Ubuntu, macOS,
+Windows, Coverage and Sanitizers results, plus any follow-up
+compile fixes. Automatically triggered Format is not part of
+this functional merge gate and must not be addressed until
+the user permits formatting. The canonical LOWER semantics in
+this document are unchanged.

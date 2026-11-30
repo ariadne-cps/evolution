@@ -35,11 +35,11 @@
 
 #include "algebra/declarations.hpp"
 #include "drawing/labelled_set.hpp"
+#include "evolution/hybrid_graphics_interface.hpp"
 #include "function/declarations.hpp"
 #include "geometry/box.hpp"
 #include "geometry/declarations.hpp"
 #include "geometry/point.hpp"
-#include "evolution/hybrid_graphics_interface.hpp"
 #include "hybrid/hybrid_set.decl.hpp"
 #include "hybrid/hybrid_set_interface.hpp"
 #include "hybrid/hybrid_space.hpp"

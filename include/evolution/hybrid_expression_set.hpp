@@ -33,13 +33,13 @@
 #include <memory>
 
 #include "algebra/declarations.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_constraint_set.hpp"
+#include "evolution/hybrid_graphics_interface.hpp"
 #include "function/declarations.hpp"
 #include "geometry/box.hpp"
 #include "geometry/declarations.hpp"
 #include "geometry/point.hpp"
-#include "evolution/hybrid_bounded_constraint_set.hpp"
-#include "evolution/hybrid_constraint_set.hpp"
-#include "evolution/hybrid_graphics_interface.hpp"
 #include "hybrid/hybrid_set.decl.hpp"
 #include "hybrid/hybrid_set_interface.hpp"
 #include "hybrid/hybrid_space.hpp"
@@ -51,7 +51,6 @@
 #include "utility/container.hpp"
 #include "utility/macros.hpp"
 #include "utility/stlio.hpp"
-
 
 namespace Ariadne {
 

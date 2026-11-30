@@ -1312,6 +1312,89 @@ class TestHybridInclusions : public Testing::ContextFixture {
             }
     }
 
+
+    Void test_clocked_odae_odai_certified_event_policy_parity() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x"), u("u");
+        const TimeVariable t;
+        const DiscreteEvent event("event");
+
+        // For each complete input history, dx/dt >= 7/8 and x(0)=0.
+        // Over [0,1/32], x=1/64 is a certified first contact; x<1/8
+        // is uniformly invariant-valid and keeps PROGRESS inactive.
+        for (auto kind: {EventKind::URGENT, EventKind::IMPACT,
+                         EventKind::INVARIANT, EventKind::PROGRESS})
+            for (Nat form: {0u, 1u, 2u})
+                for (bool tree: {false, true})
+                    for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        const bool crossing = kind == EventKind::URGENT || kind == EventKind::IMPACT;
+                        // UPPER first-contact coverage is already tested by
+                        // the conservative multiple-event candidate tests.
+                        if (crossing && semantics == Semantics::UPPER)
+                            continue;
+                        const bool inclusion = form != 0u;
+                        const bool boxes = form == 2u;
+                        ContinuousTimeHybridAutomaton system;
+                        if (inclusion)
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                {dot(x) = 1 + u},
+                                RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                RealVariablesBox(), t));
+                        else
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                {dot(x) = 1}, RealVariablesBox(), t));
+                        if (crossing) {
+                            system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                                {dot(x) = 0}, RealVariablesBox(), t));
+                            system.new_transition(source, event, target, {next(x) = x + 2},
+                                                  x >= Real(0.015625_x), kind);
+                        } else if (kind == EventKind::INVARIANT) {
+                            system.new_invariant(source, x <= Real(0.125_x), event);
+                        } else {
+                            system.new_guard(source, event, x >= Real(0.125_x), EventKind::PROGRESS);
+                        }
+
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                        TaylorPicardIntegrator base(step_maximum_error = 1e-7);
+                        if (boxes)
+                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        else if (inclusion)
+                            evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
+                        else
+                            evolver.set_integrator(base);
+                        evolver.configuration().set_maximum_step_size(0.03125);
+                        evolver.configuration().set_enable_reconditioning(false);
+                        if (tree)
+                            evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+
+                        const auto initial = evolver.enclosure(HybridExactBox(
+                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                        const auto orbit = evolver.orbit(initial,
+                            HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
+                            semantics);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                        const auto& final = orbit.final()[0u];
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), crossing ? target : source);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), crossing ? 1u : 0u);
+                        if (crossing) {
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], event);
+                            ARIADNE_TESTING_PROVE(subset(
+                                ExactIntervalType(2.015625_x, 2.015625_x),
+                                cast_exact_interval(final.state_bounding_box()[0u])));
+                            ARIADNE_TESTING_PROVE(final.time_range().lower_bound().raw().get_d() >= 0.0);
+                            ARIADNE_TESTING_PROVE(final.time_range().upper_bound().raw().get_d() <= 0.03125);
+                        } else {
+                            ARIADNE_TESTING_PROVE(subset(
+                                ExactIntervalType(0.03125_x, 0.03125_x),
+                                cast_exact_interval(final.state_bounding_box()[0u])));
+                            ARIADNE_TESTING_PROVE(subset(
+                                cast_exact_interval(final.time_range()),
+                                ExactIntervalType(0.03125_x, 0.03125_x)));
+                        }
+                        ARIADNE_TESTING_PROVE(initial.previous_events().empty());
+                    }
+    }
+
     Void test_native_odae_and_odai_share_permissive_reach_activation() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), u("u");
@@ -2032,6 +2115,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_impact_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_odae_odai_certified_event_policy_parity);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_odae_and_odai_share_permissive_reach_activation);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_permissive_endpoints_keep_flow_and_all_certain_resets);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_permissive_endpoint_requires_guard_and_target_certificates);

@@ -5133,3 +5133,56 @@ No semantic expectations are loosened. This is a source-level
 refactor candidate, NOT a new LOWER capability or a promotion of the
 4-complete/4-partial hybrid matrix: all five functional CI workflows
 must pass on the exact new SHA. Format remains deferred.
+
+
+## v7.52 candidate — Shared first-contact restriction and cross-kernel hybrid parity
+
+**Exact baseline.** The five functional workflows (Ubuntu, macOS,
+Windows, Coverage, Sanitizers) succeeded for v7.51
+`d95ff79112189bcc85f609e361aba394e6ba8eea`.
+The Format workflow remains deferred.
+
+**Mathematical contract before implementation.** Keep the original
+clocked ODAE or bounded-input ODAI dynamics `x'=f(x,t,p,u)`,
+including the complete admissible input history, source/target
+constraints and original reset. A LOWER source is an OUTER enclosure
+of a nonempty reached subset. The existing first-contact proof requires
+a strictly negative initial guard, a nonnegative complete endpoint
+guard, full-tube exclusion of competing blockers and a horizon-safe
+endpoint. It therefore witnesses a reachable first boundary;
+an independently selected subbox of an arbitrary LOWER enclosure
+would not. Applying the same boundary restriction to this proven
+contact retains `S_L ⊆ R` and `S_L ⊆ E_L`.
+An inactive PROGRESS guard or a universally valid INVARIANT
+permits uninterrupted original flow; UPPER remains an outer
+superset of all admissible behaviors.
+
+**Smallest production change.** In
+`src/hybrid_outer_flow.cpp`, the certified LOWER contact routine
+`try_publish_lower_certified_crossings` called `new_guard`
+directly to impose the boundary equality. Use the existing
+`restrict_reach_jump_candidate(..., true)` of the shared native
+transition-handler module, already used in v7.50. It performs the
+same exact equality guard with the original
+`TransitionData::source_arguments`. No crossing certificate,
+candidate selection, numerical kernel, reset policy, time/horizon
+test, UPPER behavior or autonomous ODAE engine is changed.
+
+**Regression extension.**
+`test_clocked_odae_odai_certified_event_policy_parity` compares
+clocked ODAE, structured ODAI and first-order rigorous-box ODAI,
+each on flat/tree backends. It exercises LOWER certified URGENT and
+IMPACT first contacts at `x=1/64` with `x(0)=0` and drift
+`x'≥7/8` for every admissible input; the terminal reset must
+enclose the reachable `2+1/64` witness and retain event history
+and certified contact-time bound. It also checks UPPER and LOWER
+no-jump continuations for whole-tube valid INVARIANT and inactive
+PROGRESS events, including terminal time and original state witness.
+The existing other-event, unresolved-guard, tangent, parametric,
+target-invariant and branch tests remain unchanged and registered.
+No regression expectations are weakened.
+
+**Acceptance.** v7.52 is a candidate until all five functional
+workflows pass on its exact SHA. No family promotion is made:
+Approximate 8/8, Validated UPPER 8/8 and Validated LOWER
+four complete/four partial. Format and Python parity are deferred.

@@ -166,9 +166,9 @@ bool try_publish_lower_certified_crossings(
                 continue;
 
             HybridEnclosure witnessed_crossing = tube;
-            witnessed_crossing.new_guard(crossing.event,
-                                         crossing.guard_function,
-                                         crossing.source_arguments);
+            // Reuse the native boundary restriction only after the
+            // full-source first-contact certificate above succeeded.
+            restrict_reach_jump_candidate(witnessed_crossing, crossing, true);
             if (definitely(witnessed_crossing.is_empty()))
                 continue;
             result.record_reach(witnessed_crossing);

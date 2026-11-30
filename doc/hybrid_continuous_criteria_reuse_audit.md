@@ -265,3 +265,11 @@ initial-guard precheck and post-integration publisher stop instead of
 throwing; the discrete hybrid `orbit(LOWER)` no longer requires at least one
 horizon terminal. Prior exception-based negative regressions are rewritten
 to require an empty `final()` so they continue to reject invented steps.
+
+
+### Regression triage: tangency and coincident closed invariant (30 November 2026)
+
+* `test_hybrid_inclusion_impacts::tangency_with_structured_and_box_methods_and_both_backends` still expected `std::invalid_argument` after LOWER's conservative early-stop correction. The regression now checks that no horizon-final state is published and that the original source/history is retained, instead of demanding a fatal exception. This does **not** make a tangent impact a certified LOWER reset.
+* `test_hybrid_inclusions::lower_first_contact_at_closed_source_invariant_boundary` previously required a LOWER reset for **every** representation, including input-history inclusions with outward enclosures that do not certify nonstrict guard/invariant separation. Keep the positive equation witness and all certificates for any published inclusion resets. For the inclusion variants only, an uncertified early stop with empty `final()` is allowed; it proves neither that the boundary cannot be reached nor that an arbitrary reset is safe. The simultaneous competing-event negative tests remain unchanged.
+
+These are expectation corrections following the LOWER mathematical contract, not evidence that the underlying inclusion algorithms are complete. Preserve a strict distinction between actual reached subsets, numerical inconclusiveness and invalid models. Compile and run the exact-SHA functional regression before acceptance.

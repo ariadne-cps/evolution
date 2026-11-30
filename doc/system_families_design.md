@@ -5186,3 +5186,65 @@ No regression expectations are weakened.
 workflows pass on its exact SHA. No family promotion is made:
 Approximate 8/8, Validated UPPER 8/8 and Validated LOWER
 four complete/four partial. Format and Python parity are deferred.
+
+
+## v7.53 candidate — Whole-reset target invariant certification for LOWER first contacts
+
+**Exact baseline.** On Evolution `newevolution`, v7.52
+`c23a33c5fd5eeda874bbf20dae7788b652d6ea9a` passed Ubuntu,
+macOS, Windows, Coverage and Sanitizers on its exact SHA. Format is
+still deferred.
+
+**Semantic gap and proof before implementation.** A certified LOWER
+URGENT or IMPACT first crossing is a genuinely reached nonempty subset
+`S_L` of the original source flow; its validated reach-tube enclosure
+is an OUTER enclosure. After the original reset, `S_L'` can be
+published as a valid target continuation only if the resulting actual
+states satisfy the target's original invariants. Simply restricting an
+outer reset enclosure to an invariant does NOT prove that it still
+contains any element of `S_L'`. Before this change
+`try_publish_lower_certified_crossings` checked the source-side
+contact and competing blockers but did not check the target
+invariants before publishing. The starting-target processing path
+later applies necessary invariant intersections, but this cannot
+retroactively supply a LOWER existence certificate. The existing
+PERMISSIVE endpoint-reset publisher already requires target-invariant
+validity over the entire reset enclosure.
+
+**Minimal shared implementation.** Factor the existing PERMISSIVE
+target-invariant check into
+`lower_target_invariants_certified` inside the existing
+`hybrid_outer_flow` module, and reuse it for both the original
+PERMISSIVE endpoint reset path and the certified URGENT/IMPACT
+first-contact publication. The latter now receives the same
+automaton interface already available to
+`publish_lower_certified_step`, constructs the original reset in
+a separate candidate, checks every target `INVARIANT` over the
+complete outer image with its correct mode-specific arguments,
+then records reach/intermediate/successor only when the whole-image
+certificate succeeds. No arbitrary parameter/input subbox is chosen,
+no new event engine or physical dynamics is introduced, and
+`S_L' ⊆ R` with `S_L' ⊆ E_L'` still holds for every published
+LOWER reset. An unproved target remains unsupported, not reclassified
+as certain; UPPER's necessary outer restrictions and the autonomous
+ODAE event engine remain unchanged.
+
+**New architectural regression.**
+`test_lower_certified_contact_requires_whole_reset_target_invariant`
+uses clocked ODAE, structured ODAI and rigorous-box ODAI, flat/tree,
+and both URGENT/IMPACT. With original `x'=1` or
+`x'=1+u(t)`, `u(t) in [-1/8,1/8]`, the first crossing of
+`x=1/64` must produce `x'=2+1/64` under the original reset.
+The full-image-valid target invariant `x<=3` retains this
+reachable witness and original event/time provenance. The
+incompatible `x<=2` forbids the real reset: no LOWER target
+continuation may be published. ODAI retains its original
+`std::invalid_argument` failure path, while clocked ODAE
+retains its `NO_CONTINUATION` behavior (no final). The
+existing crossing, PERMISSIVE endpoint, negative blocker and
+target-invariant tests are not weakened or removed.
+
+**Acceptance.** v7.53 is a candidate until all five functional
+CI workflows succeed on the exact new SHA. Capability counts stay
+Approximate 8/8, UPPER 8/8 and LOWER four complete + four partial.
+Do not run Format or modify Python/tutorial parity at this stage.

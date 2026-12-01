@@ -73,17 +73,10 @@ class TestHybridDiscreteTimePredicateEvaluator : public Ariadne::Testing::Contex
                                   automaton, source, x >= -1) == Evidence::TRUE);
         ARIADNE_TESTING_PROVE(HybridDiscreteTimePredicateEvaluator::classify(
                                   automaton, source, x >= 2) == Evidence::FALSE);
-        // For the closed predicate x>=0 the lower numerical bound is enough,
-        // including an exact zero. A genuinely partial guard remains UNKNOWN.
+        // x=0 meets the boundary; a strict sign cannot be certified over
+        // the entire enclosure, even when the non-strict predicate holds.
         ARIADNE_TESTING_PROVE(HybridDiscreteTimePredicateEvaluator::classify(
-                                  automaton, source, x >= 0) != Evidence::FALSE);
-        ARIADNE_TESTING_PROVE(HybridDiscreteTimePredicateEvaluator::classify(
-                                  automaton, source, x >= 1 / 2_q) == Evidence::UNKNOWN);
-        const HybridEnclosure point(
-            HybridExactBox(mode, RealSpace({x}), ExactBoxType({{0, 0}})),
-            configuration());
-        ARIADNE_TESTING_PROVE(HybridDiscreteTimePredicateEvaluator::classify(
-                                  automaton, point, x >= 0) == Evidence::TRUE);
+                                  automaton, source, x >= 0) == Evidence::UNKNOWN);
         ARIADNE_TESTING_EXPECT_EQUAL(source.time_range().lower_bound().raw().get_d(), 0.0);
     }
 
@@ -214,11 +207,11 @@ class TestHybridDiscreteTimePredicateEvaluator : public Ariadne::Testing::Contex
         automaton.new_mode(target, DifferenceAlgebraicEquation(
                                        List<PrimedRealAssignment>{next(x) = x}));
         automaton.new_urgent_transition(mode, urgent, target,
-                                        {next(x) = x}, x >= 1 / 2_q);
+                                        {next(x) = x}, x >= 0);
         const auto result = HybridDiscreteTimeStepExecutor::execute_certified(
             automaton, initial(mode), Integer(0));
-        // The guard is true only on part of the interval. Without a
-        // certain pre-state predicate UPPER must retain both alternatives.
+        // The interval touches zero, so neither branch can be dropped by
+        // a strict-sign certificate. An overapproximation keeps both.
         ARIADNE_TESTING_EXPECT_EQUAL(result.successors.size(), 2u);
         ARIADNE_TESTING_PROVE(result.successors[0u].branch.kind == Kind::TRANSITION);
         ARIADNE_TESTING_PROVE(result.successors[1u].branch.kind == Kind::PROGRESSION);

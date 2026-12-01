@@ -39,7 +39,7 @@ namespace Ariadne::EvolutionDetail {
 enum class HybridSourceGuardStatus : std::uint8_t {
     EXCLUDED,   //!< Closed active-side candidate is provably empty.
     UNRESOLVED, //!< Partial activation, boundary or insufficient evidence.
-    FULL_SOURCE //!< Nonempty source has a certified nonnegative guard range.
+    FULL_SOURCE //!< Nonempty source has a strictly positive guard range.
 };
 
 //! \brief Restrict a source to the closed positive side of a guard indicator.

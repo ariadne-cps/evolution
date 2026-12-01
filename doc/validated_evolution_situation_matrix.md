@@ -253,32 +253,37 @@ real API errors. UPPER still requires full coverage. LOWER 8/8 completion
 means all supported families implement this sound contract, not that every
 possible continuous/discrete successor is provable.
 
+### Retraction of premature shared closed-guard activation change (1 December 2026)
 
-### Shared closed-guard certification — algorithm vs implementation (1 December 2026)
+The `806e16e` edit from `inf(g)>0` to `inf(g)>=0` in the
+shared `classify_source_guard` was **not a behavior-preserving refactor**.
+It changed both continuous-hybrid source activation and discrete tick
+predicates. The exact-SHA functional regressions include unexpected
+LOWER terminal branches and loss of previously required source constraints
+in `test_hybrid_constant_parameters`, `test_hybrid_discrete_time_evolver`,
+`test_hybrid_discrete_time_predicate_evaluator` and
+`test_hybrid_inclusions`. Restoring this classifier and the modified
+regressions to the last five-workflow-green `2930d7c` version is mandatory.
 
-**Mathematical proposition (K02, HC07, HD05):** a closed guard with
-nonnegative indicator is enabled on a source if the validated enclosure
-proves `inf(g) >= 0`. Requiring `inf(g) > 0` is strictly stronger than
-necessary and loses valid boundary-only certificates. A range straddling zero
-remains UNKNOWN; this is a sufficient interval certificate, not a decision
-procedure for general effective-expression equality or zero testing.
+**Algorithm / implementation distinction:** A closed constraint
+`g>=0` can include a zero boundary mathematically, but this alone
+does not justify changing a generic `FULL_SOURCE` *branch-admission*
+certificate. In particular, URGENT blocking/progression complements,
+LOWER witness provenance, source constraints, invariant-valid source
+restriction, competing events and horizon acceptance must be considered
+together. The existing strict interval positivity test is a deliberately
+conservative sufficient condition for the current shared classifier.
+An UNKNOWN result at the boundary is permitted in LOWER and must not
+be promoted to a branch merely because interval arithmetic bounds
+one indicator nonnegatively. No general effective-expression identity
+or zero decision is available.
 
-**Single implementation:** `src/hybrid_guard_predicate.cpp::classify_source_guard`
-implements this shared source predicate. Hybrid continuous initial reset
-admission and hybrid discrete tick predicate evaluation already invoke it:
-no duplicate event decision procedure or new symbolic path was added.
-The original `main` continuous event/first-contact algorithms and
-integrators are unchanged. Continuous first-contact/IMPACT direction and
-discrete pre-state branch choice remain distinct algorithms with their
-original proof obligations; a certified initial guard is not a certificate
-of later first contact, source-prefix validity or target admissibility.
-
-**Regression ledger:** `test_hybrid_step_contracts` verifies an exact
-zero closed guard against the common classifier;
-`test_hybrid_discrete_time_predicate_evaluator` checks a boundary point
-and retains a truly partial urgent guard as UNKNOWN; the existing hybrid
-inclusion test exercises two simultaneous, independent, certified initial
-URGENT resets at the closed boundary with exact target/time/provenance checks.
-Negative IMPACT direction, competing blockers, nontrivial partial guards and
-LOWER uncertified-stop tests remain unrelaxed. Exact-SHA functional CI must
-pass before this change is accepted.
+**Next proof obligation:** If a stronger nonstrict boundary certificate
+is needed, specify first exactly which mathematical predicate and source
+history it proves, compare with the numerical algorithm on `main`, and
+share only the resulting valid *evidence* and condition across equivalent
+consumers. A local improvement to one guard must not weaken an unrelated
+discrete complement, permitted progression, or source witness. Keep the
+original positive and negative tests; do not make a regression pass by
+editing its physical model or expectations. Five functional CI workflows
+must pass on the final exact SHA before acceptance.

@@ -830,38 +830,16 @@ class TestHybridInclusions : public Testing::ContextFixture {
         }
         ARIADNE_TESTING_PROVE(found_first && found_second);
 
-        // At x=0 both closed URGENT guards are certainly active for the
-        // complete reached source. Their simultaneous resets are separate
-        // genuine LOWER alternatives; no symbolic equality decision or
-        // sampled input is involved.
+        // An outer guard touching the boundary is UNKNOWN, not a
+        // whole-source reset certificate. Do not choose a favourable
+        // input or numerical child to make an urgent reset fire.
         const auto boundary = HybridExactBox(
             source, RealSpace({
                         x
         }),
             ExactBoxType({{0, 0}}));
-        const auto at_boundary = evolver.orbit(
-            boundary, HybridTime(0.125_x, 1), Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(at_boundary.final().size() == 2u);
-        bool boundary_first = false, boundary_second = false;
-        for (const auto& final: at_boundary.final()) {
-            ARIADNE_TESTING_PROVE(subset(
-                cast_exact_interval(final.time_range()), ExactIntervalType(0, 0)));
-            ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
-            if (final.location() == target) {
-                boundary_first = true;
-                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first);
-                ARIADNE_TESTING_PROVE(subset(
-                    ExactBoxType({{2, 2}}), cast_exact_box(final.state_bounding_box())));
-            } else if (final.location() == alternate) {
-                boundary_second = true;
-                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], second);
-                ARIADNE_TESTING_PROVE(subset(
-                    ExactBoxType({{4, 4}}), cast_exact_box(final.state_bounding_box())));
-            } else {
-                ARIADNE_TESTING_REQUIRE(false);
-            }
-        }
-        ARIADNE_TESTING_PROVE(boundary_first && boundary_second);
+        ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, HybridTime(0.125_x, 2),
+                                                    Semantics::LOWER)).final().size(), 0u);
 
         // An IMPACT guard being true is not a direction witness.
         // Reuse the same full-source initial state, but no fabricated

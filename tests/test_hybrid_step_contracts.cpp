@@ -257,12 +257,6 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         const auto excluded_guard = scenario.transition(EventKind::URGENT, scenario.x - 1);
         const auto partial_guard = scenario.transition(EventKind::URGENT, scenario.x);
         const auto full_guard = scenario.transition(EventKind::URGENT, scenario.x + 1);
-        // A closed guard is active also where its indicator is exactly zero.
-        // This is a validated interval proof, not symbolic identity testing.
-        const auto zero_guard = scenario.transition(EventKind::URGENT, RealExpression(0));
-        ARIADNE_TESTING_EXPECT_EQUAL(
-            classify_initial_guard(scenario.initial, zero_guard),
-            HybridInitialGuardActivation::FULL_SOURCE);
         const auto excluded = classify_initial_guard(scenario.initial, excluded_guard);
         const auto partial = classify_initial_guard(scenario.initial, partial_guard);
         const auto full = classify_initial_guard(scenario.initial, full_guard);

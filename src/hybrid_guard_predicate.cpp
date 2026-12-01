@@ -42,7 +42,7 @@ HybridSourceGuardStatus classify_source_guard(
     EnclosureFunctionArguments arguments) {
     if (definitely(source.is_empty()))
         return HybridSourceGuardStatus::EXCLUDED;
-    if (definitely(source.range_of(positive_indicator, arguments).lower_bound() >= 0))
+    if (definitely(source.range_of(positive_indicator, arguments).lower_bound() > 0))
         return HybridSourceGuardStatus::FULL_SOURCE;
 
     HybridEnclosure candidate = source;

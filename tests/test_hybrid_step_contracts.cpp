@@ -37,7 +37,6 @@
 #include "log_verbosity_scope.hpp"
 #include "logging/test_runner.hpp"
 #include "system/hybrid_automata.hpp"
-#include "system/odae.hpp"
 
 #include "ariadne-testing.hpp"
 
@@ -256,8 +255,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         const DiscreteEvent bound("bound"), urgent("urgent"),
             optional("optional"), impact("impact");
         ContinuousTimeHybridAutomaton system;
-        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}));
-        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        system.new_mode(source, {dot(x) = 1});
+        system.new_mode(target, {dot(x) = 0});
         system.new_invariant(source, x <= 2, bound);
         system.new_transition(source, urgent, target,
                               {next(x) = x + 1}, x >= 1, EventKind::URGENT);
@@ -319,7 +318,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         const DiscreteEvent blocker("progress_from_invariant");
         const RealVariable x("x");
         ProgressAutomaton system;
-        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}));
+        system.new_mode(source, {dot(x) = 1});
         system.new_invariant(source, x <= 1, blocker);
         StepProbe evolver(system);
         const auto native = evolver._extract_transitions(source);

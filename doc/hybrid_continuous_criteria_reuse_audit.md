@@ -273,3 +273,18 @@ to require an empty `final()` so they continue to reject invented steps.
 * `test_hybrid_inclusions::lower_first_contact_at_closed_source_invariant_boundary` previously required a LOWER reset for **every** representation, including input-history inclusions with outward enclosures that do not certify nonstrict guard/invariant separation. Keep the positive equation witness and all certificates for any published inclusion resets. For the inclusion variants only, an uncertified early stop with empty `final()` is allowed; it proves neither that the boundary cannot be reached nor that an arbitrary reset is safe. The simultaneous competing-event negative tests remain unchanged.
 
 These are expectation corrections following the LOWER mathematical contract, not evidence that the underlying inclusion algorithms are complete. Preserve a strict distinction between actual reached subsets, numerical inconclusiveness and invalid models. Compile and run the exact-SHA functional regression before acceptance.
+
+
+### Correction of test targeting: exact closed-boundary section (1 December 2026)
+
+The earlier regression edit in `45069f2` inadvertently relaxed a positive
+assertion in `test_lower_certified_first_contact_precedes_later_blockers`,
+not the intended `test_lower_first_contact_at_closed_source_invariant_boundary`.
+The former strong numerical first-contact witness assertion is restored.
+The latter tests a mathematically legal but not always numerically provable
+coincident closed invariant/guard: a numerical failure to certify must
+produce a normal early-stop LOWER orbit with no `final()` claim. If a
+jump **is** published, all its original event, target, time and physical
+parameter assertions are retained. The separate positive tests with strictly
+ordered blockers and later source invariants remain strict. No symbolic
+identity test, altered model, or fictitious LOWER jump is introduced.

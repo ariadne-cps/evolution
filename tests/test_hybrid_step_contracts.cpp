@@ -37,6 +37,7 @@
 #include "log_verbosity_scope.hpp"
 #include "logging/test_runner.hpp"
 #include "system/hybrid_automata.hpp"
+#include "system/odae.hpp"
 
 #include "ariadne-testing.hpp"
 

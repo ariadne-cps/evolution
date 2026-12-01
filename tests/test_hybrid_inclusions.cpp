@@ -1688,20 +1688,29 @@ class TestHybridInclusions : public Testing::ContextFixture {
 
     Void test_native_and_clocked_first_contact_prefix_parity() {
         const DiscreteLocation source(1), target(2);
-        const RealVariable x("x");
+        const RealVariable x("x"), u("u");
         const TimeVariable t;
         const DiscreteEvent event("event");
 
-        // R01/R02 differential regression: both representations describe
-        // exactly x'=1, with no change to physical state or trajectories.
-        // The native route uses the original main first-entry geometry;
-        // the clocked route supplies validated tube/endpoint evidence.
+        // R01/R02: all four producers describe exactly x'=1.
+        // Native ODAE uses geometric crossing evidence; a singleton input
+        // u in [0,0] does not introduce any additional physical trajectory.
         for (bool crossing: {false, true})
-            for (bool clocked: {false, true})
+            for (Nat producer: {0u, 1u, 2u, 3u})
                 for (bool tree: {false, true})
                     for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        const bool clocked = producer == 1u || producer == 3u;
+                        const bool inclusion = producer >= 2u;
                         ContinuousTimeHybridAutomaton system;
-                        if (clocked) {
+                        if (inclusion) {
+                            const RealVariablesBox singleton({0 <= u <= 0});
+                            if (clocked)
+                                system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                    {dot(x) = 1 + u}, singleton, RealVariablesBox(), t));
+                            else
+                                system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                    {dot(x) = 1 + u}, singleton));
+                        } else if (clocked) {
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
                                 {dot(x) = 1}, RealVariablesBox(), t));
                         } else {
@@ -1722,7 +1731,11 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         }
 
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-                        evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7));
+                        TaylorPicardIntegrator base(step_maximum_error = 1e-7);
+                        if (inclusion)
+                            evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
+                        else
+                            evolver.set_integrator(base);
                         evolver.configuration().set_maximum_step_size(0.03125);
                         evolver.configuration().set_enable_reconditioning(false);
                         if (tree)

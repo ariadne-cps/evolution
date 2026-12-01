@@ -299,6 +299,47 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                            .lower_bound() > 0));
     }
 
+    void test_native_progress_invariant_adapter_preserves_main() {
+        // The original autonomous hybrid tests expose a declared
+        // INVARIANT as a PROGRESS event through a system adapter. Such
+        // an event has invariant_function but no guard_function: the
+        // shared extractor must never query the latter.
+        class ProgressAutomaton : public ContinuousTimeHybridAutomaton {
+          public:
+            ProgressAutomaton* clone() const override {
+                return new ProgressAutomaton(*this);
+            }
+            EventKind event_kind(DiscreteLocation location, DiscreteEvent event) const override {
+                const auto kind =
+                    ContinuousTimeHybridAutomaton::event_kind(location, event);
+                return kind == EventKind::INVARIANT ? EventKind::PROGRESS : kind;
+            }
+        };
+        const DiscreteLocation source(1);
+        const DiscreteEvent blocker("progress_from_invariant");
+        const RealVariable x("x");
+        ProgressAutomaton system;
+        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}));
+        system.new_invariant(source, x <= 1, blocker);
+        StepProbe evolver(system);
+        const auto native = evolver._extract_transitions(source);
+        const auto shared = outer_flow_transitions(
+            system, source, HybridProgressIndicatorSource::INVARIANT);
+        ARIADNE_TESTING_EXPECT_EQUAL(native.size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(shared.size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(native[blocker].event_kind, EventKind::PROGRESS);
+        ARIADNE_TESTING_EXPECT_EQUAL(shared[blocker].event_kind, EventKind::PROGRESS);
+        const auto initial = evolver.enclosure(HybridExactBox(
+            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+        ARIADNE_TESTING_PROVE(definitely(
+            initial.range_of(native[blocker].guard_function).upper_bound() < 0));
+        ARIADNE_TESTING_PROVE(definitely(
+            initial.range_of(shared[blocker].guard_function).upper_bound() < 0));
+        ARIADNE_TESTING_PROVE(definitely(
+            initial.range_of(native[blocker].guard_flow_derivative_function)
+                   .lower_bound() > 0));
+    }
+
     void test_initial_guard_activation_classifies_the_complete_source() {
         // On x in [-1/4,1/4], the three guards respectively exclude
         // every source point, enable a strict subset, or enable all points.
@@ -891,6 +932,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_transverse_and_permissive_handlers_keep_distinct_time_maps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_impact_direction_and_source_candidate_elapsed_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_native_event_description_reuses_shared_extraction);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_native_progress_invariant_adapter_preserves_main);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_initial_guard_activation_classifies_the_complete_source);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shared_source_guard_matches_continuous_activation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unresolved_geometry_preserves_upper_lower_rules);

@@ -29,6 +29,8 @@
 #ifndef ARIADNE_EVOLUTION_HYBRID_OUTER_FLOW_HPP
 #define ARIADNE_EVOLUTION_HYBRID_OUTER_FLOW_HPP
 
+#include <cstdint>
+
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 
 namespace Ariadne::EvolutionDetail {
@@ -99,8 +101,19 @@ Void validate_outer_event_kinds(const ContinuousTimeHybridAutomatonInterface&, D
 /** @brief Extract state/time guards and reset data without evaluating a field Lie
  *  derivative. This intentionally does not claim first contact or crossing.
  */
+/** @brief Select the source of the PROGRESS indicator without changing
+ *  event semantics or geometric crossing rules. The original autonomous
+ *  ODAE path may read invariant_function for a PROGRESS event exposed by
+ *  an invariant-backed system adapter; it need not have a guard_function.
+ */
+enum class HybridProgressIndicatorSource : std::uint8_t {
+    GUARD,
+    INVARIANT
+};
+
 Map<DiscreteEvent, TransitionData> outer_flow_transitions(
-    const ContinuousTimeHybridAutomatonInterface&, DiscreteLocation);
+    const ContinuousTimeHybridAutomatonInterface&, DiscreteLocation,
+    HybridProgressIndicatorSource progress_source = HybridProgressIndicatorSource::GUARD);
 
 /** @brief Intersect a state enclosure with necessary invariant conditions.
  *  Applied to both reach and endpoint of an UPPER outer step. This is

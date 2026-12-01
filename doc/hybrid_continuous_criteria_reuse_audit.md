@@ -288,3 +288,33 @@ jump **is** published, all its original event, target, time and physical
 parameter assertions are retained. The separate positive tests with strictly
 ordered blockers and later source invariants remain strict. No symbolic
 identity test, altered model, or fictitious LOWER jump is introduced.
+
+
+### Shared closed-guard certification — algorithm vs implementation (1 December 2026)
+
+**Mathematical proposition (K02, HC07, HD05):** a closed guard with
+nonnegative indicator is enabled on a source if the validated enclosure
+proves `inf(g) >= 0`. Requiring `inf(g) > 0` is strictly stronger than
+necessary and loses valid boundary-only certificates. A range straddling zero
+remains UNKNOWN; this is a sufficient interval certificate, not a decision
+procedure for general effective-expression equality or zero testing.
+
+**Single implementation:** `src/hybrid_guard_predicate.cpp::classify_source_guard`
+implements this shared source predicate. Hybrid continuous initial reset
+admission and hybrid discrete tick predicate evaluation already invoke it:
+no duplicate event decision procedure or new symbolic path was added.
+The original `main` continuous event/first-contact algorithms and
+integrators are unchanged. Continuous first-contact/IMPACT direction and
+discrete pre-state branch choice remain distinct algorithms with their
+original proof obligations; a certified initial guard is not a certificate
+of later first contact, source-prefix validity or target admissibility.
+
+**Regression ledger:** `test_hybrid_step_contracts` verifies an exact
+zero closed guard against the common classifier;
+`test_hybrid_discrete_time_predicate_evaluator` checks a boundary point
+and retains a truly partial urgent guard as UNKNOWN; the existing hybrid
+inclusion test exercises two simultaneous, independent, certified initial
+URGENT resets at the closed boundary with exact target/time/provenance checks.
+Negative IMPACT direction, competing blockers, nontrivial partial guards and
+LOWER uncertified-stop tests remain unrelaxed. Exact-SHA functional CI must
+pass before this change is accepted.

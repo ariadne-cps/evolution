@@ -387,3 +387,25 @@ reproduces the invariant-backed PROGRESS adapter. The original
 `invariants_and_curvature` positive/negative tests and all other original
 tests remain unchanged; no diagnostic test is weakened. Exact-SHA functional
 CI is required before accepting this repair.
+
+
+### R01/R02: native/clocked equivalence test before certifier consolidation (1 December 2026)
+
+Exact-SHA baseline `c1790b6` passes Ubuntu, macOS, Windows, Coverage and Sanitizers.
+Added `test_native_and_clocked_first_contact_prefix_parity` to hold fixed the
+**same mathematical model** `x'=1` across native autonomous ODAE and an ODAE
+that declares but does not use a time argument. With both flat/tree backends
+and both UPPER/LOWER semantics, it demands a positive reached state at the
+closed horizon under an inactive source invariant, and a positive first
+URGENT contact `x=1/64` with reset `x'=x+2` and real time `t=1/64`.
+Every published LOWER forced-jump branch must have the recorded event and
+correct reset/time witness. An extra spurious UPPER alternative is permitted.
+
+This test is **not** an implementation of the common A02/A03 certifier and
+must not be mistaken for proof of equivalence of arbitrary enclosures or
+integrator capabilities. Existing clocked ODAE/ODAI parity, nonsingleton-input
+cases, strict competitor tests, invariant-boundary cases and original-main
+geometric tests remain unchanged. The singleton-input ODAI and parameterized
+cases requested by R01/R02 remain to be added after this simplest exact-model
+comparison passes CI. Do not weaken existing positive requirements to make
+this regression pass: isolate numerical capability differences explicitly.

@@ -351,3 +351,17 @@ reproduces the invariant-backed PROGRESS adapter. The original
 `invariants_and_curvature` positive/negative tests and all other original
 tests remain unchanged; no diagnostic test is weakened. Exact-SHA functional
 CI is required before accepting this repair.
+
+
+### R01/R02 differential gate (1 December 2026)
+
+Before consolidating K07/K08, compare the **same** autonomous physical ODAE
+`x'=1` to its clocked declaration with unused time input: a nonblocking
+source invariant and a forced URGENT first contact at `x=1/64` must
+preserve event history, exact physical witness and validated event time.
+The new test `test_native_and_clocked_first_contact_prefix_parity` covers
+both UPPER/LOWER and flat/tree execution. This is the first two-producer
+part of R01/R02, not closure of A02/A03 or parity with arbitrary bounded
+inputs. A failed LOWER certificate remains UNKNOWN, but a positive comparison
+test already supported by the native/main algorithm cannot be weakened merely
+to obtain green CI. Preserve different numerical evidence methods.

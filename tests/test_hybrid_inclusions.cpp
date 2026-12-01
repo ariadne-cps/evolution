@@ -1686,6 +1686,93 @@ class TestHybridInclusions : public Testing::ContextFixture {
     }
 
 
+    Void test_native_and_clocked_first_contact_prefix_parity() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x");
+        const TimeVariable t;
+        const DiscreteEvent event("event");
+
+        // R01/R02 differential regression: both representations describe
+        // exactly x'=1, with no change to physical state or trajectories.
+        // The native route uses the original main first-entry geometry;
+        // the clocked route supplies validated tube/endpoint evidence.
+        for (bool crossing: {false, true})
+            for (bool clocked: {false, true})
+                for (bool tree: {false, true})
+                    for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        ContinuousTimeHybridAutomaton system;
+                        if (clocked) {
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                {dot(x) = 1}, RealVariablesBox(), t));
+                        } else {
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                {dot(x) = 1}));
+                        }
+                        if (crossing) {
+                            if (clocked)
+                                system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                                    {dot(x) = 0}, RealVariablesBox(), t));
+                            else
+                                system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                                    {dot(x) = 0}));
+                            system.new_transition(source, event, target, {next(x) = x + 2},
+                                                  x >= Real(0.015625_x), EventKind::URGENT);
+                        } else {
+                            system.new_invariant(source, x <= Real(0.125_x), event);
+                        }
+
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                        evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7));
+                        evolver.configuration().set_maximum_step_size(0.03125);
+                        evolver.configuration().set_enable_reconditioning(false);
+                        if (tree)
+                            evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                        const auto initial = evolver.enclosure(HybridExactBox(
+                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                        const auto orbit = evolver.orbit(initial,
+                            HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
+                            semantics);
+
+                        // Strong positive witnessed result on both algorithms:
+                        // a failed certificate is not silently hidden by
+                        // asserting mere absence of an invalid transition.
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() >= 1u);
+                        bool witnessed = false;
+                        for (const auto& final: orbit.final()) {
+                            if (final.location() != (crossing ? target : source))
+                                continue;
+                            if (final.previous_events().size() != (crossing ? 1u : 0u))
+                                continue;
+                            if (crossing) {
+                                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], event);
+                                ARIADNE_TESTING_PROVE(subset(
+                                    ExactIntervalType(2.015625_x, 2.015625_x),
+                                    cast_exact_interval(final.state_bounding_box()[0u])));
+                                ARIADNE_TESTING_PROVE(subset(
+                                    ExactIntervalType(0.015625_x, 0.015625_x),
+                                    cast_exact_interval(final.time_range())));
+                                ARIADNE_TESTING_PROVE(subset(
+                                    cast_exact_interval(final.time_range()),
+                                    ExactIntervalType(0, 0.03125_x)));
+                            } else {
+                                ARIADNE_TESTING_PROVE(subset(
+                                    ExactIntervalType(0.03125_x, 0.03125_x),
+                                    cast_exact_interval(final.state_bounding_box()[0u])));
+                                ARIADNE_TESTING_PROVE(subset(
+                                    cast_exact_interval(final.time_range()),
+                                    ExactIntervalType(0.03125_x, 0.03125_x)));
+                            }
+                            witnessed = true;
+                        }
+                        ARIADNE_TESTING_PROVE(witnessed);
+                        // No fabricated LOWER alternatives after the forced
+                        // guard. UPPER may retain additional outer candidates.
+                        if (crossing && semantics == Semantics::LOWER)
+                            ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 1u);
+                        ARIADNE_TESTING_PROVE(initial.previous_events().empty());
+                    }
+    }
+
     Void test_clocked_odae_odai_certified_event_policy_parity() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), u("u");
@@ -2556,6 +2643,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_first_contact_before_later_source_invariant);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_and_clocked_first_contact_prefix_parity);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_odae_odai_certified_event_policy_parity);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_certified_contact_requires_whole_reset_target_invariant);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_odae_and_odai_share_permissive_reach_activation);

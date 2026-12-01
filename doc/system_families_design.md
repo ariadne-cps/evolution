@@ -5621,3 +5621,16 @@ remain unweakened. This is a *source-extraction refactor only*;
 first-contact, timing, event order and reset publication algorithms
 are unchanged. Run all five functional CI workflows at exact commit
 SHA before declaring acceptance or marking A01 fully closed.
+
+
+## newevolution — R01/R02 first cross-producer regression (1 December 2026)
+
+After A01 became five-workflow-green at `c1790b6`, add a differential
+regression of the unchanged original autonomous ODAE geometric algorithm
+against a time-declared ODAE for the identical physical model. Test the
+legal continuous prefix and the earliest URGENT reset across flat/tree and
+UPPER/LOWER, checking state, time, event provenance and the LOWER prohibition
+on invented continuations. This precedes, and does not itself implement,
+A02/A03 common admissibility certificates; integration/first-entry numerical
+evidence is not replaced or conflated. Extend later to parametric and
+singleton-input providers only after this baseline is validated.

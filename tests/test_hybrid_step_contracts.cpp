@@ -27,6 +27,7 @@
  */
 
 #include "../src/hybrid_guard_predicate.hpp"
+#include "../src/hybrid_outer_flow.hpp"
 #include "../src/hybrid_step_results.hpp"
 #include "../src/hybrid_transition_handlers.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
@@ -48,6 +49,7 @@ class StepProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
     using HybridContinuousTimeEvolver<ValidatedTag>::HybridContinuousTimeEvolver;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolve_step;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_integration_step;
+    using HybridContinuousTimeEvolverBase<ValidatedTag>::_extract_transitions;
 };
 
 // An exact analytic flow x(t)=x0+t, y(t)=y0 isolates guard mathematics
@@ -243,6 +245,57 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         apply_flow_guard(guarded, scenario.context(other, later, Semantics::UPPER), candidate.elapsed_time);
         ARIADNE_TESTING_EXPECT_EQUAL(guarded.size(), 1u);
         ARIADNE_TESTING_PROVE(!definitely(guarded.front().is_empty()));
+    }
+
+    void test_native_event_description_reuses_shared_extraction() {
+        // Compare original autonomous numerical evidence with the common
+        // event description. No equality/zero decision on expressions.
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x");
+        const DiscreteEvent bound("bound"), urgent("urgent"),
+            optional("optional"), impact("impact");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}));
+        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        system.new_invariant(source, x <= 2, bound);
+        system.new_transition(source, urgent, target,
+                              {next(x) = x + 1}, x >= 1, EventKind::URGENT);
+        system.new_transition(source, optional, target,
+                              {next(x) = x + 2}, x >= 1, EventKind::PERMISSIVE);
+        system.new_transition(source, impact, target,
+                              {next(x) = x + 3}, x >= 1, EventKind::IMPACT);
+
+        StepProbe evolver(system);
+        const auto native = evolver._extract_transitions(source);
+        const auto shared = outer_flow_transitions(system, source);
+        ARIADNE_TESTING_EXPECT_EQUAL(native.size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(native.size(), shared.size());
+        const auto initial = evolver.enclosure(HybridExactBox(
+            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+        for (const auto& item: shared) {
+            const auto& base = item.second;
+            const auto& extracted = native[item.first];
+            ARIADNE_TESTING_EXPECT_EQUAL(extracted.event, base.event);
+            ARIADNE_TESTING_EXPECT_EQUAL(extracted.event_kind, base.event_kind);
+            ARIADNE_TESTING_EXPECT_EQUAL(extracted.source_arguments,
+                                         base.source_arguments);
+            ARIADNE_TESTING_EXPECT_EQUAL(
+                initial.range_of(extracted.guard_function, extracted.source_arguments),
+                initial.range_of(base.guard_function, base.source_arguments));
+            if (transition_policy(base.event_kind).activates_reset) {
+                ARIADNE_TESTING_EXPECT_EQUAL(extracted.target, base.target);
+                ARIADNE_TESTING_EXPECT_EQUAL(extracted.target_space, base.target_space);
+                ARIADNE_TESTING_EXPECT_EQUAL(extracted.target_parameter_space,
+                                             base.target_parameter_space);
+                ARIADNE_TESTING_EXPECT_EQUAL(extracted.target_parameter_domain,
+                                             base.target_parameter_domain);
+            }
+        }
+        // The native path still owns analytic crossing evidence; the shared
+        // description is not itself a first-contact or LOWER witness.
+        ARIADNE_TESTING_PROVE(
+            definitely(initial.range_of(native[urgent].guard_flow_derivative_function)
+                           .lower_bound() > 0));
     }
 
     void test_initial_guard_activation_classifies_the_complete_source() {
@@ -836,6 +889,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_hybrid_step_contracts");
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_transverse_and_permissive_handlers_keep_distinct_time_maps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_impact_direction_and_source_candidate_elapsed_time);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_native_event_description_reuses_shared_extraction);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_initial_guard_activation_classifies_the_complete_source);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shared_source_guard_matches_continuous_activation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unresolved_geometry_preserves_upper_lower_rules);

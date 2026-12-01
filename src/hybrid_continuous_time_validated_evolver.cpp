@@ -448,45 +448,37 @@ Map<DiscreteEvent, TransitionData>
     HybridContinuousTimeEvolverBase<ValidatedTag>::
         _extract_transitions(const DiscreteLocation& location) const {
     LOGGING_SCOPE_CREATE;
-    Map<DiscreteEvent, TransitionData> transitions;
-    Set<DiscreteEvent> events = this->system().events(location);
-    if (events.empty())
+    // The event kind, source indicator, original reset and target metadata
+    // are identical irrespective of numerical integration representation.
+    // Reuse the same description built for clocked equations and inclusions.
+    Map<DiscreteEvent, TransitionData> transitions =
+        EvolutionDetail::outer_flow_transitions(this->system(), location);
+    if (transitions.empty())
         return transitions;
-    // An inclusion has no single-valued field for a Lie derivative.
-    // Extract supported guards and non-reset blockers without one.
-    if (this->system().inclusion(location) != nullptr || this->system().time_variable(location) || EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension() != 0u)
-        return EvolutionDetail::outer_flow_transitions(this->system(), location);
 
-    const EffectiveVectorMultivariateFunction& dynamic = this->system().dynamic_function(location);
-    for (Set<DiscreteEvent>::ConstIterator event_iter = events.begin();
-         event_iter != events.end(); ++event_iter) {
-        DiscreteEvent event = *event_iter;
-        EventKind event_kind = this->system().event_kind(location, event);
-        LOGGING_PRINTLN_AT(1, "event=" << event << ", kind=" << event_kind);
-        EffectiveScalarMultivariateFunction constraint_function;
-        if (is_activating(event_kind)) {
-            constraint_function = this->system().guard_function(location, event);
-        } else {
-            constraint_function = this->system().invariant_function(location, event);
-        }
-        LOGGING_PRINTLN_AT(1, "constraint_function=" << constraint_function);
-        EffectiveScalarMultivariateFunction constraint_flow_derivative_function = lie_derivative(constraint_function, dynamic);
-        EffectiveVectorMultivariateFunction reset_function;
-        DiscreteLocation target;
-        RealSpace target_space;
-        EffectiveVectorMultivariateFunction target_auxiliary_function;
-        RealSpace target_auxiliary_space;
-        if (is_activating(event_kind)) {
-            reset_function = this->system().reset_function(location, event);
-            target = this->system().target(location, event);
-            target_space = this->system().continuous_state_space(target);
-            target_auxiliary_function = this->system().auxiliary_function(target);
-            target_auxiliary_space = this->system().continuous_auxiliary_space(target);
-        }
-        TransitionData transition_data = {event, event_kind, constraint_function, constraint_flow_derivative_function, target, reset_function, target_space, target_auxiliary_function, target_auxiliary_space};
-        if (is_activating(event_kind))
-            EvolutionDetail::configure_transition_target(this->system(), transition_data);
-        transitions.insert(event, transition_data);
+    // An inclusion has no single-valued flow for a Lie derivative. A
+    // clocked/parameterized equation has different numerical evidence;
+    // its source description still comes from the same model extractor.
+    if (this->system().inclusion(location) != nullptr ||
+        this->system().time_variable(location) ||
+        EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension() != 0u)
+        return transitions;
+
+    const EffectiveVectorMultivariateFunction& dynamic =
+        this->system().dynamic_function(location);
+    for (const auto& event: this->system().events(location)) {
+        auto& transition = transitions[event];
+        // Preserve the main-native interpretation of PROGRESS verbatim.
+        // Unlike clocked PROGRESS, the historical geometric algorithm
+        // obtains its restriction through invariant_function. Reconcile
+        // those event conventions with a dedicated proof and regression
+        // before changing either algorithm; extraction reuse alone does
+        // not justify changing its numerical guard.
+        if (transition.event_kind == EventKind::PROGRESS)
+            transition.guard_function =
+                this->system().invariant_function(location, event);
+        transition.guard_flow_derivative_function =
+            lie_derivative(transition.guard_function, dynamic);
     }
     LOGGING_PRINTLN("transitions=" << transitions);
     return transitions;

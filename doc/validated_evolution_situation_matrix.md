@@ -287,3 +287,34 @@ discrete complement, permitted progression, or source witness. Keep the
 original positive and negative tests; do not make a regression pass by
 editing its physical model or expectations. Five functional CI workflows
 must pass on the final exact SHA before acceptance.
+
+
+### A01 extraction deduplication: shared event model / native evidence adapter (1 December 2026)
+
+**Mathematical criterion:** An event's kind, original guard/invariant,
+source argument order, reset, target and constant-parameter binding come
+from the declared hybrid automaton. They do not depend on the ODAE/ODAI
+integration representation. A Lie derivative is *additional numerical
+geometry evidence* available for autonomous single-valued ODAE, not a
+second interpretation of the model.
+
+**Implementation:** `_extract_transitions` now calls the existing
+`outer_flow_transitions` for the one common source/target description.
+It attaches the original `lie_derivative` evidence only for autonomous
+ODAE. It preserves the pre-existing native `PROGRESS`
+`invariant_function` adapter verbatim rather than silently switching
+to the clocked `guard_function` convention. This difference is **open**
+for A01/A02; it requires dedicated original-system/trajectory tests and
+must not be treated as demonstrated semantic equivalence.
+
+**Regression:** The new
+`test_native_event_description_reuses_shared_extraction` compares
+INVARIANT, URGENT, PERMISSIVE and IMPACT event metadata against the
+common extractor, including active-side numerical ranges, target
+and physical-parameter bindings, and checks that native analytic
+derivative evidence remains present. Existing original-main geometry,
+LOWER uncertainty, UPPER coverage and the native/clocked/ODAI tests
+remain unweakened. This is a *source-extraction refactor only*;
+first-contact, timing, event order and reset publication algorithms
+are unchanged. Run all five functional CI workflows at exact commit
+SHA before declaring acceptance or marking A01 fully closed.

@@ -365,3 +365,14 @@ part of R01/R02, not closure of A02/A03 or parity with arbitrary bounded
 inputs. A failed LOWER certificate remains UNKNOWN, but a positive comparison
 test already supported by the native/main algorithm cannot be weakened merely
 to obtain green CI. Preserve different numerical evidence methods.
+
+
+### R01/R02 gate: singleton-input ODAI (1 December 2026)
+
+The differential regression now covers physically identical `x'=1` in
+four declarations: autonomous and timed ODAE, autonomous and timed ODAI
+with the full singleton history domain `u(t) in [0,0]`. It checks positive
+continuous-prefix and URGENT contact witnesses in both semantics and both
+backends. These are provider-specific numerical certificates for the same
+K07 mathematical proposition, not a basis for a second event algorithm.
+The more general case of nonsingleton inputs remains independently tested.

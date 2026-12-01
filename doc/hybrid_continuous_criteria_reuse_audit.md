@@ -354,3 +354,36 @@ remain unweakened. This is a *source-extraction refactor only*;
 first-contact, timing, event order and reset publication algorithms
 are unchanged. Run all five functional CI workflows at exact commit
 SHA before declaring acceptance or marking A01 fully closed.
+
+
+### A01 regression: PROGRESS predicate must be selected before lookup (1 December 2026)
+
+The A01 event-description refactor initially selected `guard_function` for
+a PROGRESS event in `outer_flow_transitions` and only later replaced it
+with `invariant_function` in the autonomous ODAE adapter. This does **not**
+preserve the original algorithm: the established `ProgressAutomaton`
+adapter in `test_hybrid_continuous_time_evolver::invariants_and_curvature`
+exposes a declared invariant as PROGRESS, and has **no guard function**
+for that event. Reading it before replacement triggers a container
+assertion and runtime exception.
+
+The shared extractor now takes an explicit numerical-provider adapter
+`HybridProgressIndicatorSource`. The original autonomous geometric
+algorithm uses `INVARIANT` and the other outer-flow producers use `GUARD`
+for PROGRESS. The chosen source is fetched exactly once. No logical
+predicate, event priority, reset or numerical crossing criterion was changed.
+
+**Warnings at final time:** The former `ARIADNE_WARN` in the continuous
+step triggered even when `starting_set.time_range().lower_bound() >=
+final_time` held by equality (a valid closed-horizon stop). The jumped-set
+case already used strict `>` but can occur for a fully pruned, past-horizon
+branch. Both now retain `PAST_HORIZON` without unqualified warnings;
+verbose logging still distinguishes an already-past jumped state from an
+ordinary horizon stop. Unexpected model/time errors must continue to be
+diagnosed elsewhere and must not silently become UPPER omissions.
+
+**Regression:** The new `test_native_progress_invariant_adapter_preserves_main`
+reproduces the invariant-backed PROGRESS adapter. The original
+`invariants_and_curvature` positive/negative tests and all other original
+tests remain unchanged; no diagnostic test is weakened. Exact-SHA functional
+CI is required before accepting this repair.

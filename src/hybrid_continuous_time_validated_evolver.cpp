@@ -448,35 +448,32 @@ Map<DiscreteEvent, TransitionData>
     HybridContinuousTimeEvolverBase<ValidatedTag>::
         _extract_transitions(const DiscreteLocation& location) const {
     LOGGING_SCOPE_CREATE;
-    // The event kind, source indicator, original reset and target metadata
-    // are identical irrespective of numerical integration representation.
-    // Reuse the same description built for clocked equations and inclusions.
-    Map<DiscreteEvent, TransitionData> transitions =
-        EvolutionDetail::outer_flow_transitions(this->system(), location);
-    if (transitions.empty())
-        return transitions;
+    const auto events = this->system().events(location);
+    if (events.empty())
+        return {};
 
-    // An inclusion has no single-valued flow for a Lie derivative. A
-    // clocked/parameterized equation has different numerical evidence;
-    // its source description still comes from the same model extractor.
-    if (this->system().inclusion(location) != nullptr ||
-        this->system().time_variable(location) ||
-        EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension() != 0u)
+    // Only the autonomous equation has the original geometric
+    // Lie-derivative evidence. Its PROGRESS indicator was historically an
+    // invariant_function, sometimes provided by a model adapter without
+    // any corresponding guard_function. Select that predicate BEFORE
+    // extraction, never by rewriting an already fetched guard.
+    const bool native_geometry =
+        this->system().inclusion(location) == nullptr &&
+        !this->system().time_variable(location) &&
+        EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension() == 0u;
+    Map<DiscreteEvent, TransitionData> transitions =
+        EvolutionDetail::outer_flow_transitions(
+            this->system(), location,
+            native_geometry
+                ? EvolutionDetail::HybridProgressIndicatorSource::INVARIANT
+                : EvolutionDetail::HybridProgressIndicatorSource::GUARD);
+    if (!native_geometry)
         return transitions;
 
     const EffectiveVectorMultivariateFunction& dynamic =
         this->system().dynamic_function(location);
-    for (const auto& event: this->system().events(location)) {
+    for (const auto& event: events) {
         auto& transition = transitions[event];
-        // Preserve the main-native interpretation of PROGRESS verbatim.
-        // Unlike clocked PROGRESS, the historical geometric algorithm
-        // obtains its restriction through invariant_function. Reconcile
-        // those event conventions with a dedicated proof and regression
-        // before changing either algorithm; extraction reuse alone does
-        // not justify changing its numerical guard.
-        if (transition.event_kind == EventKind::PROGRESS)
-            transition.guard_function =
-                this->system().invariant_function(location, event);
         transition.guard_flow_derivative_function =
             lie_derivative(transition.guard_function, dynamic);
     }
@@ -693,7 +690,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
 
     LOGGING_RUN_MUTED(auto time_range = initial_set.time_range());
     if (definitely(time_range.lower_bound() > final_time)) {
-        ARIADNE_WARN("initial_set.time_range()=" << time_range << " which exceeds final time=" << final_time);
+        // A state already beyond the requested horizon requires no step.
+        // This is a normal terminal condition, not an evolution warning.
+        LOGGING_PRINTLN_AT(1, "Jumped set beyond horizon: time=" << time_range
+                             << ", final_time=" << final_time);
         result.stop_reason = HybridEvolutionStopReason::PAST_HORIZON;
         return;
     }
@@ -815,7 +815,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     }
 
     if (definitely(starting_set.time_range().lower_bound() >= final_time)) {
-        ARIADNE_WARN("starting_set.time_range()=" << starting_set.time_range() << " which exceeds final time=" << final_time);
+        // Equality at the closed horizon is normal, as is stopping a
+        // branch already past it. Do not report either as a numerical error.
+        LOGGING_PRINTLN_AT(1, "No continuous step at horizon: time="
+                             << starting_set.time_range() << ", final_time=" << final_time);
         result.stop_reason = HybridEvolutionStopReason::PAST_HORIZON;
         return;
     }

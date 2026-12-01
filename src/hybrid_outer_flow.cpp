@@ -230,7 +230,8 @@ Void validate_outer_event_kinds(const ContinuousTimeHybridAutomatonInterface& sy
 }
 
 Map<DiscreteEvent, TransitionData> outer_flow_transitions(
-    const ContinuousTimeHybridAutomatonInterface& system, DiscreteLocation location) {
+    const ContinuousTimeHybridAutomatonInterface& system, DiscreteLocation location,
+    HybridProgressIndicatorSource progress_source) {
     validate_outer_event_kinds(system, location);
     Map<DiscreteEvent, TransitionData> transitions;
     for (const auto& event: system.events(location)) {
@@ -238,7 +239,11 @@ Map<DiscreteEvent, TransitionData> outer_flow_transitions(
         transition.event = event;
         transition.event_kind = system.event_kind(location, event);
         transition.source_arguments = hybrid_function_arguments(system, location);
-        if (transition.event_kind == EventKind::INVARIANT) {
+        if (transition.event_kind == EventKind::INVARIANT ||
+            (transition.event_kind == EventKind::PROGRESS &&
+             progress_source == HybridProgressIndicatorSource::INVARIANT)) {
+            // The original native PROGRESS path can be backed by an
+            // invariant; looking up guard_function first may be invalid.
             transition.guard_function = system.invariant_function(location, event);
         } else {
             transition.guard_function = system.guard_function(location, event);

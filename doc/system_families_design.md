@@ -5634,3 +5634,12 @@ on invented continuations. This precedes, and does not itself implement,
 A02/A03 common admissibility certificates; integration/first-entry numerical
 evidence is not replaced or conflated. Extend later to parametric and
 singleton-input providers only after this baseline is validated.
+
+
+## R01/R02 four-producer differential gate (1 December 2026)
+
+After the two-ODAE positive differential gate, extend its unchanged
+`x'=1` model to autonomous and timed ODAI with singleton input `u=0`.
+The test preserves validated LOWER/UPPER, flat/tree, guard-contact and
+no-event prefix checks; it does not change A02/A03 policy or relax the
+original numerical expectations. CI at the exact new SHA remains required.

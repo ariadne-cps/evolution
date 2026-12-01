@@ -409,3 +409,20 @@ geometric tests remain unchanged. The singleton-input ODAI and parameterized
 cases requested by R01/R02 remain to be added after this simplest exact-model
 comparison passes CI. Do not weaken existing positive requirements to make
 this regression pass: isolate numerical capability differences explicitly.
+
+
+### R01/R02: input-singleton parity extension (1 December 2026)
+
+The native/clocked R01/R02 positive regression now runs four equivalent
+physical producers for `x'=1`: autonomous and clocked ODAE; autonomous
+and clocked ODAI with `x'=1+u` and the complete singleton input domain
+`0<=u<=0`. It retains both UPPER/LOWER semantics, flat/tree backends,
+invariant-valid continuous prefix, URGENT first contact, physical state,
+absolute contact time and recorded event. No sampled input, symbolic
+equality test, or outer-set restriction is promoted into a LOWER proof.
+
+This is a numerical cross-producer regression, **not** a new first-contact
+certifier, not proof that all enclosures have identical widths and not
+closure of A02/A03. The nondegenerate-input scenarios remain in the
+original inclusion tests. Validate the exact SHA on all functional CI
+workflows before calling this parity case accepted.

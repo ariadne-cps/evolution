@@ -1248,7 +1248,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         // A reached boundary is not, by itself, a LOWER proof.
                         if (inclusion) {
                             ARIADNE_TESTING_REQUIRE(orbit.final().size() <= 1u);
-                            if (orbit.final().empty()) {
+                            if (orbit.final().size() == 0u) {
                                 ARIADNE_TESTING_PROVE(orbit.initial().location() == source);
                                 ARIADNE_TESTING_PROVE(orbit.initial().previous_events().empty());
                                 continue;

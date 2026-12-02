@@ -326,14 +326,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const FirstOr
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::_validate_mode(DiscreteLocation location, Semantics semantics) const {
     const bool parameterized = EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension() != 0u;
 
-    // A deterministic, event-free equation transports an existing reachable
-    // witness through each validated numerical flow enclosure, even with
-    // global time and fixed physical parameters. The same outer image is
-    // therefore also a valid LOWER enclosure without an INNER algorithm.
-    //
-    // Clocked/parameterized LOWER may take only full-source immediate
-    // resets and continuous steps proven free of blocking events.
-    // A possibly active UPPER guard is not a witnessed LOWER jump.
+    // All equation variants use the original geometric evolution in both
+    // semantics. Time and physical parameters change only its numerical chart.
     if (parameterized) {
         EvolutionDetail::validate_outer_event_kinds(this->system(), location);
     }
@@ -472,11 +466,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
 
     // Set the flowable set, storing the invariant set as a base for jumps
     HybridEnclosure flowable_set = invariant_set;
-    const bool guarded_clocked_lower =
-        semantics == Semantics::LOWER &&
-        (this->system().inclusion(initial_set.location()) != nullptr ||
-         this->system().time_variable(initial_set.location()).has_value() ||
-         EvolutionDetail::hybrid_parameter_space(this->system(), initial_set.location()).dimension() != 0u);
     // Preserve the existing inclusion initial IMPACT exclusion: an
     // already active impact needs direction evidence which this phase
     // does not compute. Do not generalize this limitation to URGENT or
@@ -521,9 +510,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
             safely_flowable = false;
         if (policy.inspect_initial_activation) {
             const auto activation = EvolutionDetail::classify_initial_guard(invariant_set, transition);
-            if (guarded_clocked_lower && policy.blocks_flow &&
-                activation != EvolutionDetail::HybridInitialGuardActivation::EXCLUDED)
-                safely_flowable = false;
             if (activation != EvolutionDetail::HybridInitialGuardActivation::EXCLUDED) {
                 if (policy.resets_initially && EvolutionDetail::permits_initial_reset(activation, semantics)) {
                     HybridEnclosure immediate_jump_set = invariant_set;
@@ -559,10 +545,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         }
     }
 
-    // An uncertain blocking guard on a restricted outer source cannot
-    // establish an actual LOWER flow witness. Full-source resets above
-    // remain admissible, but unsafe continuous branches are dropped.
-    if ((!guarded_clocked_lower || safely_flowable) &&
+    // Equations retain the native geometric starting-set policy, independent
+    // of their clock/parameter layout. The inclusion tube admission remains
+    // conservative until its numerical evidence is integrated.
+    if ((!inclusion_lower || safely_flowable) &&
         !definitely(flowable_set.is_empty())) {
         result.continue_with(flowable_set);
     }
@@ -909,19 +895,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     const bool timed = this->system().time_variable(location).has_value();
     const bool clocked = timed || parameter_count != 0u;
     const auto field = this->system().dynamic_function(location);
-    const auto source_time = starting_set.time_range();
-    // Keep the bridge's numerical step limit for all cases it used to
-    // handle. Exact-time sources with certified inactive events may now
-    // use the original geometric publication without any guard filtering.
-    const bool uncertain_source_time = source_time.lower_bound().raw() != source_time.upper_bound().raw();
-    const bool lower_bridge_candidate =
-        clocked && semantics == Semantics::LOWER &&
-        (!transitions.empty() || uncertain_source_time);
-    const auto remaining = StepSizeType(FloatDPBounds(final_time, dp).upper_raw()) -
-                           StepSizeType(source_time.lower_bound().raw());
-    const auto maximum_step = lower_bridge_candidate
-        ? EvolutionDetail::limit_step_to_remaining_time(configuration().maximum_step_size(), remaining)
-        : configuration().maximum_step_size();
+    const auto maximum_step = configuration().maximum_step_size();
 
     const auto integration_domain = hull(starting_bounding_box,
                                          cast_exact_box(UpperBoxType(starting_set.state_function().range())));
@@ -937,19 +911,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                 starting_set.state_function()};
     }();
     const auto& step = numerical.step;
-    const auto publish_lower_bridge = [&](const EvolutionDetail::AppliedIntegrationStep& applied) {
-        const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
-        if (!EvolutionDetail::publish_lower_certified_step(
-                this->system(), starting_set, applied, transitions, final_time, processed_time, result))
-            result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
-    };
-    // Do not select a favourable arrival time from an outer LOWER chart.
-    // The existing horizon/contact admission remains in force here.
-    if (lower_bridge_candidate && uncertain_source_time) {
-        publish_lower_bridge(EvolutionDetail::apply_integration_step(
-            starting_set.continuous_set(), step, numerical.arguments, semantics));
-        return;
-    }
     // Preserve the original autonomous producer's stronger layout
     // contract; only the clocked numerical producer needs normalization.
     if (!clocked && (step.has_explicit_time() || step.constant_parameter_domain().dimension() != 0u ||
@@ -987,20 +948,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     Set<DiscreteEvent> active_events = clocked
         ? this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set, &chart)
         : this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set);
-    if (lower_bridge_candidate) {
-        const auto applied = EvolutionDetail::apply_integration_step(
-            starting_set.continuous_set(), step, numerical.arguments, semantics);
-        // An empty active-event set is a geometric exclusion certificate,
-        // not permission to choose a guard-restricted LOWER subset.
-        // Also retain the old sufficient full-tube flow certificate.
-        // Any potentially active event (including PERMISSIVE) still uses
-        // the original bridge; its witness obligations are not relaxed.
-        if (!active_events.empty() ||
-            !EvolutionDetail::lower_flow_step_certified(starting_set, applied, transitions)) {
-            publish_lower_bridge(applied);
-            return;
-        }
-    }
     if (!active_events.empty()) {
         Map<DiscreteEvent, EventKind> active_events_log_data;
         for (Set<DiscreteEvent>::ConstIterator event_iter = active_events.begin(); event_iter != active_events.end(); ++event_iter) {
@@ -1144,9 +1091,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     if ((semantics == Semantics::UPPER || unrestricted_clocked_lower) &&
         elapsed.lower_bound().raw() == full_duration && elapsed.upper_bound().raw() == full_duration) {
         // At the certified endpoint use its independent map, rather than a
-        // slice of a possibly wider tube. A clocked LOWER source admitted
-        // without active events transports the entire incoming witness;
-        // the bridge already used this same independent endpoint.
+        // slice of a possibly wider tube. With no crossings, the same
+        // endpoint transports the clocked LOWER witness without filtering.
         // Preserve hybrid labels and history.
         const auto applied = chart
             ? EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,

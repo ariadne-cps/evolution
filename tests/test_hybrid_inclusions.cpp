@@ -1786,6 +1786,113 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     }
     }
 
+    Void test_explicit_time_dynamics_against_autonomous_clock_state() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x"), z("z"), u("u");
+        const TimeVariable t;
+        const DiscreteEvent event("first_contact");
+        // True nonautonomous dynamics x'=1+t, x(0)=0:
+        // x(T)=T+T^2/2. The autonomous realization uses z'=1, x'=1+z.
+        // Singleton u=0 makes the ODAI variants physically identical.
+        // The real first crossing at T=1/64 occurs at x=129/8192.
+        const ExactIntervalType prefix_x(0.03173828125_x, 0.03173828125_x);
+        const ExactIntervalType contact_x(2.0157470703125_x, 2.0157470703125_x);
+        const ExactIntervalType contact_time(0.015625_x, 0.015625_x);
+        for (bool crossing: {false, true})
+            for (Nat producer: {0u, 1u, 2u, 3u})
+                for (bool tree: {false, true})
+                    for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        const bool autonomous = producer == 0u || producer == 2u;
+                        const bool inclusion = producer >= 2u;
+                        ContinuousTimeHybridAutomaton system;
+                        if (autonomous) {
+                            if (inclusion)
+                                system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                    {dot(x) = 1 + z + u, dot(z) = 1},
+                                    RealVariablesBox({0 <= u <= 0})));
+                            else
+                                system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                    {dot(x) = 1 + z, dot(z) = 1}));
+                        } else {
+                            if (inclusion)
+                                system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                                    {dot(x) = 1 + t + u}, RealVariablesBox({0 <= u <= 0}),
+                                    RealVariablesBox(), t));
+                            else
+                                system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                    {dot(x) = 1 + t}, RealVariablesBox(), t));
+                        }
+                        if (crossing) {
+                            if (autonomous) {
+                                system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                                    {dot(x) = 0, dot(z) = 1}));
+                                system.new_transition(source, event, target,
+                                    {next(x) = x + 2, next(z) = z},
+                                    z >= Real(0.015625_x), EventKind::URGENT);
+                            } else {
+                                system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                                    {dot(x) = 0}, RealVariablesBox(), t));
+                                system.new_transition(source, event, target,
+                                    {next(x) = x + 2},
+                                    t >= Real(0.015625_x), EventKind::URGENT);
+                            }
+                        } else {
+                            system.new_invariant(source, x <= Real(0.125_x), event);
+                        }
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                        TaylorPicardIntegrator base(step_maximum_error = 1e-7);
+                        if (inclusion)
+                            evolver.set_integrator(
+                                base, ConstantApproximation(), ConstantApproximation());
+                        else
+                            evolver.set_integrator(base);
+                        evolver.configuration().set_maximum_step_size(0.03125);
+                        evolver.configuration().set_enable_reconditioning(false);
+                        if (tree)
+                            evolver.set_evolution_backend_factory(
+                                TreeHybridEvolutionBackendFactory());
+                        const auto initial = autonomous
+                            ? evolver.enclosure(HybridExactBox(
+                                  source, RealSpace({x, z}),
+                                  ExactBoxType({{0, 0}, {0, 0}})))
+                            : evolver.enclosure(HybridExactBox(
+                                  source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                        const auto orbit = evolver.orbit(initial,
+                            HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
+                            semantics);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() >= 1u);
+                        bool witnessed = false;
+                        for (const auto& final: orbit.final()) {
+                            if (final.location() != (crossing ? target : source))
+                                continue;
+                            if (final.previous_events().size() != (crossing ? 1u : 0u))
+                                continue;
+                            if (crossing) {
+                                ARIADNE_TESTING_EXPECT_EQUAL(
+                                    final.previous_events()[0u], event);
+                                ARIADNE_TESTING_PROVE(subset(
+                                    contact_x, cast_exact_interval(final.state_bounding_box()[0u])));
+                                ARIADNE_TESTING_PROVE(subset(
+                                    contact_time, cast_exact_interval(final.time_range())));
+                                ARIADNE_TESTING_PROVE(subset(
+                                    cast_exact_interval(final.time_range()),
+                                    ExactIntervalType(0, 0.03125_x)));
+                            } else {
+                                ARIADNE_TESTING_PROVE(subset(
+                                    prefix_x, cast_exact_interval(final.state_bounding_box()[0u])));
+                                ARIADNE_TESTING_PROVE(subset(
+                                    cast_exact_interval(final.time_range()),
+                                    ExactIntervalType(0.03125_x, 0.03125_x)));
+                            }
+                            witnessed = true;
+                        }
+                        ARIADNE_TESTING_PROVE(witnessed);
+                        if (crossing && semantics == Semantics::LOWER)
+                            ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 1u);
+                        ARIADNE_TESTING_PROVE(initial.previous_events().empty());
+                    }
+    }
+
     Void test_clocked_odae_odai_certified_event_policy_parity() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), u("u");
@@ -2657,6 +2764,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_and_clocked_first_contact_prefix_parity);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_explicit_time_dynamics_against_autonomous_clock_state);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_odae_odai_certified_event_policy_parity);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_certified_contact_requires_whole_reset_target_invariant);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_odae_and_odai_share_permissive_reach_activation);

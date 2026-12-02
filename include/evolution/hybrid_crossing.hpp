@@ -58,7 +58,7 @@ struct CrossingSummary {
     CrossingEvidenceKind evidence = CrossingEvidenceKind::NONE;
 };
 
-/** @brief A validated first-entry time map on the original state chart.
+/** @brief A validated first-entry time map on the numerical initial chart.
  *  The numerical producer certifies the root and first-entry properties.
  *  Construction rejects missing, empty-domain or unbounded maps.
  */
@@ -71,7 +71,7 @@ class CrossingTimeCertificate {
 };
 
 /** @brief A certified concave guard maximum; it need not be a tangency.
- *  All three required data are owned on the original state chart. The producer
+ *  All three required data are owned on the numerical chart. The producer
  *  certifies their mathematical meaning; construction checks finite bounds and
  *  matching state-chart dimensions. Critical times may precede the step.
  */

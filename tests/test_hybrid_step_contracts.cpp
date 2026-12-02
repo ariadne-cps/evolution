@@ -26,7 +26,9 @@
  *  @brief Test hybrid step contracts behavior and numerical invariants.
  */
 
+#include "../src/hybrid_crossing_analysis.hpp"
 #include "../src/hybrid_guard_predicate.hpp"
+#include "equation-solving/interval_newton_method.hpp"
 #include "../src/hybrid_outer_flow.hpp"
 #include "../src/hybrid_step_results.hpp"
 #include "../src/hybrid_transition_handlers.hpp"
@@ -852,6 +854,89 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                                           {initial, flow, transition, crossing, Semantics::UPPER, probe.function_factory()}, wrong_elapsed));
     }
 
+    void test_clocked_equation_crossing_chart_reuses_original_geometry() {
+        LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
+        const auto& factory = scenario.factory;
+        const RealVariable p("p");
+        auto continuous = scenario.initial.continuous_set();
+        continuous.adjoin_constant_parameters(RealSpace({p}), ExactBoxType({{0.25_x, 0.5_x}}));
+        auto initial = scenario.initial;
+        initial.replace_continuous_set(continuous);
+        const auto arguments = join(join(initial.state_function(), initial.time_function()),
+                                    continuous.constant_parameter_function(1u));
+
+        // x'=t+p, y'=0 with absolute t0=2. The numerical chart is
+        // [x,y,t,p]. The local flow has a final independent duration r.
+        const auto coords = EffectiveScalarMultivariateFunction::coordinates(4u);
+        const auto zero = coords[0u] * 0;
+        const EffectiveVectorMultivariateFunction physical_field(
+            List<EffectiveScalarMultivariateFunction>{coords[2u] + coords[3u], zero});
+        const auto dynamic = clocked_crossing_field(physical_field, 2u, true, 1u);
+        const auto spatial = cast_exact_box(UpperBoxType(arguments.range()));
+        const auto domain = product(spatial, ExactIntervalType(0u, 1u));
+        auto phi = factory.create_zeros(2u, domain);
+        const auto x0 = factory.create_coordinate(domain, 0u);
+        const auto y0 = factory.create_coordinate(domain, 1u);
+        const auto t0 = factory.create_coordinate(domain, 2u);
+        const auto parameter = factory.create_coordinate(domain, 3u);
+        const auto r = factory.create_coordinate(domain, 4u);
+        phi[0u] = x0 + (t0 + parameter) * r + r * r * 0.5_x;
+        phi[1u] = y0;
+        const auto flow = clocked_crossing_flow(phi, factory, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(flow.result_size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(flow.domain(), domain);
+        const Vector<FloatDPBounds> sample{
+            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp),
+            FloatDPBounds(2, dp), FloatDPBounds(0.5_x, dp), FloatDPBounds(0.25_x, dp)};
+        const auto at_sample = flow(sample);
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(-0.09375_x, dp), at_sample[0u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.25_x, dp), at_sample[2u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), at_sample[3u]));
+
+        // The same Lie derivative operation now includes dg/dt and
+        // dp/dt=0, including in its second derivative.
+        const auto guard = clocked_crossing_guard(coords[0u] + coords[2u] - coords[3u], 2u, true, 1u);
+        const auto derivative = lie_derivative(guard, dynamic);
+        const auto second = lie_derivative(derivative, dynamic);
+        const auto first_range = compose(derivative, flow).range();
+        ARIADNE_TESTING_PROVE(first_range.lower_bound() > 0);
+        const auto second_range = compose(second, flow).range();
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(second_range),
+                                     ExactIntervalType(0.99999904632568359375_x, 1.00000095367431640625_x)));
+
+        // A purely parameterized guard uses exactly the same chart
+        // without acquiring a physical dependence on absolute time.
+        const auto unclocked = EffectiveScalarMultivariateFunction::coordinates(3u);
+        const auto lifted = clocked_crossing_guard(unclocked[0u] - unclocked[2u], 2u, false, 1u);
+        const auto lifted_range = compose(lifted, flow).range();
+        const auto direct_range = (flow[0u] - flow[3u]).range();
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(direct_range), cast_exact_interval(lifted_range)));
+
+        // Transverse crossing at r=p for g=t-2-p. The original implicit
+        // solver receives the entire initial chart, not only x,y.
+        const DiscreteEvent entry("entry"), absent("absent");
+        Set<DiscreteEvent> active;
+        active.insert(entry);
+        active.insert(absent);
+        Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards;
+        guards.insert(entry, coords[2u] - coords[3u] - 2);
+        // This concave guard reaches a strictly negative maximum at the
+        // same r=p. The native maximum analysis must exclude the event.
+        const auto centered = coords[2u] - coords[3u] - 2;
+        guards.insert(absent, -centered * centered - 1);
+        IntervalNewtonSolver solver(1e-8, 12);
+        const auto crossings = analyze_crossings(active, dynamic, guards, flow, initial, arguments, solver);
+        ARIADNE_TESTING_REQUIRE(crossings.size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(crossings[entry].geometry(), CrossingGeometry::INCREASING);
+        ARIADNE_TESTING_REQUIRE(crossings[entry].crossing_time() != nullptr);
+        const auto elapsed = compose(crossings[entry].crossing_time()->time(), arguments);
+        const auto difference = elapsed - continuous.constant_parameter_function(1u)[0u];
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(difference.range()),
+                                     ExactIntervalType(-0.00000095367431640625_x, 0.00000095367431640625_x)));
+        ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
+    }
+
     void test_bounded_reach_preserves_dwell_and_explicit_argument_chart() {
         LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
         const auto& factory = scenario.factory;
@@ -1060,6 +1145,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_timing_straddles_final_time_without_unwinding);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_rejected_step_and_guard_inputs);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_whose_maximum_is_in_the_past);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_clocked_equation_crossing_chart_reuses_original_geometry);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_bounded_reach_preserves_dwell_and_explicit_argument_chart);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_reported_endpoint_keeps_its_own_unbounded_continuation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_closed_reach_endpoint);

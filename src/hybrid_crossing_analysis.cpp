@@ -28,7 +28,11 @@
 
 #include "hybrid_crossing_analysis.hpp"
 
+#include <stdexcept>
+
+#include "continuous_integration.hpp"
 #include "function/function.hpp"
+#include "set/function_set.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "logging/logging.hpp"
 #include "hybrid_transition_handlers.hpp"
@@ -38,6 +42,74 @@
 namespace Ariadne::EvolutionDetail {
 namespace {
 const FloatDP analysis_zero(0, dp);
+
+// Evaluate the numerical chart at the solver's elapsed-time map while
+// retaining the original enclosure parameterization. This is a query
+// only: no synthetic mode, state variable, or work item is constructed.
+ValidatedVectorMultivariateFunctionPatch chart_at(
+    const ValidatedVectorMultivariateFunctionPatch& flow,
+    const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
+    const ValidatedScalarMultivariateFunctionPatch& elapsed) {
+    return compose(flow, join(initial_arguments, elapsed));
+}
+}
+
+EffectiveVectorMultivariateFunction clocked_crossing_field(
+    const EffectiveVectorMultivariateFunction& field,
+    SizeType n, bool timed, SizeType p) {
+    if (field.result_size() != n || field.argument_size() != n + (timed ? 1u : 0u) + p)
+        throw std::invalid_argument("Invalid equation field for clocked crossing chart");
+    const auto physical = prepare_equation_field(field, n, timed, p);
+    // For a purely autonomous parameter-free field, the ordinary field
+    // preparation deliberately does not insert a clock. This helper is
+    // only for the existing clocked/parameterized numerical producer.
+    if (!timed && p == 0u)
+        throw std::invalid_argument("Clocked crossing chart requires time or parameters");
+    const auto coordinates = EffectiveScalarMultivariateFunction::coordinates(n + 1u + p);
+    const auto zero = coordinates[n] * 0;
+    List<EffectiveScalarMultivariateFunction> components;
+    for (SizeType i = 0u; i != n; ++i)
+        components.append(physical[i]);
+    components.append(zero + 1);
+    for (SizeType i = 0u; i != p; ++i)
+        components.append(zero);
+    return EffectiveVectorMultivariateFunction(components);
+}
+
+EffectiveScalarMultivariateFunction clocked_crossing_guard(
+    const EffectiveScalarMultivariateFunction& guard,
+    SizeType n, bool timed, SizeType p) {
+    if (guard.argument_size() != n + (timed ? 1u : 0u) + p)
+        throw std::invalid_argument("Invalid guard for clocked crossing chart");
+    if (timed)
+        return guard;
+    const auto coordinates = EffectiveScalarMultivariateFunction::coordinates(n + 1u + p);
+    List<EffectiveScalarMultivariateFunction> arguments;
+    for (SizeType i = 0u; i != n; ++i)
+        arguments.append(coordinates[i]);
+    for (SizeType i = 0u; i != p; ++i)
+        arguments.append(coordinates[n + 1u + i]);
+    return compose(guard, EffectiveVectorMultivariateFunction(arguments));
+}
+
+ValidatedVectorMultivariateFunctionPatch clocked_crossing_flow(
+    const ValidatedVectorMultivariateFunctionPatch& physical,
+    const ValidatedFunctionPatchFactory& factory, SizeType p) {
+    const SizeType n = physical.result_size();
+    const SizeType m = n + 1u + p;
+    // The existing integration adapter normalizes the local duration
+    // to the last axis. All other axes are initial numerical arguments.
+    if (physical.argument_size() != m + 1u ||
+        physical.domain()[m].lower_bound() != 0)
+        throw std::invalid_argument("Invalid local reach layout for clocked crossing chart");
+    const auto domain = physical.domain();
+    auto chart = factory.create_zeros(m, domain);
+    for (SizeType i = 0u; i != n; ++i)
+        chart[i] = physical[i];
+    chart[n] = factory.create_coordinate(domain, n) + factory.create_coordinate(domain, m);
+    for (SizeType i = 0u; i != p; ++i)
+        chart[n + 1u + i] = factory.create_coordinate(domain, n + 1u + i);
+    return chart;
 }
 
 Map<DiscreteEvent, CrossingData> analyze_crossings(
@@ -46,7 +118,25 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
     const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
     const ValidatedVectorMultivariateFunctionPatch& flow,
     const HybridEnclosure& initial_set, const EquationSolverInterface& solver) {
+    return analyze_crossings(active_events, dynamic, guards, flow, initial_set,
+                             initial_set.state_function(), solver);
+}
+
+Map<DiscreteEvent, CrossingData> analyze_crossings(
+    const Set<DiscreteEvent>& active_events,
+    const EffectiveVectorMultivariateFunction& dynamic,
+    const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
+    const ValidatedVectorMultivariateFunctionPatch& flow,
+    const HybridEnclosure& initial_set,
+    const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
+    const EquationSolverInterface& solver) {
     LOGGING_SCOPE_CREATE;
+    if (flow.argument_size() != flow.result_size() + 1u ||
+        dynamic.argument_size() != flow.result_size() ||
+        dynamic.result_size() != flow.result_size() ||
+        initial_arguments.result_size() != flow.result_size() ||
+        initial_arguments.domain() != initial_set.parameter_domain())
+        throw std::invalid_argument("Incompatible equation crossing chart");
 
     Map<DiscreteEvent, CrossingData> crossings;
 
@@ -157,10 +247,17 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
                         LOGGING_PRINTLN_AT(2, event << ": critical_time: error=" << critical_time.error() << ", range=" << critical_time.range());
                     }
 
-                    HybridEnclosure evolve_set_at_critical_time = initial_set;
-                    evolve_set_at_critical_time.apply_space_evolve_step(flow, critical_time);
-                    UpperBoxType evolve_bounds_at_critical_time = evolve_set_at_critical_time.bounding_box().euclidean_set();
-                    UpperIntervalType guard_range_at_critical_time = intersection(apply(guard, evolve_bounds_at_critical_time), evolve_set_at_critical_time.range_of(guard));
+                    const auto critical_chart = chart_at(
+                        flow, initial_arguments, compose(critical_time, initial_arguments));
+                    // Same constrained-image bounding and correlated guard
+                    // range as main, on the numerical rather than physical
+                    // chart. Constraints and reduced domain are retained.
+                    const ValidatedConstrainedImageSet critical_image(
+                        initial_set.parameter_domain(), critical_chart, initial_set.constraints());
+                    UpperBoxType evolve_bounds_at_critical_time = critical_image.bounding_box();
+                    UpperIntervalType guard_range_at_critical_time = intersection(
+                        apply(guard, evolve_bounds_at_critical_time),
+                        apply(compose(guard, critical_chart), initial_set.continuous_set().reduced_domain()));
                     LOGGING_PRINTLN_AT(2, "evolve_bounds_at_critical_time=" << evolve_bounds_at_critical_time);
                     LOGGING_PRINTLN_AT(2, "guard_range_at_critical_time=" << guard_range_at_critical_time);
                     if (definitely(guard_range_at_critical_time.upper_bound() < 0)) {
@@ -173,15 +270,19 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
                         //   which takes into account the fact that the derivative over the domain goes negative
                         static const Rational INTERVAL_REDUCTION_FACTOR(15, 16);
                         ValidatedScalarMultivariateFunctionPatch reduced_critical_time = INTERVAL_REDUCTION_FACTOR * critical_time;
-                        HybridEnclosure evolve_set_at_reduced_critical_time = initial_set;
-                        evolve_set_at_reduced_critical_time.apply_space_evolve_step(flow, reduced_critical_time);
-                        HybridEnclosure evolve_set_at_upper_reduced_critical_time = initial_set;
-                        evolve_set_at_upper_reduced_critical_time.apply_fixed_evolve_step(flow, static_cast<StepSizeType>(cast_exact(reduced_critical_time.range().upper_bound())));
-                        LOGGING_PRINTLN_AT(2, "guard_range_at_initial_time=" << initial_set.range_of(guard));
-                        LOGGING_PRINTLN_AT(2, "guard_range_at_reduced_critical_time=" << evolve_set_at_reduced_critical_time.range_of(guard));
-                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_initial_time=" << initial_set.range_of(guard_derivative));
-                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_upper_reduced_critical_time=" << evolve_set_at_upper_reduced_critical_time.range_of(guard_derivative));
-                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_reduced_critical_time=" << evolve_set_at_reduced_critical_time.range_of(guard_derivative));
+                        // Diagnostic ranges use the same numerical argument
+                        // chart as the actual implicit solve.
+                        const auto reduced_chart = chart_at(
+                            flow, initial_arguments, compose(reduced_critical_time, initial_arguments));
+                        const auto upper_elapsed = initial_set.continuous_set().configuration().function_factory().create_constant(
+                            initial_set.parameter_domain(), cast_exact(reduced_critical_time.range().upper_bound()));
+                        const auto upper_chart = chart_at(flow, initial_arguments, upper_elapsed);
+                        const auto reduced_domain = initial_set.continuous_set().reduced_domain();
+                        LOGGING_PRINTLN_AT(2, "guard_range_at_initial_time=" << apply(compose(guard, initial_arguments), reduced_domain));
+                        LOGGING_PRINTLN_AT(2, "guard_range_at_reduced_critical_time=" << apply(compose(guard, reduced_chart), reduced_domain));
+                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_initial_time=" << apply(compose(guard_derivative, initial_arguments), reduced_domain));
+                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_upper_reduced_critical_time=" << apply(compose(guard_derivative, upper_chart), reduced_domain));
+                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_reduced_critical_time=" << apply(compose(guard_derivative, reduced_chart), reduced_domain));
                         UpperIntervalType crossing_flow_time_range(0, critical_time_range.upper_bound());
                         LOGGING_PRINTLN_AT(2, "crossing_flow_time_range=" << crossing_flow_time_range);
                         ExactIntervalType crossing_flow_time_domain = cast_exact_interval(INTERVAL_REDUCTION_FACTOR * UpperIntervalType(0, critical_time_range.upper_bound()));

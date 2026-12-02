@@ -36,15 +36,45 @@ namespace Ariadne {
 class EquationSolverInterface;
 struct TransitionData;
 namespace EvolutionDetail {
-/** @brief Equation-flow crossing analysis, independent of events and scheduling.
- *  Callers supply a state-only autonomous flow and the configured solver.
+/** @brief Lift the existing clocked equation field to numerical chart [x,t,p].
+ *  Clock derivative is one and physical parameter derivatives are zero.
+ *  The model's physical state space and enclosure are not modified.
  */
+EffectiveVectorMultivariateFunction clocked_crossing_field(
+    const EffectiveVectorMultivariateFunction&, SizeType state_dimension, bool timed, SizeType parameter_count);
+
+/** @brief Express an existing guard on the same numerical chart.
+ *  Autonomous parameterized guards ignore the inserted clock.
+ */
+EffectiveScalarMultivariateFunction clocked_crossing_guard(
+    const EffectiveScalarMultivariateFunction&, SizeType state_dimension, bool timed, SizeType parameter_count);
+
+/** @brief Lift a normalized local physical flow [x0,t0,p,r] -> x to
+ *  [x0,t0,p,r] -> [x,t0+r,p], without an additional integration.
+ */
+ValidatedVectorMultivariateFunctionPatch clocked_crossing_flow(
+    const ValidatedVectorMultivariateFunctionPatch&, const ValidatedFunctionPatchFactory&, SizeType parameter_count);
+
+/** @brief Original autonomous equation-flow crossing analysis. */
+
 Map<DiscreteEvent, CrossingData> analyze_crossings(
     const Set<DiscreteEvent>& active_events,
     const EffectiveVectorMultivariateFunction& dynamic,
     const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
     const ValidatedVectorMultivariateFunctionPatch& flow,
     const HybridEnclosure& initial, const EquationSolverInterface& solver);
+/** @brief Same geometry and implicit solver on an explicit numerical chart.
+ *  The local elapsed-time axis is last. Initial arguments retain the
+ *  original enclosure's parameter domain and correlations.
+ */
+Map<DiscreteEvent, CrossingData> analyze_crossings(
+    const Set<DiscreteEvent>& active_events,
+    const EffectiveVectorMultivariateFunction& dynamic,
+    const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
+    const ValidatedVectorMultivariateFunctionPatch& flow,
+    const HybridEnclosure& initial,
+    const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
+    const EquationSolverInterface& solver);
 /** @brief Existing sufficient whole-tube first-contact and competitor evidence.
  *  Used when the numerical producer cannot supply the original implicit
  *  crossing-time or critical-time maps. The caller must separately check

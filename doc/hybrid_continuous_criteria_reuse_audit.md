@@ -1124,3 +1124,57 @@ numerical argument map, with the original physical guard and reset
 layouts. Do not treat arbitrary input-history tubes as unique
 ODE flow maps. No capability promotion. No local compile, test or
 format run was available; exact-SHA functional CI remains mandatory.
+
+
+### Main-first equation crossing chart (2 December 2026)
+
+The native autonomous geometry in main computes Lie derivatives,
+implicit first-entry times, second derivatives, convex/concave
+classification and critical maxima. It must not be replaced by the
+tube sign criterion for equations. A clocked numerical equation
+already supplies the original physical flow with initial arguments
+(x0,t0,p), plus elapsed duration r. Lift that *existing* validated
+map algebraically to the numerical chart (x,t,p):
+Phi_chart(x0,t0,p,r) = (Phi_x(x0,t0,p,r), t0+r, p).
+The corresponding chart field is (f(x,t,p),1,0). Autonomous
+parameterized equations and guards ignore the inserted numerical
+clock. Thus the original Lie derivative computes
+Dg = grad_x(g) f + partial_t(g), with no derivative of a constant
+physical parameter. The second derivative uses the same operation.
+This is a numerical chart, not a synthetic physical mode or a new
+integration; no clock/parameter axis is installed as physical state.
+
+Generalize the existing analyze_crossings routine to accept the
+initial numerical argument map over the original enclosure domain.
+Keep its original autonomous entry point as delegation with x(s).
+The critical-time query composes the chart at the same certified
+elapsed time, retaining the original constraints in the constrained
+image bound and original reduced domain in the correlated guard
+range. Critical/entry times are functions of the initial chart, not
+of a resampled source. The original solver, sign/convexity tests,
+15/16 reduction factor and certificate types remain. No new crossing
+strategy, tolerances or event-priority rule is introduced.
+
+Add an exact component regression with x'=t+p, y'=0, explicit
+absolute t0=2 and p in [1/4,1/2]. Check the lifted physical flow,
+clock, constant p, first and second Lie derivatives and the
+ignored-clock parameter-only guard. Use the original implicit
+solver to compute r=p for g=t-2-p, and exclude a concave guard
+whose certified maximum is strictly negative. The physical
+enclosure state dimension is unchanged.
+
+This is the next shared-algorithm prerequisite, not a dispatcher
+change. The normalized physical local flow from the integration
+adapter still needs wiring to this chart, then the original
+timing (including creep and unwind) and guard/jump consumers
+must use the same chart for evidence and the physical projection
+for published state/reset images. Do not send the lifted chart as
+a physical reset state or interpret arbitrary inclusion maps as a
+unique equation flow. The clocked equation bridge remains until
+those consumers are adapted and tested.
+
+CI at this checkpoint: de591d7 had 15/18 successful individual
+functional jobs and three in progress. The connector returned
+no check runs for 478301d, 76da5ab or 0b3c4a4 in this inspection.
+No local compilation, test execution or formatting was performed.
+Do not promote capability counts until exact-SHA functional CI.

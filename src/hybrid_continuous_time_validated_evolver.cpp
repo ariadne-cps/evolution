@@ -177,10 +177,10 @@ Bool is_blocking(EventKind evk) { return EvolutionDetail::transition_policy(evk)
 
 Bool is_activating(EventKind evk) { return EvolutionDetail::transition_policy(evk).activates_reset; }
 
-// Certify the original witness-bearing source before any restriction.
-// A FULL_SOURCE URGENT or PERMISSIVE reset is independent of permission
-// to progress. IMPACT still requires direction evidence, while uncertain
-// URGENT guards and unproved invariants retain their existing obligations.
+// The original source has already passed the shared invariant certificate.
+// Check the additional inclusion initial-continuation obligations before
+// restricting it. A FULL_SOURCE URGENT or PERMISSIVE reset is independent
+// of permission to progress. IMPACT still requires direction evidence.
 bool validate_lower_inclusion_initial_continuation(
     const HybridEnclosure& initial_set, const Map<DiscreteEvent, TransitionData>& transitions) {
     bool has_full_source_initial_reset = false;
@@ -195,7 +195,8 @@ bool validate_lower_inclusion_initial_continuation(
     }
     for (const auto& entry: transitions) {
         const auto& predicate = entry.second;
-        if (EvolutionDetail::lower_flow_predicate_certified(initial_set, predicate))
+        if (predicate.event_kind == EventKind::INVARIANT ||
+            EvolutionDetail::lower_flow_predicate_certified(initial_set, predicate))
             continue;
         if (predicate.event_kind == EventKind::URGENT &&
             EvolutionDetail::classify_initial_guard(initial_set, predicate) ==
@@ -508,12 +509,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         (this->system().inclusion(initial_set.location()) != nullptr ||
          this->system().time_variable(initial_set.location()).has_value() ||
          EvolutionDetail::hybrid_parameter_space(this->system(), initial_set.location()).dimension() != 0u);
-    // Source admission and post-reset target validity share the same
-    // validated invariant certificate. Preserve the native autonomous
-    // geometry path's existing flow policy.
-    bool safely_flowable =
-        !guarded_clocked_lower ||
-        EvolutionDetail::lower_location_invariants_certified(initial_set, transitions);
+    // The common source admission in _process_jumped_set has certified
+    // the original LOWER source before any invariant restriction. Keep
+    // the existing producer-specific initial blocker handling here.
+    bool safely_flowable = true;
 
     // Compute possibly initially active events
     Set<DiscreteEvent> events = transitions.keys();
@@ -715,10 +714,22 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         return;
     }
 
+    // A terminal checkpoint requires no further flow or guard proof,
+    // but it must still be a legal state of its declared mode. Likewise
+    // an immediate reset cannot obtain a witness from an uncertified
+    // invariant intersection. The sufficient whole-source certificate
+    // is identical for every continuous numerical producer. Inconclusive
+    // evidence is not a claim that the original source is impossible.
+    if (semantics == Semantics::LOWER &&
+        !EvolutionDetail::lower_location_invariants_certified(initial_set, transitions)) {
+        result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
+        return;
+    }
+
     if (definitely(time_range.lower_bound() >= final_time)) {
         // At zero remaining horizon, no flow/guard continuation needs
-        // certification. Apply the existing invariants and keep the
-        // resulting constrained slice, which may itself be empty.
+        // certification. The LOWER source invariant proof is already
+        // available; UPPER retains the existing necessary restrictions.
         // The closed horizon includes points at t=T, including a reset that
         // lands exactly there. Retain its invariant-valid slice before any
         // further continuous or discrete evolution.

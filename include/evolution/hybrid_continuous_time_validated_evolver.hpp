@@ -330,6 +330,8 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     //! (including those derived from urgent events),
     //! to give the flowable set
     //! \f$P=\{ x\in I \mid \forall e\in E_{\mathrm{tcp}},\ p_e(x)\leq0\}\f$.
+    //! For LOWER, the caller must already have certified admissibility of
+    //! the original source invariants before any outer restriction.
     virtual Void
         _process_starting_events(const HybridEnclosure& starting_set,
                                  const Map<DiscreteEvent, TransitionData>& transitions,

@@ -5720,3 +5720,44 @@ remain unchanged. This advances A05; A02/A03 source-prefix and geometric
 witness admission, nontrivial partial source restrictions, horizon and
 full-family LOWER closure remain separate open proof obligations.
 Exact-SHA functional CI is required.
+
+
+### A06/C0 — common initial-mode admission before LOWER publication (2 December 2026)
+
+Baseline `83371f4` passed Ubuntu, macOS, Windows, Coverage and Sanitizers.
+Original `main/src/hybrid_evolver.cpp::_process_starting_events` restricts
+the source by invariants before examining immediate transitions. A
+nonempty outward restriction is not, in general, a proof that a known
+actually reached subset survives. The later clocked/inclusion
+`safely_flowable` gate certified invariants only for uninterrupted flow;
+it did not govern immediate clocked equation resets or terminal source
+publication. Inclusion had a further precheck, duplicating the invariant
+obligation.
+
+Move the already established sufficient whole-location invariant proof
+to `_process_jumped_set`, after empty/past-horizon rejection and before
+zero-time, event-count, terminating-event or immediate-reset publication,
+for all continuous LOWER producers. An uncertified invariant causes
+`NO_CONTINUATION`, not an exception or an impossible-source verdict.
+Remove the duplicated invariant check from the inclusion continuation
+precheck and clocked flow gate; keep all existing initial blocker,
+activation, IMPACT, reset, geometric crossing and UPPER rules. In
+particular, termination needs no extra continuation proof, but does need
+a legal source state. The original source certificate is a sufficient
+numerical witness-preservation condition, not a general necessary
+condition: a partially admissible exact initial set can have a real
+legal subset even when the whole-source test fails. Recovering such
+cases requires a separate actual-subset existence/provenance proof,
+not intersection of an arbitrary outward approximation. The new
+gate deliberately does not claim that recovery or general A06 closure.
+
+The regression `test_lower_initial_invariant_admission_across_producers`
+uses x'=1+t and its autonomous clock realization, including singleton
+ODAI, both backends, legal and certainly illegal point sources, zero
+horizon, zero jump budget, immediate URGENT reset and uninterrupted
+positive-time flow. Invalid sources must not publish reached, intermediate
+or final states; positive cases retain exact analytic state/time and
+event history checks. No previous test expectation is relaxed. Exact-SHA
+functional CI is required; native source-prefix and first-contact
+existence, actual-subset feasibility and horizon correlation remain
+separate open obligations.

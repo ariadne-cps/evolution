@@ -113,7 +113,13 @@ class HybridDiscreteTimeEvolverConfiguration<ValidatedTag> : public Configuratio
 //! A transition into an auxiliary-bearing inclusion target installs a
 //! fresh independent arrival input only after applying the source reset. Full input
 //! boxes are attached at the current index; each progression introduces
-//! a new independent input box.
+//! a new independent input box. An already-bound current input belongs
+//! to the supplied joint state/input source and may have a restricted
+//! domain or constraints. Preserve it without widening or resampling,
+//! provided the binding is compatible with the model's declared box.
+//! Completeness is relative to the supplied joint source; the caller's
+//! nonempty reached-subset premise for LOWER applies to that joint set.
+//! Newly allocated input boxes remain full and independent.
 //! LOWER is available through orbit() for equation and bounded-input
 //! inclusion modes. Both semantics use the same validated set-image map;
 //! a full independent input box is preserved at every discrete tick.

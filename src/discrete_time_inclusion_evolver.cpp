@@ -30,6 +30,7 @@
 
 #include <stdexcept>
 
+#include "discrete_time_input_binding.hpp"
 #include "evolution/enclosure.hpp"
 #include "function/function.hpp"
 #include "function/functional.hpp"
@@ -90,23 +91,8 @@ DiscreteTimeInclusionEvolver::OrbitType
             extended.adjoin_parameters(model.inputs(), EnclosureVariableKind::INPUT);
             seed = EnclosureType(extended, model.state_space());
         } else {
-            // A supplied auxiliary-bearing enclosure (e.g. a resumed orbit)
-            // must already bind the input choices for its current index.
-            if (seed.auxiliary_arguments() != EnclosureFunctionArguments::STATE_INPUTS ||
-                seed.auxiliary_parameter_count() != model.number_of_inputs())
-                throw std::invalid_argument("Discrete inclusion resume requires current-input auxiliary binding");
-            SizeType remaining = model.number_of_inputs();
-            const auto domain = seed.parameter_domain();
-            const auto& kinds = seed.variable_kinds();
-            for (SizeType i = kinds.size(); i != 0u && remaining != 0u; --i) {
-                if (kinds[i - 1u] == EnclosureVariableKind::INPUT) {
-                    --remaining;
-                    if (!definitely(subset(domain[i - 1u], model.inputs()[remaining])))
-                        throw std::invalid_argument("Resumed inclusion input is outside its declared box");
-                }
-            }
-            if (remaining != 0u)
-                throw std::invalid_argument("Resumed inclusion is missing current input coordinates");
+            // A supplied joint source retains its current input and history.
+            EvolutionDetail::validate_discrete_current_input_binding(seed, model.inputs());
         }
         seed.set_auxiliary(model.auxiliary_space(), model.auxiliary_function(),
                            EnclosureFunctionArguments::STATE_INPUTS, model.number_of_inputs());

@@ -669,21 +669,31 @@ Void Enclosure::apply_spacetime_evolve_step(ValidatedVectorMultivariateFunction 
 }
 
 Void Enclosure::apply_parameter_evolve_step(ValidatedVectorMultivariateFunction flow, ValidatedScalarMultivariateFunction time) {
+    this->apply_parameter_evolve_step(flow, time, this->_state_function);
+}
+
+Void Enclosure::apply_parameter_evolve_step(
+    ValidatedVectorMultivariateFunction flow, ValidatedScalarMultivariateFunction time,
+    const ValidatedVectorMultivariateFunctionPatch& arguments) {
     ARIADNE_PRECONDITION(flow.result_size() == this->state_dimension());
-    ARIADNE_PRECONDITION_MSG(flow.argument_size() == this->state_dimension() + 1u, "state_dimension=" << this->state_dimension() << ", flow=" << flow);
+    ARIADNE_PRECONDITION(flow.argument_size() == arguments.result_size() + 1u);
+    ARIADNE_PRECONDITION(arguments.domain() == this->parameter_domain());
     ARIADNE_PRECONDITION_MSG(time.argument_size() == this->number_of_parameters(), "number_of_parameters=" << this->number_of_parameters() << ", time=" << time << ", enclosure=" << *this);
-    this->_state_function = compose(flow, join(this->_state_function, this->configuration().function_factory().create(this->_state_function.domain(), time)));
+    this->_state_function = compose(flow, join(arguments, this->configuration().function_factory().create(this->_state_function.domain(), time)));
     this->_time_function = this->_time_function + time;
     this->_dwell_time_function = this->_dwell_time_function + time;
 }
 
 Void Enclosure::apply_finishing_parameter_evolve_step(ValidatedVectorMultivariateFunction flow, ValidatedScalarMultivariateFunction finishing_time) {
-    ARIADNE_PRECONDITION(flow.result_size() == this->state_dimension());
-    ARIADNE_PRECONDITION_MSG(flow.argument_size() == this->state_dimension() + 1u, "state_dimension=" << this->state_dimension() << ", flow=" << flow);
-    ARIADNE_PRECONDITION_MSG(finishing_time.argument_size() == this->number_of_parameters(), "number_of_parameters=" << this->number_of_parameters() << ", finishing_time=" << finishing_time);
+    this->apply_finishing_parameter_evolve_step(flow, finishing_time, this->_state_function);
+}
+
+Void Enclosure::apply_finishing_parameter_evolve_step(
+    ValidatedVectorMultivariateFunction flow, ValidatedScalarMultivariateFunction finishing_time,
+    const ValidatedVectorMultivariateFunctionPatch& arguments) {
+    ARIADNE_PRECONDITION(finishing_time.argument_size() == this->number_of_parameters());
     ValidatedScalarMultivariateFunctionPatch omega = this->configuration().function_factory().create(this->domain(), finishing_time);
-    this->_state_function = compose(flow, join(this->_state_function, omega - this->_time_function));
-    this->_dwell_time_function = this->_dwell_time_function + (omega - this->_time_function);
+    this->apply_parameter_evolve_step(flow, omega - this->_time_function, arguments);
     this->_time_function = omega;
 }
 
@@ -725,25 +735,32 @@ Void Enclosure::apply_spacetime_reach_step(ValidatedVectorMultivariateFunctionPa
 }
 
 Void Enclosure::apply_parameter_reach_step(ValidatedVectorMultivariateFunctionPatch phi, ValidatedScalarMultivariateFunction elps) {
-    // xi'(s,t) = phi(xi(s),t) for t in [0,h] with constraint t<=eps(s) where range(eps) in [0,h]
-    // tau'(s) = tau(s)+t
+    this->apply_parameter_reach_step(phi, elps, this->_state_function);
+}
+
+Void Enclosure::apply_parameter_reach_step(
+    ValidatedVectorMultivariateFunctionPatch phi, ValidatedScalarMultivariateFunction elps,
+    const ValidatedVectorMultivariateFunctionPatch& arguments) {
+    // Compose the local flow with its actual initial argument map. The
+    // arguments may include the source clock and physical parameters;
+    // only the final coordinate is a new elapsed-time parameter.
     ARIADNE_PRECONDITION(phi.result_size() == this->state_dimension());
-    ARIADNE_PRECONDITION(phi.argument_size() == this->state_dimension() + 1);
+    ARIADNE_PRECONDITION(phi.argument_size() == arguments.result_size() + 1u);
+    ARIADNE_PRECONDITION(arguments.domain() == this->parameter_domain());
     ARIADNE_PRECONDITION(elps.argument_size() == this->number_of_parameters());
-    FloatDP h = phi.domain()[phi.result_size()].upper_bound();
-    ExactBoxType parameter_domain = this->parameter_domain();
-    ExactIntervalType time_domain = ExactIntervalType(FloatDP(0, dp), h);
-    ValidatedScalarMultivariateFunctionPatch time_function = this->configuration().function_factory().create_coordinate({time_domain}, 0u);
-    this->_unchecked_new_variable(time_domain, EnclosureVariableKind::TEMPORAL);
-    // The appended temporal coordinate supplies the final flow argument.
-    this->apply_map(phi);
-    ExactBoxType new_domain = this->parameter_domain();
-    ValidatedScalarMultivariateFunctionPatch time_step_function = this->configuration().function_factory().create_coordinate(new_domain, new_domain.size() - 1u);
-    this->_time_function = this->_time_function + time_step_function;
-    this->_dwell_time_function = this->_dwell_time_function + time_step_function;
-    if (phi.domain()[phi.result_size()].lower_bound() < time_domain.upper_bound()) {
-        auto restricted_elps = this->configuration().function_factory().create(parameter_domain, elps);
-        this->new_negative_parameter_constraint(time_step_function - embed(restricted_elps, time_domain));
+    const ExactBoxType parameter_domain = this->parameter_domain();
+    const ExactIntervalType time_domain = phi.domain()[phi.argument_size() - 1u];
+    ARIADNE_PRECONDITION(time_domain.lower_bound() == 0);
+    const auto& factory = this->configuration().function_factory();
+    const auto reach_domain = product(parameter_domain, time_domain);
+    const auto elapsed = factory.create_coordinate(reach_domain, parameter_domain.dimension());
+    auto mapped_flow = compose(phi, join(embed(arguments, time_domain), elapsed));
+    // A reach step is continuous evolution, not a reset. Reuse the
+    // existing parameterised reach kernel to preserve both clocks.
+    this->apply_parameterised_full_reach_step(std::move(mapped_flow));
+    if (time_domain.lower_bound() < time_domain.upper_bound()) {
+        auto restricted_elps = factory.create(parameter_domain, elps);
+        this->new_negative_parameter_constraint(elapsed - embed(restricted_elps, time_domain));
     }
 }
 

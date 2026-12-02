@@ -5812,3 +5812,40 @@ The ordinary-source nonemptiness precondition and treatment of empty
 symbolic enclosures must remain consistent across families; no extra
 general feasibility oracle is required. Do not upgrade the family counts
 until the remaining publication/provenance checks are resolved.
+
+
+### Discrete hybrid common worklist and publication (2 December 2026)
+
+The post-admission audit found that the UPPER scheduler and LOWER
+`explore_lower` duplicated initial equation/inclusion binding, auxiliary
+checks, exact index admission, breadth-first parent-index worklist,
+node budget and reach/intermediate/final projection. These are identical
+structural obligations, just as the continuous hybrid work-item/backend
+machinery is shared by both semantics. Extract the existing discrete
+traversal and projection into the private
+`hybrid_discrete_time_traversal.hpp`, retaining both public typed
+exploration interfaces. UPPER uses its existing certified step executor;
+LOWER passes only independently certified alternatives and applies the
+same map/reset kernels. No LOWER call to the UPPER scheduler or executor
+is introduced. BLOCKED and UNCERTIFIED remain distinct leaf outcomes;
+neither is a horizon result. Keep the existing initial-source admission
+convention and original numerical branch policy unchanged. The integer
+worklist has one index increment per successor, unlike the continuous
+starting-event and real-time integration phases; no new numerical
+algorithm or alternative witness policy is needed.
+
+Extend the existing resumed-index and node-budget regression to compare
+both typed trees' indices, parent references, state images and orbit
+counts for the same event-free equation. Both semantics must reject an
+exhausted hard node budget. Keep all existing tests.
+
+The v7.40 physical-fiber fallback is not a counterpart of a new required
+continuous numerical method. Its original journal explicitly makes the
+induction conditional on a faithful parameterization of actual source
+histories. Parameter coordinate kinds, a feasible outer midpoint and
+constraint satisfaction alone do not prove this correspondence for an
+arbitrary witness-bearing outer enclosure. That provenance obligation
+remains open; this structural refactor neither strengthens nor validates
+the fallback. Stronger general LOWER certification is deferred under the
+binding 2 December priority. Exact-SHA CI is required; the preceding
+`8ca42da` was green on Ubuntu and macOS with three workflows still running.

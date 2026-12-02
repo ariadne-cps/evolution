@@ -141,7 +141,34 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto resumed = copy->orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(resumed.final().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(resumed.final().front().time_range().lower_bound().raw().get_d(), 4.0);
+        // The shared traversal must retain the same absolute indices,
+        // horizon projection and node accounting under both semantics.
+        const auto lower = evolver.explore_lower(shifted, Termination(Integer(2), Integer(4)));
+        const auto upper = evolver.explore(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(lower.nodes.size() == 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower.nodes.size(), upper.nodes.size());
+        for (SizeType i = 0u; i < lower.nodes.size(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(lower.nodes[i].index, upper.nodes[i].index);
+            ARIADNE_TESTING_EXPECT_EQUAL(lower.nodes[i].parent.has_value(), upper.nodes[i].parent.has_value());
+            if (lower.nodes[i].parent) {
+                ARIADNE_TESTING_REQUIRE(upper.nodes[i].parent.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(*lower.nodes[i].parent, *upper.nodes[i].parent);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(lower.nodes[i].enclosure.location(), upper.nodes[i].enclosure.location());
+            ARIADNE_TESTING_PROVE(definitely(subset(
+                cast_exact_box(lower.nodes[i].enclosure.state_bounding_box()),
+                cast_exact_box(upper.nodes[i].enclosure.state_bounding_box()))));
+            ARIADNE_TESTING_PROVE(definitely(subset(
+                cast_exact_box(upper.nodes[i].enclosure.state_bounding_box()),
+                cast_exact_box(lower.nodes[i].enclosure.state_bounding_box()))));
+        }
+        const auto lower_orbit = evolver.orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_orbit.reach().size(), resumed.reach().size());
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_orbit.intermediate().size(), resumed.intermediate().size());
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_orbit.final().size(), resumed.final().size());
         evolver.configuration().set_maximum_nodes(2u);
+        ARIADNE_TESTING_EXPECT_THROWS(std::length_error,
+                                      evolver.orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::LOWER));
         ARIADNE_TESTING_EXPECT_THROWS(std::length_error,
                                       evolver.orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER));
         ARIADNE_TESTING_EXPECT_EQUAL(

@@ -1868,7 +1868,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     }
     }
 
-    Void test_upper_clocked_equation_uses_original_first_entry_time() {
+    Void test_clocked_equation_uses_original_first_entry_time() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), p("p");
         const TimeVariable t;
@@ -1894,29 +1894,31 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                 const auto initial = evolver.enclosure(HybridExactBox(
                     source, RealSpace({x}), ExactBoxType({{0, 0}})));
-                const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::UPPER);
-                bool has_first_entry = false;
-                for (const auto& final: orbit.final()) {
-                    if (final.location() != target || final.previous_events().size() != 1u ||
-                        final.previous_events()[0u] != event ||
-                        final.parameter_domain() != initial.parameter_domain())
-                        continue;
-                    // The original implicit crossing solver eliminates
-                    // local duration. An outer guard intersection would
-                    // leave a new independent temporal parameter.
-                    const auto& continuous = final.continuous_set();
-                    ARIADNE_TESTING_EXPECT_EQUAL(final.state_dimension(), 1u);
-                    ARIADNE_TESTING_EXPECT_EQUAL(continuous.constant_parameter_space(), RealSpace({p}));
-                    const auto parameter = continuous.constant_parameter_function(1u).get(0u);
-                    const auto time_error = final.time_function() - parameter;
-                    const auto state_error = final.state_function()[0u] - parameter - 2;
-                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(time_error.range()),
-                        ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
-                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(state_error.range()),
-                        ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
-                    has_first_entry = true;
+                for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                    const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), semantics);
+                    bool has_first_entry = false;
+                    for (const auto& final: orbit.final()) {
+                        if (final.location() != target || final.previous_events().size() != 1u ||
+                            final.previous_events()[0u] != event ||
+                            final.parameter_domain() != initial.parameter_domain())
+                            continue;
+                        // The original implicit crossing solver eliminates
+                        // local duration. An outer guard intersection would
+                        // leave a new independent temporal parameter.
+                        const auto& continuous = final.continuous_set();
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.state_dimension(), 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(continuous.constant_parameter_space(), RealSpace({p}));
+                        const auto parameter = continuous.constant_parameter_function(1u).get(0u);
+                        const auto time_error = final.time_function() - parameter;
+                        const auto state_error = final.state_function()[0u] - parameter - 2;
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(time_error.range()),
+                            ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(state_error.range()),
+                            ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                        has_first_entry = true;
+                    }
+                    ARIADNE_TESTING_PROVE(has_first_entry);
                 }
-                ARIADNE_TESTING_PROVE(has_first_entry);
             }
     }
 
@@ -3128,7 +3130,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_and_clocked_first_contact_prefix_parity);
-    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_upper_clocked_equation_uses_original_first_entry_time);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_equation_uses_original_first_entry_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_upper_clocked_guard_ignores_carried_but_unused_parameters);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_explicit_time_dynamics_against_autonomous_clock_state);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_odae_odai_certified_event_policy_parity);

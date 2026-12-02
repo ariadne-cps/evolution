@@ -6587,3 +6587,30 @@ The integration dependency now points to merged main 4a94a62
 At this inspection 1738d41 had successful Ubuntu and macOS workflows,
 with the remaining workflows pending. No local build, test execution
 or formatting was performed; exact-SHA functional CI is required.
+
+
+### Remove the equation LOWER compatibility dispatcher (2 December 2026)
+
+The binding reference is main's existing geometric algorithm, not the
+temporary whole-tube bridge. Remove the equation-only LOWER step limit,
+bridge callback and event/uncertain-time dispatch. All equation variants
+now use the original active-event, crossing, timing, guard, reset and
+publication sequence in both semantics; the numerical chart is the
+only distinction between autonomous and clocked/parameterized equations.
+The initial-event whole-tube flow veto is retained only for inclusions,
+not for clocked/parameterized equations. Existing shared source/target
+admission corrections and independent endpoint certificates are retained.
+No new crossing, timing, first-contact or reset algorithm is introduced.
+
+Extend the existing analytic first-entry regression to LOWER as well as
+UPPER, with identical original parameter-domain, clock and state residual
+checks for both backends and both guard layouts. Do not weaken existing
+tests preemptively. If a bridge-specific abstention expectation fails,
+compare the mathematical situation with main and the actual legal
+history before correcting it; a green regression is not itself proof.
+Inclusions still use their numerical tube path and require a separate
+evidence-reuse audit, not a second equation algorithm.
+
+This is a candidate, not a family capability promotion. No local
+build, test execution or formatting was performed. Exact-SHA CI is
+required before concluding F7 closure.

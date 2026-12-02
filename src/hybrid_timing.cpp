@@ -29,6 +29,7 @@
 #include "hybrid_timing.hpp"
 
 #include <iomanip>
+#include <stdexcept>
 
 #include "algebra/vector.hpp"
 #include "function/function.hpp"
@@ -124,8 +125,11 @@ ValidatedScalarMultivariateFunctionPatch select_temporal_evolution(
 /** @brief Test whether the full-step endpoint admits a partial guard crossing. */
 Bool needs_guard_creep(
     const FlowFunctionModel& flow, const HybridEnclosure& initial_set,
+    const ValidatedVectorMultivariateFunctionPatch& physical_flow,
+    const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
     const Map<DiscreteEvent, CrossingData>& crossings,
     const Map<DiscreteEvent, TransitionData>& transitions,
+    const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
     const ValidatedFunctionPatchFactory& patch_factory,
     const FloatDP& step_size, const TimingData& result, Bool allow_creep) {
     LOGGING_SCOPE_CREATE;
@@ -142,7 +146,10 @@ Bool needs_guard_creep(
         LOGGING_PRINTLN("Possible creep step; h=" << step_size);
 
         HybridEnclosure evolve_set = initial_set;
-        evolve_set.apply_fixed_evolve_step(flow, flow.step_size());
+        auto continuous = initial_set.continuous_set();
+        const auto endpoint = partial_evaluate(physical_flow, physical_flow.argument_size() - 1u, flow.step_size());
+        continuous.apply_parameterised_fixed_evolve_step(compose(endpoint, initial_arguments), flow.step_size());
+        evolve_set.replace_continuous_set(continuous);
 
         for (Map<DiscreteEvent, CrossingData>::ConstIterator crossing_iter = crossings.begin();
              crossing_iter != crossings.end(); ++crossing_iter) {
@@ -151,7 +158,8 @@ Bool needs_guard_creep(
             const auto geometry = crossing_iter->second.geometry();
             LOGGING_PRINTLN_AT(1, "Event " << event << ": " << event_kind << ": " << geometry);
             if (event_kind != EventKind::PERMISSIVE) {
-                evolve_set.new_invariant(event, transitions[event].guard_function);
+                evolve_set.new_invariant(event, transitions[event].guard_function,
+                                         transitions[event].source_arguments);
             }
             // FIXME: When using permissive crossings, jumps in the step after the crossing time are lost.
             // A hack to fix this is to only creep on non-permissive events. Check that evolution is correct in this case.
@@ -169,12 +177,12 @@ Bool needs_guard_creep(
 
                     // This event ensures that the evolve set is empty after a full step, so use this.
                     LOGGING_PRINTLN_AT(1, std::setprecision(18) << "crossing_time_range=" << crossing_time_range << ", crossing_time_range .upper_bound()=" << crossing_time_range.upper_bound() << ", step_size=" << step_size);
-                    EffectiveScalarMultivariateFunction guard = transitions[event].guard_function;
+                    EffectiveScalarMultivariateFunction guard = guards[event];
                     ValidatedVectorMultivariateFunctionPatch identity = patch_factory.create_identity(crossing_time.domain());
                     // TODO: Remove use of cast
                     ValidatedScalarMultivariateFunctionPatch step_time = crossing_time * 0 + static_cast<Dyadic>(step_size);
                     LOGGING_PRINTLN_AT(1, "full flow=" << compose(flow, join(identity, step_time)));
-                    LOGGING_PRINTLN_AT(1, "guard range at crossing time=" << compose(guard, compose(flow, join(initial_set.state_function(), compose(crossing_time, initial_set.state_function())))).range());
+                    LOGGING_PRINTLN_AT(1, "guard range at crossing time=" << compose(guard, compose(flow, join(initial_arguments, compose(crossing_time, initial_arguments)))).range());
                     LOGGING_PRINTLN_AT(1, "guard range at crossing time=" << compose(guard, compose(flow, join(identity, crossing_time))).range());
                     LOGGING_PRINTLN_AT(1, "No creep; event " << crossing_iter->first << " completely taken");
                     creep = false;
@@ -215,8 +223,9 @@ Void apply_guard_creep(
     ValidatedScalarMultivariateFunctionPatch& spacial_evolution_time,
     Map<DiscreteEvent, CrossingData>& crossings,
     const Map<DiscreteEvent, TransitionData>& transitions,
-    const FlowFunctionModel& flow, const HybridEnclosure& initial_set,
-    const ContinuousTimeHybridAutomatonInterface& system,
+    const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
+    const FlowFunctionModel& flow,
+    const EffectiveVectorMultivariateFunction& dynamic,
     const EquationSolverInterface& solver,
     const ValidatedFunctionPatchFactory& patch_factory,
     const FloatDP& step_size, SizeType n) {
@@ -233,9 +242,6 @@ Void apply_guard_creep(
 
         // The configured solver is passed in; its fallback remains unchanged.
 
-        HybridEnclosure evolve_set = initial_set;
-        evolve_set.apply_fixed_evolve_step(flow, flow.step_size());
-        EffectiveVectorMultivariateFunction dynamic = system.dynamic_function(initial_set.location());
         ExactBoxType flow_spacial_domain = project(flow.domain(), range(0, flow.argument_size() - 1u));
         ExactIntervalType flow_time_domain = flow.domain()[flow.argument_size() - 1u];
         ValidatedScalarMultivariateFunctionPatch zero_function = factory(flow).create_zero();
@@ -255,7 +261,7 @@ Void apply_guard_creep(
             DiscreteEvent event = crossing_iter->first;
             EventKind event_kind = transitions[event].event_kind;
             const auto geometry = crossing_iter->second.geometry();
-            EffectiveScalarMultivariateFunction guard_function = transitions[event].guard_function;
+            EffectiveScalarMultivariateFunction guard_function = guards[event];
             LOGGING_PRINTLN_AT(1, "Event " << event << ": " << event_kind << ": " << geometry);
             if (event_kind != EventKind::PERMISSIVE) {
                 UpperIntervalType guard_range = compose(guard_function, flow).range();
@@ -346,10 +352,37 @@ TimingData estimate_hybrid_timing(
     const HybridEnclosure& initial_set, const ContinuousTimeHybridAutomatonInterface& system,
     const ValidatedFunctionPatchFactory& patch_factory,
     const EquationSolverInterface& solver, Bool allow_creep, Bool allow_unwind) {
+    Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards;
+    for (const auto& entry: transitions)
+        guards.insert(entry.first, entry.second.guard_function);
+    return estimate_hybrid_timing(final_time, flow, crossings, transitions, initial_set,
+                                  flow, initial_set.state_function(),
+                                  system.dynamic_function(initial_set.location()), guards,
+                                  patch_factory, solver, allow_creep, allow_unwind);
+}
+
+TimingData estimate_hybrid_timing(
+    Real final_time, const FlowFunctionModel& flow,
+    Map<DiscreteEvent, CrossingData>& crossings,
+    const Map<DiscreteEvent, TransitionData>& transitions,
+    const HybridEnclosure& initial_set,
+    const ValidatedVectorMultivariateFunctionPatch& physical_flow,
+    const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
+    const EffectiveVectorMultivariateFunction& dynamic,
+    const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
+    const ValidatedFunctionPatchFactory& patch_factory,
+    const EquationSolverInterface& solver, Bool allow_creep, Bool allow_unwind) {
     // Compute the evolution time for the given step.
     LOGGING_SCOPE_CREATE;
 
     const SizeType n = flow.result_size();
+    if (flow.argument_size() != n + 1u ||
+        physical_flow.domain() != flow.domain() ||
+        physical_flow.result_size() != initial_set.state_dimension() ||
+        initial_arguments.result_size() != n ||
+        initial_arguments.domain() != initial_set.parameter_domain() ||
+        dynamic.argument_size() != n || dynamic.result_size() != n)
+        throw std::invalid_argument("Incompatible equation timing chart");
     const FloatDP step_size = flow.domain()[flow.domain().size() - 1].upper_bound();
     const FloatDPBounds final_time_bounds(final_time, dp);
 
@@ -357,26 +390,23 @@ TimingData estimate_hybrid_timing(
     result.step_size = flow.step_size();
     result.final_time = final_time;
 
-    ExactBoxType state_domain = cast_exact_box(initial_set.state_bounding_box());
-    ExactIntervalType time_domain = cast_exact_interval(initial_set.time_range() + ExactIntervalType(timing_zero, step_size));
-    ExactBoxType statetime_domain = product(state_domain, time_domain);
+    // The spatial factor in the original timing formula is a function
+    // of the initial numerical chart, not only the physical state.
+    // Keep the separate scheduling-clock argument of the original
+    // formula; at composition it is the very same source clock map,
+    // not another independent enclosure coordinate.
+    const ExactBoxType state_domain = flow.space_domain();
+    const ExactIntervalType time_domain = cast_exact_interval(initial_set.time_range() + ExactIntervalType(timing_zero, step_size));
+    const ExactBoxType statetime_domain = product(state_domain, time_domain);
 
-    // ValidatedVectorMultivariateFunctionPatch space_coordinates=patch_factory.create_identity(space_domain);
     ValidatedScalarMultivariateFunctionPatch time_coordinate = patch_factory.create_coordinate(statetime_domain, n);
     ValidatedScalarMultivariateFunctionPatch time_identity = patch_factory.create_coordinate({time_domain}, 0);
 
     result.evolution_time_domain = ExactIntervalType(timing_zero, step_size);
     result.evolution_time_coordinate = patch_factory.create_coordinate({result.evolution_time_domain}, 0);
 
-    ExactBoxType flow_state_domain = ExactBoxType(project(flow.domain(), range(0, n)));
-    if (!subset(state_domain, flow_state_domain)) {
-        ARIADNE_WARN(std::setprecision(17) << "Bounding box " << state_domain << " is not subset of the flow spacial domain " << flow_state_domain);
-        state_domain = hull(state_domain, flow_state_domain);
-    }
-
     // NOTE: The starting time function may be negative or greater than the final time
     // over part of the parameter domain.
-    const ValidatedVectorMultivariateFunctionPatch& starting_state_function = initial_set.state_function();
     const ValidatedScalarMultivariateFunctionPatch& starting_time_function = initial_set.time_function();
     UpperIntervalType starting_time_range = initial_set.time_range();
     UpperIntervalType remaining_time_range = final_time_bounds - starting_time_range;
@@ -390,9 +420,10 @@ TimingData estimate_hybrid_timing(
     ValidatedScalarMultivariateFunctionPatch spacial_evolution_time = patch_factory.create_constant(state_domain, FloatDP(step_size));
 
     const Bool creep = needs_guard_creep(
-        flow, initial_set, crossings, transitions, patch_factory, step_size, result, allow_creep);
-    apply_guard_creep(creep, result, spacial_evolution_time, crossings, transitions,
-                      flow, initial_set, system, solver, patch_factory, step_size, n);
+        flow, initial_set, physical_flow, initial_arguments, crossings, transitions, guards,
+        patch_factory, step_size, result, allow_creep);
+    apply_guard_creep(creep, result, spacial_evolution_time, crossings, transitions, guards,
+                      flow, dynamic, solver, patch_factory, step_size, n);
 
     // TODO: Remove use of cast
     ValidatedScalarMultivariateFunctionPatch evolution_time = embed(spacial_evolution_time, time_domain) * embed(state_domain, temporal_evolution_time / static_cast<Dyadic>(step_size));
@@ -402,8 +433,9 @@ TimingData estimate_hybrid_timing(
     LOGGING_PRINTLN_AT(1, "finishing_time=" << (finishing_time));
     result.spacetime_dependent_evolution_time = evolution_time;
     result.spacetime_dependent_finishing_time = finishing_time;
-    result.parameter_dependent_evolution_time = unchecked_compose(evolution_time, join(starting_state_function, starting_time_function));
-    result.parameter_dependent_finishing_time = unchecked_compose(finishing_time, join(starting_state_function, starting_time_function));
+    const auto scheduling_arguments = join(initial_arguments, starting_time_function);
+    result.parameter_dependent_evolution_time = unchecked_compose(evolution_time, scheduling_arguments);
+    result.parameter_dependent_finishing_time = unchecked_compose(finishing_time, scheduling_arguments);
 
     apply_clock_unwinding(result, crossings, initial_set, starting_time_function,
                           starting_time_range, step_size, patch_factory, allow_unwind);

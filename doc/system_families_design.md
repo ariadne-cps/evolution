@@ -6395,3 +6395,47 @@ functional jobs and three in progress. The connector returned
 no check runs for 478301d, 76da5ab or 0b3c4a4 in this inspection.
 No local compilation, test execution or formatting was performed.
 Do not promote capability counts until exact-SHA functional CI.
+
+
+### Main-first timing on the equation numerical chart (2 December 2026)
+
+The native timing algorithm already selects the temporal horizon,
+guard-dependent creep, and clock unwinding. Generalize its
+representation, not its policy. The original autonomous entry point
+delegates with its state chart, original field, and guards. The new
+entry point receives the lifted chart flow/field/guards from the
+preceding crossing refactor, the original physical flow, and the
+correlated initial numerical argument map. The original partial
+crossing query uses the physical endpoint and the original transition
+argument layout; the implicit creep equation and its Lie derivative
+use the lifted chart. No synthetic physical state, extra integration,
+or new event admission is introduced.
+
+The spatial timing factor uses the certified full initial chart domain
+(the same domain already used by the creep solver). The original
+separate scheduling-clock argument in the spacetime timing formula
+is retained, and composed with the actual source clock map. In a
+clocked chart this is a repeated numerical argument, not an
+independent enclosure variable: both refer to the same t(s). The
+duration and finishing maps retain their original parameter domain.
+Preserve the original step kinds, finishing kinds, creep alpha,
+15/16 maximum, crossing retirement on successful solve only, and
+clock-unwind formula. Remove the unused endpoint computation in
+apply_guard_creep; the actual endpoint test remains in needs_guard_creep.
+
+Extend the component suite with an analytic clocked physical flow
+x'=t+p, y'=0, correlated t0=2+x0, p in [1/4,1/2]. Verify the exact
+horizon duration/finishing maps, original no-crossing unwinding to
+min(t0)+h, and the original creep decision on a partial URGENT crossing
+g=t-p-2.625. Check that the duration is positive and shorter than h,
+the absolute clock is the source clock plus duration, and the physical
+state space and source parameter domain are not modified. No existing
+test expectation or solver setting is changed.
+
+The clocked equation dispatcher is not switched yet: native flow
+guard and jump candidate handlers must consume the same chart
+certificates and physical projection before end-to-end migration.
+No capability promotion. The de591d7 functional check list now
+reports 18/18 successful jobs; no check runs were returned for
+478301d, 76da5ab, 0b3c4a4 or 6a10c1a on this inspection. The
+candidate is not locally compiled, tested or formatted.

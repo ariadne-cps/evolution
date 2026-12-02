@@ -508,19 +508,12 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         (this->system().inclusion(initial_set.location()) != nullptr ||
          this->system().time_variable(initial_set.location()).has_value() ||
          EvolutionDetail::hybrid_parameter_space(this->system(), initial_set.location()).dimension() != 0u);
-    bool safely_flowable = true;
-    if (guarded_clocked_lower) {
-        // Restricting an UPPER source to an invariant does not prove
-        // that the restricted set still contains a LOWER witness.
-        for (const auto& entry: transitions) {
-            const auto& predicate = entry.second;
-            if (predicate.event_kind == EventKind::INVARIANT &&
-                !definitely(initial_set.range_of(predicate.guard_function,
-                                                 predicate.source_arguments)
-                                .upper_bound() <= 0))
-                safely_flowable = false;
-        }
-    }
+    // Source admission and post-reset target validity share the same
+    // validated invariant certificate. Preserve the native autonomous
+    // geometry path's existing flow policy.
+    bool safely_flowable =
+        !guarded_clocked_lower ||
+        EvolutionDetail::lower_location_invariants_certified(initial_set, transitions);
 
     // Compute possibly initially active events
     Set<DiscreteEvent> events = transitions.keys();

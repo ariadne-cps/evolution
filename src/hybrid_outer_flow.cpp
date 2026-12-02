@@ -37,23 +37,6 @@
 
 namespace Ariadne::EvolutionDetail {
 
-// This is the SAME hybrid event policy used by the UPPER flow, applied
-// as a sufficient whole-enclosure condition for LOWER uninterrupted
-// progression. Guard intersections of outer LOWER enclosures cannot
-// be used to pick a favourable source subset or to invent a reset.
-bool lower_flow_predicate_certified(
-    const HybridEnclosure& enclosure, const TransitionData& transition) {
-    if (transition.event_kind == EventKind::PERMISSIVE)
-        return true; // An optional jump never blocks uninterrupted flow.
-    const auto bounds = enclosure.range_of(
-        transition.guard_function, transition.source_arguments);
-    if (transition.event_kind == EventKind::INVARIANT)
-        return definitely(bounds.upper_bound() <= 0);
-    if (transition_policy(transition.event_kind).blocks_flow)
-        return definitely(bounds.upper_bound() < 0);
-    return false;
-}
-
 bool lower_flow_step_certified(
     const HybridEnclosure& initial, const AppliedIntegrationStep& applied,
     const Map<DiscreteEvent, TransitionData>& transitions) {
@@ -74,13 +57,8 @@ namespace {
 bool lower_target_invariants_certified(
     const ContinuousTimeHybridAutomatonInterface& system,
     const HybridEnclosure& reset, DiscreteLocation target) {
-    for (const auto& entry: outer_flow_transitions(system, target)) {
-        const auto& predicate = entry.second;
-        if (predicate.event_kind == EventKind::INVARIANT &&
-            !lower_flow_predicate_certified(reset, predicate))
-            return false;
-    }
-    return true;
+    return lower_location_invariants_certified(
+        reset, outer_flow_transitions(system, target));
 }
 } // namespace
 
@@ -162,10 +140,7 @@ bool try_publish_lower_certified_crossings(
                 const auto& other = other_entry.second;
                 if (!transition_policy(other.event_kind).blocks_flow)
                     continue;
-                const auto range = tube.range_of(other.guard_function, other.source_arguments);
-                bool safe = other.event_kind == EventKind::INVARIANT
-                              ? definitely(range.upper_bound() <= 0)
-                              : definitely(range.upper_bound() < 0);
+                bool safe = lower_flow_predicate_certified(tube, other);
                 if (!safe) {
                     // Before the FIRST zero of the selected guard g_a, its
                     // value is strictly negative. A whole-tube proof that

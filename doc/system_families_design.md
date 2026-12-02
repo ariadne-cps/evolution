@@ -5573,7 +5573,7 @@ exact-SHA compilation, semantic regressions and five CI workflows.
 
 ## newevolution — Priority correction: finish validated LOWER 8/8 before optimizations (30 November 2026)
 
-**Binding development priority.** The remaining goal is complete validated LOWER semantics across all eight native families. F1–F4 are the accepted ordinary baseline; F5–F8 are currently partial and must be completed over the full applicable situation matrix (continuous HC01–HC26, discrete HD01–HD23) with analytic positive/negative reachability proofs and five functional CI workflows. Improve or generalize the **original algorithms present on `main`** for the relevant mathematical cases, independent of changed names or file layout. Do not divert work into isolated optimizations, additional symbolic equality checks, special-case numerical tests or cosmetic deduplication before functional closure. The v7.56 symbolic-identity fallback is allowed to remain as an exception, not as the model for future development. Fix CI regressions without weakening behavior, then close F7, F8, F5 and F6 with a per-situation ledger; promote each family only once all its declared supported cases are proved and tested. Keep UPPER 8/8, original dynamics, input-history and parameter provenance intact. The normative matrix and continuous reuse audit have been updated to reflect this priority. This commit is documentation-only.
+**Binding development priority.** The remaining goal is complete validated LOWER semantics across all eight native families. F1–F4 are the accepted ordinary baseline; F5–F8 are currently partial and must be completed over the full applicable situation matrix (continuous HC01–HC26, discrete HD01–HD23) with analytic positive/negative reachability proofs and five functional CI workflows. Improve or generalize the **original algorithms present on `main`** for the relevant mathematical cases, independent of changed names or file layout. Do not divert work into isolated optimizations, additional symbolic equality checks, special-case numerical tests or cosmetic deduplication before functional closure. The v7.56 symbolic-identity fallback was subsequently removed; it is not an allowed decision procedure. Fix CI regressions without weakening behavior, then close F7, F8, F5 and F6 with a per-situation ledger; promote each family only once all its declared supported cases are proved and tested. Keep UPPER 8/8, original dynamics, input-history and parameter provenance intact. The normative matrix and continuous reuse audit have been updated to reflect this priority. This commit is documentation-only.
 
 
 ## newevolution — Validated LOWER early stop (30 November 2026)
@@ -5643,3 +5643,43 @@ After the two-ODAE positive differential gate, extend its unchanged
 The test preserves validated LOWER/UPPER, flat/tree, guard-contact and
 no-event prefix checks; it does not change A02/A03 policy or relax the
 original numerical expectations. CI at the exact new SHA remains required.
+
+
+### A02/A03 — shared sufficient invariant and inactive-blocker evidence (2 December 2026)
+
+**Baseline:** exact SHA `7dc9945` is green on Ubuntu, macOS, Windows,
+Coverage and Sanitizers. The new
+`test_explicit_time_dynamics_against_autonomous_clock_state` compares
+`x'=1+t` with `x'=1+z, z'=1`, including both singleton-input ODAI
+variants, both semantics and backends. It checks the analytic prefix
+`x(1/32)=65/2048` and the time-triggered reset `x=2+129/8192`
+at `t=1/64`. The older unused-clock test checks routing rather
+than nonautonomous dynamics.
+
+**Mathematical criterion / numerical implementation:** an invariant on an
+entire reached enclosure is sufficiently certified by a validated
+nonpositive upper bound, whether at source admission, over a continuous
+prefix, at a competitor exclusion check or after a reset. A mandatory
+flow blocker uses the existing strict negative bound, and PERMISSIVE
+does not block flow. These are sufficient tests, not complete decision
+procedures, and do not replace first-entry or geometric maximum evidence.
+
+**Code:** move the existing `lower_flow_predicate_certified` implementation
+unchanged to `hybrid_transition_handlers`. Reuse it for whole-tube
+competitor exclusion, with the original strict/nonstrict separation
+fallback unchanged. Share the invariant conjunction through
+`lower_location_invariants_certified` at guarded clocked/inclusion
+source admission and outer-flow reset-target validation. The native
+main-derived first-entry, curvature, guard-restriction and timing
+algorithms are unchanged; the native path's distinct source admission
+and target witness proof obligations remain open. No broader promotion
+of LOWER or change to UPPER is intended.
+
+**Tests:** `test_shared_lower_invariant_and_blocker_certificates` checks
+strict versus closed numerical boundary certificates, valid, violated and
+inconclusive invariant ranges, conjunctions, and that non-invariant guards
+do not enter the location-invariant conjunction. Existing positive and
+negative tests remain unchanged. No general effective-expression identity
+decision is introduced. This is a limited consolidation of equivalent
+sufficient evidence, not closure of A02/A03/A05, or of any hybrid LOWER
+family. Exact-SHA functional CI is required.

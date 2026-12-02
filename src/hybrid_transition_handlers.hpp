@@ -46,6 +46,20 @@ struct HybridTransitionPolicy {
 
 HybridTransitionPolicy transition_policy(EventKind);
 
+/** @brief Sufficient validated certificate for an uninterrupted LOWER
+ *  prefix. Invariants require g<=0; mandatory guards require g<0.
+ *  PERMISSIVE resets never block uninterrupted flow.
+ *  Failure to certify is not a proof of impossibility.
+ */
+bool lower_flow_predicate_certified(const HybridEnclosure&, const TransitionData&);
+
+/** @brief Certify every invariant on the original source or reset image.
+ *  No intersection is performed to manufacture a LOWER witness.
+ *  Nonempty reachability, event order and time are separate obligations.
+ */
+bool lower_location_invariants_certified(
+    const HybridEnclosure&, const Map<DiscreteEvent, TransitionData>&);
+
 /** @brief Apply the original ODAE jump guard to an already computed reach set.
  *  Structured autonomous flow, clocked equation and inclusion producers use
  *  different validated numerical maps, but the event-side restriction is

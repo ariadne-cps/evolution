@@ -403,6 +403,45 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             classify_initial_guard(scenario.initial, partial), Semantics::UPPER));
     }
 
+    void test_shared_lower_invariant_and_blocker_certificates() {
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {-0.25_x, 0.25_x},
+                                         {      0,      0}
+        }), Dyadic(0.25_x));
+        const auto safe = scenario.transition(EventKind::INVARIANT, scenario.x - 1);
+        const auto partial = scenario.transition(EventKind::INVARIANT, scenario.x);
+        const auto violated = scenario.transition(EventKind::INVARIANT, scenario.x + 1);
+        const auto boundary = scenario.transition(EventKind::INVARIANT, RealExpression(0));
+        const auto optional = scenario.transition(EventKind::PERMISSIVE, scenario.x + 1);
+        const auto inactive = scenario.transition(EventKind::URGENT, scenario.x - 1);
+        const auto urgent_boundary = scenario.transition(EventKind::URGENT, RealExpression(0));
+
+        // Closed source/target invariants admit a proven zero bound.
+        // Mandatory flow blockers keep their existing strict test.
+        ARIADNE_TESTING_PROVE(lower_flow_predicate_certified(scenario.initial, safe));
+        ARIADNE_TESTING_PROVE(lower_flow_predicate_certified(scenario.initial, boundary));
+        ARIADNE_TESTING_PROVE(lower_flow_predicate_certified(scenario.initial, optional));
+        ARIADNE_TESTING_PROVE(lower_flow_predicate_certified(scenario.initial, inactive));
+        ARIADNE_TESTING_PROVE(!lower_flow_predicate_certified(scenario.initial, urgent_boundary));
+        ARIADNE_TESTING_PROVE(!lower_flow_predicate_certified(scenario.initial, partial));
+        ARIADNE_TESTING_PROVE(!lower_flow_predicate_certified(scenario.initial, violated));
+
+        Map<DiscreteEvent, TransitionData> constraints;
+        ARIADNE_TESTING_PROVE(lower_location_invariants_certified(scenario.initial, constraints));
+        constraints.insert(DiscreteEvent("safe"), safe);
+        constraints.insert(DiscreteEvent("boundary"), boundary);
+        constraints.insert(DiscreteEvent("optional"), optional);
+        constraints.insert(DiscreteEvent("urgent"), urgent_boundary);
+        ARIADNE_TESTING_PROVE(lower_location_invariants_certified(scenario.initial, constraints));
+        auto invalid = constraints;
+        invalid.insert(DiscreteEvent("violated"), violated);
+        ARIADNE_TESTING_PROVE(!lower_location_invariants_certified(scenario.initial, invalid));
+        constraints.insert(DiscreteEvent("partial"), partial);
+        ARIADNE_TESTING_PROVE(!lower_location_invariants_certified(scenario.initial, constraints));
+        // No constraint or favorable subbox is introduced by certification.
+        ARIADNE_TESTING_EXPECT_EQUAL(scenario.initial.number_of_constraints(), 0u);
+    }
+
     void test_unresolved_geometry_preserves_upper_lower_rules() {
         LinearGuardScenario scenario(ExactBoxType({
                                          {-1, -0.5_x},
@@ -934,6 +973,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_native_progress_invariant_adapter_preserves_main);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_initial_guard_activation_classifies_the_complete_source);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shared_source_guard_matches_continuous_activation);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shared_lower_invariant_and_blocker_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unresolved_geometry_preserves_upper_lower_rules);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_split_keeps_primary_and_additional_branch_order);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_full_steps_use_independent_endpoint_and_keep_hybrid_metadata);

@@ -151,7 +151,7 @@ A test passing in one path is **not** mathematical evidence of parity. In partic
 
 ## Functional closure priority (binding)
 
-The implementation objective is **LOWER completeness in F5, F6, F7 and F8**, thereby bringing the eight-family matrix to 8/8. This goal takes precedence over micro-optimizations of validated predicates, symbolic equality special cases, speculative architecture rewrites and proliferation of stronger but isolated certificates. The current symbolic-identity fallback for the closed-invariant v7.56 case may stay; the original `main/src/hybrid_evolver.cpp` uses no such symbolic simplification, and this exception must not be copied as an optimization strategy.
+The implementation objective is **LOWER completeness in F5, F6, F7 and F8**, thereby bringing the eight-family matrix to 8/8. This goal takes precedence over micro-optimizations of validated predicates, symbolic equality special cases, speculative architecture rewrites and proliferation of stronger but isolated certificates. The v7.56 symbolic-identity fallback was removed; effective-expression equality is not a general numerical decision procedure. The original `main/src/hybrid_evolver.cpp` uses no such fallback.
 
 The reference for an equivalent event case is the **original numerical/event algorithm on `main`**, irrespective of changed file, function or class names on `newevolution`. Generalization for explicit time, constant parameters and bounded input histories should preserve its case coverage and mathematical mechanism. A refactor is justified **when required to achieve functional parity or soundness**, not for aesthetic consolidation before full LOWER. Exact-SHA CI regressions remain blockers.
 
@@ -426,3 +426,43 @@ certifier, not proof that all enclosures have identical widths and not
 closure of A02/A03. The nondegenerate-input scenarios remain in the
 original inclusion tests. Validate the exact SHA on all functional CI
 workflows before calling this parity case accepted.
+
+
+### A02/A03 — shared sufficient invariant and inactive-blocker evidence (2 December 2026)
+
+**Baseline:** exact SHA `7dc9945` is green on Ubuntu, macOS, Windows,
+Coverage and Sanitizers. The new
+`test_explicit_time_dynamics_against_autonomous_clock_state` compares
+`x'=1+t` with `x'=1+z, z'=1`, including both singleton-input ODAI
+variants, both semantics and backends. It checks the analytic prefix
+`x(1/32)=65/2048` and the time-triggered reset `x=2+129/8192`
+at `t=1/64`. The older unused-clock test checks routing rather
+than nonautonomous dynamics.
+
+**Mathematical criterion / numerical implementation:** an invariant on an
+entire reached enclosure is sufficiently certified by a validated
+nonpositive upper bound, whether at source admission, over a continuous
+prefix, at a competitor exclusion check or after a reset. A mandatory
+flow blocker uses the existing strict negative bound, and PERMISSIVE
+does not block flow. These are sufficient tests, not complete decision
+procedures, and do not replace first-entry or geometric maximum evidence.
+
+**Code:** move the existing `lower_flow_predicate_certified` implementation
+unchanged to `hybrid_transition_handlers`. Reuse it for whole-tube
+competitor exclusion, with the original strict/nonstrict separation
+fallback unchanged. Share the invariant conjunction through
+`lower_location_invariants_certified` at guarded clocked/inclusion
+source admission and outer-flow reset-target validation. The native
+main-derived first-entry, curvature, guard-restriction and timing
+algorithms are unchanged; the native path's distinct source admission
+and target witness proof obligations remain open. No broader promotion
+of LOWER or change to UPPER is intended.
+
+**Tests:** `test_shared_lower_invariant_and_blocker_certificates` checks
+strict versus closed numerical boundary certificates, valid, violated and
+inconclusive invariant ranges, conjunctions, and that non-invariant guards
+do not enter the location-invariant conjunction. Existing positive and
+negative tests remain unchanged. No general effective-expression identity
+decision is introduced. This is a limited consolidation of equivalent
+sufficient evidence, not closure of A02/A03/A05, or of any hybrid LOWER
+family. Exact-SHA functional CI is required.

@@ -54,10 +54,14 @@ Bool has_full_input_fiber_coordinates(const Enclosure& source) {
     return true;
 }
 
-// The physical parameter midpoint is a sufficient candidate, never an
-// input sample. The fiber contains EVERY admissible input history.
+// Keep the original physical midpoint across map/reset images and across
+// reductions of the same parameterization. A reduced outer box can contain
+// spurious boundary histories and is not a new source of physical witnesses.
+// Discrete images preserve these parameter axes and append fresh INPUT axes.
+// Use every original input interval; a contracted input hull is not a new
+// full input box. The existing feasibility check below must still succeed.
 ExactBoxType full_input_witness_fiber(const Enclosure& source) {
-    const ExactBoxType domain = source.reduced_domain();
+    const ExactBoxType domain = source.parameter_domain();
     const auto midpoint = domain.midpoint();
     const auto& kinds = source.variable_kinds();
     return ExactBoxType(domain.dimension(), [&](SizeType i) {
@@ -133,7 +137,7 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
 
     const Enclosure& continuous = source.continuous_set();
     if (!has_full_input_fiber_coordinates(continuous) ||
-        !definitely(continuous.reduced_domain().is_bounded()))
+        !definitely(continuous.parameter_domain().is_bounded()))
         return certified;
 
     const ExactBoxType fiber = full_input_witness_fiber(continuous);

@@ -308,6 +308,35 @@ HybridTransitionPolicy transition_policy(EventKind event) {
     }
 }
 
+// This is the SAME hybrid event policy used by the UPPER flow, applied
+// as a sufficient whole-enclosure condition for LOWER uninterrupted
+// progression. Guard intersections of outer LOWER enclosures cannot
+// be used to pick a favourable source subset or to invent a reset.
+bool lower_flow_predicate_certified(
+    const HybridEnclosure& enclosure, const TransitionData& transition) {
+    if (transition.event_kind == EventKind::PERMISSIVE)
+        return true; // An optional jump never blocks uninterrupted flow.
+    const auto bounds = enclosure.range_of(
+        transition.guard_function, transition.source_arguments);
+    if (transition.event_kind == EventKind::INVARIANT)
+        return definitely(bounds.upper_bound() <= 0);
+    if (transition_policy(transition.event_kind).blocks_flow)
+        return definitely(bounds.upper_bound() < 0);
+    return false;
+}
+
+bool lower_location_invariants_certified(
+    const HybridEnclosure& enclosure,
+    const Map<DiscreteEvent, TransitionData>& transitions) {
+    for (const auto& entry: transitions) {
+        const auto& transition = entry.second;
+        if (transition.event_kind == EventKind::INVARIANT &&
+            !lower_flow_predicate_certified(enclosure, transition))
+            return false;
+    }
+    return true;
+}
+
 HybridFlowGuardCapability flow_guard_capability(const CrossingData& crossing, Semantics semantics) {
     validate_semantics(semantics);
     if (crossing.crossing_time() != nullptr)

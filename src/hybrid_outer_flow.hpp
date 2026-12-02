@@ -32,15 +32,10 @@
 #include <cstdint>
 
 #include "evolution/hybrid_continuous_time_evolver.hpp"
+#include "hybrid_transition_handlers.hpp"
 
 namespace Ariadne::EvolutionDetail {
 struct AppliedIntegrationStep;
-/** @brief Sufficient whole-enclosure certificate for an uninterrupted LOWER flow.
- *  Invariants require g<=0; URGENT/PROGRESS/IMPACT require g<0.
- *  Optional PERMISSIVE resets never block the no-jump behavior.
- */
-bool lower_flow_predicate_certified(const HybridEnclosure&, const TransitionData&);
-
 /** @brief Apply the common LOWER flow certificate to every complete reach tube. */
 bool lower_flow_step_certified(
     const HybridEnclosure&, const AppliedIntegrationStep&, const Map<DiscreteEvent, TransitionData>&);

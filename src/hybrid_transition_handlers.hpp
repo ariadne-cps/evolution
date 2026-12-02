@@ -60,6 +60,54 @@ bool lower_flow_predicate_certified(const HybridEnclosure&, const TransitionData
 bool lower_location_invariants_certified(
     const HybridEnclosure&, const Map<DiscreteEvent, TransitionData>&);
 
+/** @brief Validate the continuous hybrid event kinds.
+ *  UPPER may produce conservative candidates. LOWER requires independent
+ *  flow/reset certificates; event-kind admission alone proves no crossing
+ *  or impact direction for arbitrary measurable inputs.
+ */
+Void validate_outer_event_kinds(const ContinuousTimeHybridAutomatonInterface&, DiscreteLocation);
+
+/** @brief Select the source of the PROGRESS indicator without changing
+ *  event semantics or geometric crossing rules. The original autonomous
+ *  ODAE path may read invariant_function for a PROGRESS event exposed by
+ *  an invariant-backed system adapter; it need not have a guard_function.
+ */
+enum class HybridProgressIndicatorSource : std::uint8_t {
+    GUARD,
+    INVARIANT
+};
+
+/** @brief Common extraction of guard/reset data, before attaching optional geometric evidence. */
+Map<DiscreteEvent, TransitionData> outer_flow_transitions(
+    const ContinuousTimeHybridAutomatonInterface&, DiscreteLocation,
+    HybridProgressIndicatorSource progress_source = HybridProgressIndicatorSource::GUARD);
+
+/** @brief Intersect a state enclosure with necessary invariant conditions.
+ *  Applied to both reach and endpoint of an UPPER outer step. This is
+ *  a sound outer filter, not a certification of pathwise invariant satisfaction
+ *  and not a first-contact or event-time calculation.
+ */
+Void apply_state_invariants(HybridEnclosure&, const Map<DiscreteEvent, TransitionData>&);
+
+/** @brief Sufficient whole-reset target-invariant certificate for LOWER.
+ *  Read only INVARIANT predicates, using the target's actual argument
+ *  layout; unrelated outgoing guards or resets are not proof obligations.
+ *  No intersection, selection of an outer subset, or claim about the
+ *  source first-contact certificate is made.
+ */
+bool lower_target_invariants_certified(
+    const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure& reset);
+
+/** @brief Apply the original reset to an already admitted candidate.
+ *  LOWER additionally requires the existing whole-image target invariant
+ *  certificate. The caller supplies source/contact/time evidence and
+ *  retains its original reach/intermediate/transition publication policy.
+ *  On false the mutated candidate must not be published as a successor.
+ */
+bool apply_admitted_transition_reset(
+    const ContinuousTimeHybridAutomatonInterface&, HybridEnclosure&,
+    const TransitionData&, Semantics);
+
 /** @brief Apply the original ODAE jump guard to an already computed reach set.
  *  Structured autonomous flow, clocked equation and inclusion producers use
  *  different validated numerical maps, but the event-side restriction is

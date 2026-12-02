@@ -535,14 +535,12 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                         // source whose whole activation has not been certified.
                         LOGGING_PRINTLN_AT(1, event << ": " << transition.event_kind << ", immediate");
                         result.record_reach(immediate_jump_set);
-                        EvolutionDetail::apply_transition_reset(immediate_jump_set, transition);
+                        const bool admitted = EvolutionDetail::apply_admitted_transition_reset(
+                            this->system(), immediate_jump_set, transition, semantics);
                         LOGGING_PRINTLN_AT(1, "immediate_jump_set=" << immediate_jump_set);
-                        // Preserve the certified pre-reset reach contribution,
-                        // but do not publish an unproved LOWER target.
-                        // A rejected mandatory reset must still block flow.
-                        if (semantics != Semantics::LOWER ||
-                            EvolutionDetail::lower_target_invariants_certified(
-                                this->system(), immediate_jump_set)) {
+                        // Preserve the pre-reset reach contribution, but
+                        // never publish an unproved LOWER target.
+                        if (admitted) {
                             result.record_intermediate(immediate_jump_set);
                             const auto resolution = policy.blocks_flow &&
                                                             activation == EvolutionDetail::HybridInitialGuardActivation::FULL_SOURCE
@@ -1166,14 +1164,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                 const DiscreteLocation& target = transitions[event].target;
                 LOGGING_PRINTLN_AT(2, "target=" << target << ", auxiliary_space=" << this->system().continuous_auxiliary_space(target) << ", auxiliary_function=" << this->system().auxiliary_function(target));
                 const TransitionData& transition = transitions[event];
-                EvolutionDetail::apply_transition_reset(_jump_set, transition);
-                // The original geometric proof of a first contact or an
-                // optional activation does not also prove target validity.
-                // Reuse the same sufficient whole-image certificate as the
-                // clocked/inclusion path before any LOWER successor.
-                if (semantics == Semantics::LOWER &&
-                    !EvolutionDetail::lower_target_invariants_certified(
-                        this->system(), _jump_set))
+                if (!EvolutionDetail::apply_admitted_transition_reset(
+                        this->system(), _jump_set, transition, semantics))
                     continue;
                 result.transition_to(_jump_set, event, transition.event_kind, crossings[event].summary());
                 _step_data.events.insert(event);

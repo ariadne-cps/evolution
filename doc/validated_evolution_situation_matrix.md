@@ -975,3 +975,57 @@ test. Defer stronger numerical certificates. Functional validation
 of the new SHA is mandatory; no local build, tests or formatting
 were executed. Keep capability counts unchanged until CI and the
 remaining lineage audit are complete.
+
+
+### Main-first crossing cleanup: keep evidence separate from reset admission (2 December 2026)
+
+Reference main is `a32d9be`: its original `_compute_crossings` obtains
+first and second Lie derivatives, implicit crossing/critical times and
+maximum geometry on a structured state-only autonomous flow. The
+current `analyze_crossings` preserves that algorithm. Clocked equation
+integration instead supplies [state, source-clock, physical parameter]
+arguments and local duration, and selected inclusion maps may carry
+fresh input axes; a box-only inclusion has no differentiable local
+flow patch at all. Applying the autonomous implicit solver to those
+objects without adapting their argument map would not be a refactor.
+Keep the original geometric algorithm unchanged; no new numerical
+certificate is introduced, and no existing certificate is strengthened.
+
+The existing whole-tube sign and competing-guard separation check was
+embedded in `try_publish_lower_certified_crossings`. Move the exact
+predicate to the existing crossing-analysis module as
+`certify_tube_first_contact`. It returns evidence only, not a jump or
+an event-priority decision. The caller retains the original event-kind
+and horizon checks, boundary candidate and publication. This separates
+the genuinely different numerical evidence from the original hybrid
+reset operation. It does not prove a general IMPACT direction from a
+tube or resolve arbitrary inclusion tangencies; the existing behavior
+is retained, not broadened.
+
+Move the already-shared transition description, predicate extraction,
+invariant filtering and target certificate out of `hybrid_outer_flow`
+into the existing `hybrid_transition_handlers` module, where the original
+main event handlers live. Keep the existing PROGRESS source adapter and
+function names to avoid unrelated churn. Share the actual admitted
+reset operation (original reset, followed by the existing LOWER target
+certificate) across the native initial and geometric jump paths and
+the bridge contact and optional endpoint paths. Preserve each caller's
+existing reach/intermediate/transition record timing and metadata.
+The endpoint uses the same `permits_initial_reset` classifier/admission
+as the original initial-event phase. The UPPER bridge retains its
+original possible-candidate reset with no target certificate.
+No model, guard expression, numerical map, crossing-time formula,
+or acceptance criterion is changed. No new method to select witnesses
+or recover UNKNOWN is added.
+
+Regression coverage remains the existing native geometric tests,
+cross-producer first-contact and endpoint tests, target-invariant
+positive/negative controls and initial-event parity tests. This is
+a behavior-preserving refactor; no test expectation is changed.
+The original native analysis must still be generalized to clocked
+and parameterized structured maps with the correct coordinate and
+time bindings before replacing their weaker bridge evidence. ODAI
+and box evidence cannot simply be interpreted as unique ODE flow.
+The bridge is not yet eliminated. Exact-SHA functional CI is required;
+no local compilation, test execution or formatting was available.
+No capability promotion is made.

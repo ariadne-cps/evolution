@@ -34,6 +34,7 @@
 
 namespace Ariadne {
 class EquationSolverInterface;
+struct TransitionData;
 namespace EvolutionDetail {
 /** @brief Equation-flow crossing analysis, independent of events and scheduling.
  *  Callers supply a state-only autonomous flow and the configured solver.
@@ -44,6 +45,16 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
     const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
     const ValidatedVectorMultivariateFunctionPatch& flow,
     const HybridEnclosure& initial, const EquationSolverInterface& solver);
+/** @brief Existing sufficient whole-tube first-contact and competitor evidence.
+ *  Used when the numerical producer cannot supply the original implicit
+ *  crossing-time or critical-time maps. The caller must separately check
+ *  event kind, horizon, direction requirements and target admissibility.
+ *  No candidate construction or publication is performed here.
+ */
+bool certify_tube_first_contact(
+    const HybridEnclosure& initial, const HybridEnclosure& tube,
+    const HybridEnclosure& endpoint, const TransitionData& crossing,
+    const Map<DiscreteEvent, TransitionData>& transitions);
 } // namespace EvolutionDetail
 } // namespace Ariadne
 #endif

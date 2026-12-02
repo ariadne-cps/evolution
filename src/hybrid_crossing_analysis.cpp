@@ -31,6 +31,7 @@
 #include "function/function.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "logging/logging.hpp"
+#include "hybrid_transition_handlers.hpp"
 
 #include "equation-solving/equation_solver.hpp"
 
@@ -220,6 +221,56 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
         LOGGING_PRINTLN("crossings: " << crossings);
     }
     return crossings;
+}
+
+// The existing bridge certificate is evidence for the same first-contact
+// obligation as the original crossing geometry. It does not construct
+// a reset, choose a trajectory or publish a result.
+bool certify_tube_first_contact(
+    const HybridEnclosure& initial, const HybridEnclosure& tube,
+    const HybridEnclosure& endpoint, const TransitionData& crossing,
+    const Map<DiscreteEvent, TransitionData>& transitions) {
+    const auto at_start = initial.range_of(crossing.guard_function, crossing.source_arguments);
+    const auto at_finish = endpoint.range_of(crossing.guard_function, crossing.source_arguments);
+    // A certified nonnegative endpoint also guarantees a real
+    // first zero (possibly at the step endpoint) by continuity.
+    // Strict positivity would unnecessarily exclude closed
+    // boundary contacts where the guard is exactly zero.
+    if (!definitely(at_start.upper_bound() < 0) ||
+        !definitely(at_finish.lower_bound() >= 0))
+        return false;
+    bool no_competing_blocker = true;
+    for (const auto& other_entry: transitions) {
+        if (other_entry.first == crossing.event)
+            continue;
+        const auto& other = other_entry.second;
+        if (!transition_policy(other.event_kind).blocks_flow)
+            continue;
+        bool safe = lower_flow_predicate_certified(tube, other);
+        if (!safe) {
+            // Before the FIRST zero of the selected guard g_a, its
+            // value is strictly negative. A whole-tube proof that
+            // g_a - g_i >= 0 keeps a source INVARIANT g_i <= 0
+            // admissible up to AND AT this first contact, including
+            // a coincident boundary. Competing URGENT, IMPACT and
+            // PROGRESS blockers still require strict g_a-g_b > 0
+            // to exclude simultaneous events.
+            //
+            // Only validated numerical evidence can certify the order.
+            // Inconclusive bounds do not establish an admissible LOWER jump.
+            const auto separation = tube.range_of(
+                crossing.guard_function - other.guard_function,
+                crossing.source_arguments);
+            safe = other.event_kind == EventKind::INVARIANT
+                     ? definitely(separation.lower_bound() >= 0)
+                     : definitely(separation.lower_bound() > 0);
+        }
+        if (!safe) {
+            no_competing_blocker = false;
+            break;
+        }
+    }
+    return no_competing_blocker;
 }
 
 } // namespace Ariadne::EvolutionDetail

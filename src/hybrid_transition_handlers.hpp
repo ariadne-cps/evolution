@@ -158,8 +158,8 @@ enum class HybridJumpGuardMethod : std::uint8_t {
 };
 
 /** @brief The numerical evidence required by the chosen flow operation.
- *  All calls from the evolver require a validated autonomous local state-flow
- *  patch. NONE is not a claim that the source geometry is certified.
+ *  Geometric handlers require a validated local equation-flow chart.
+ *  NONE is not a claim that the source geometry is certified.
  */
 struct HybridFlowGuardCapability {
     HybridFlowGuardMethod method;
@@ -187,6 +187,16 @@ HybridJumpGuardCapability jump_guard_capability(EventKind, const CrossingData&, 
 /** @brief Preserve the continuation copy before these endpoint restrictions. */
 bool defer_endpoint_guard(const CrossingData&);
 
+/** @brief Borrow the physical projection and initial arguments of a lifted
+ *  equation chart. The geometric flow and derivative field use [x,t,p],
+ *  but the enclosure, event/reset definitions and published states remain
+ *  physical. No additional numerical producer or event policy is owned.
+ */
+struct HybridEquationGuardChart {
+    const ValidatedVectorMultivariateFunctionPatch& physical_flow;
+    const ValidatedVectorMultivariateFunctionPatch& initial_arguments;
+};
+
 /** @brief Borrowed immutable numerical data; no workload or backend is owned. */
 struct HybridGuardContext {
     const HybridEnclosure& initial;
@@ -195,6 +205,8 @@ struct HybridGuardContext {
     const CrossingData& crossing;
     Semantics semantics;
     ValidatedFunctionPatchFactory factory;
+    // Null retains the original autonomous state-only chart.
+    const HybridEquationGuardChart* chart = nullptr;
 };
 
 /** @brief A jump candidate before reset, paired with its actual elapsed map. */

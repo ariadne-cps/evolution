@@ -32,6 +32,7 @@
 
 #include "function/function.hpp"
 #include "hybrid_parameters.hpp"
+#include "hybrid_crossing_analysis.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "hybrid_guard_predicate.hpp"
 #include "logging/logging.hpp"
@@ -49,6 +50,49 @@ void validate_semantics(Semantics semantics) {
         default:
             ARIADNE_FAIL_MSG("Unhandled semantics.");
     }
+}
+
+const ValidatedVectorMultivariateFunctionPatch& initial_arguments(const HybridGuardContext& context) {
+    return context.chart ? context.chart->initial_arguments : context.initial.state_function();
+}
+
+const ValidatedVectorMultivariateFunctionPatch& physical_flow(const HybridGuardContext& context) {
+    return context.chart ? context.chart->physical_flow : context.flow;
+}
+
+SizeType chart_parameter_count(const HybridGuardContext& context) {
+    return context.chart
+             ? initial_arguments(context).result_size() - context.initial.state_dimension() - 1u
+             : 0u;
+}
+
+EffectiveScalarMultivariateFunction chart_guard(const HybridGuardContext& context) {
+    if (!context.chart)
+        return context.transition.guard_function;
+    return clocked_crossing_guard(context.transition.guard_function, context.initial.state_dimension(),
+                                 enclosure_has_time_argument(context.transition.source_arguments),
+                                 chart_parameter_count(context));
+}
+
+EnclosureFunctionArguments derivative_arguments(const HybridGuardContext& context) {
+    if (!context.chart)
+        return EnclosureFunctionArguments::STATE;
+    return chart_parameter_count(context) == 0u ? EnclosureFunctionArguments::STATE_TIME
+                                               : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+}
+
+void validate_chart(const HybridGuardContext& context) {
+    if (!context.chart)
+        return;
+    const auto n = context.initial.state_dimension();
+    const auto& arguments = initial_arguments(context);
+    const auto& physical = physical_flow(context);
+    if (arguments.result_size() < n + 1u ||
+        arguments.domain() != context.initial.parameter_domain() ||
+        context.flow.result_size() != arguments.result_size() ||
+        context.flow.argument_size() != arguments.result_size() + 1u ||
+        physical.result_size() != n || physical.domain() != context.flow.domain())
+        throw std::invalid_argument("Incompatible hybrid guard equation chart");
 }
 
 struct FlowContext {
@@ -69,7 +113,8 @@ ExtraBranches restrict_crossing_time(HybridEnclosure& set, const FlowContext& co
 }
 
 ExtraBranches restrict_guard_side(HybridEnclosure& set, const FlowContext& context) {
-    set.new_invariant(context.guard.transition.event, context.guard.transition.guard_function);
+    set.new_invariant(context.guard.transition.event, context.guard.transition.guard_function,
+                      context.guard.transition.source_arguments);
     return {};
 }
 
@@ -84,7 +129,7 @@ ExtraBranches restrict_sampled_flow(HybridEnclosure& set, const FlowContext& con
     static const Nat subdivisions = 2;
     for (Nat i = 0; i != subdivisions; ++i) {
         const FloatDPBounds alpha = FloatDP(i + 1, dp) / subdivisions;
-        const auto intermediate_guard = compose(context.guard.transition.guard_function,
+        const auto intermediate_guard = compose(chart_guard(context.guard),
                                                 unchecked_compose(context.guard.flow, join(context.initial_state, alpha * context.elapsed)));
         set.new_parameter_constraint(context.guard.transition.event, intermediate_guard <= handler_zero);
     }
@@ -93,7 +138,7 @@ ExtraBranches restrict_sampled_flow(HybridEnclosure& set, const FlowContext& con
 
 ExtraBranches restrict_maximum_flow(HybridEnclosure& set, const FlowContext& context) {
     const auto event = context.guard.transition.event;
-    const auto& guard_function = context.guard.transition.guard_function;
+    const auto guard_function = chart_guard(context.guard);
     const auto& guard_crossing_data = context.guard.crossing;
     const auto& starting_state_function = context.initial_state;
     const auto& elapsed_time_function = context.elapsed;
@@ -196,7 +241,10 @@ HybridJumpCandidate initial_candidate(const HybridGuardContext& context) {
 
 HybridJumpCandidate tube_candidate(const HybridGuardContext& context, const TimingData& timing) {
     auto result = initial_candidate(context);
-    result.enclosure.apply_parameter_reach_step(context.flow, timing.parameter_dependent_evolution_time);
+    auto continuous = result.enclosure.continuous_set();
+    continuous.apply_parameter_reach_step(physical_flow(context), timing.parameter_dependent_evolution_time,
+                                         initial_arguments(context));
+    result.enclosure.replace_continuous_set(continuous);
     result.elapsed_time = embed(context.initial.parameter_domain(), timing.evolution_time_coordinate);
     return result;
 }
@@ -221,13 +269,16 @@ HybridJumpCandidate activate_tube(const HybridGuardContext& context,
 HybridJumpCandidate first_entry_at_time(const HybridGuardContext& context,
                                         const EffectiveVectorMultivariateFunction&, const TimingData& timing) {
     auto result = initial_candidate(context);
-    result.elapsed_time = unchecked_compose(context.crossing.crossing_time()->time(), context.initial.state_function());
+    result.elapsed_time = unchecked_compose(context.crossing.crossing_time()->time(), initial_arguments(context));
     if (timing.step_kind != StepKind::CONSTANT_EVOLUTION_TIME &&
         possibly((result.elapsed_time - timing.parameter_dependent_evolution_time).range().upper_bound() > handler_zero)) {
         result.enclosure.new_parameter_constraint(guard_step_event,
                                                   result.elapsed_time <= timing.parameter_dependent_evolution_time);
     }
-    result.enclosure.apply_parameter_evolve_step(context.flow, result.elapsed_time);
+    auto continuous = result.enclosure.continuous_set();
+    continuous.apply_parameter_evolve_step(physical_flow(context), result.elapsed_time,
+                                          initial_arguments(context));
+    result.enclosure.replace_continuous_set(continuous);
     return result;
 }
 
@@ -242,14 +293,15 @@ HybridJumpCandidate directed_entry(const HybridGuardContext& context,
                                    const EffectiveVectorMultivariateFunction& dynamic, const TimingData& timing) {
     auto result = boundary_entry(context, dynamic, timing);
     result.enclosure.new_invariant(context.transition.event,
-                                   -lie_derivative(context.transition.guard_function, dynamic));
+                                   -lie_derivative(chart_guard(context), dynamic), derivative_arguments(context));
     return result;
 }
 
 HybridJumpCandidate discard_jump(const HybridGuardContext& context,
                                  const EffectiveVectorMultivariateFunction&, const TimingData&) {
     auto result = initial_candidate(context);
-    result.enclosure.new_invariant(context.transition.event, context.transition.guard_function * 0 + 1);
+    result.enclosure.new_invariant(context.transition.event, context.transition.guard_function * 0 + 1,
+                                   context.transition.source_arguments);
     return result;
 }
 
@@ -274,10 +326,12 @@ JumpHandler select_entry_handler(const HybridJumpGuardCapability& capability) {
 
 void apply_impact_direction(HybridEnclosure& set, const HybridGuardContext& context,
                             const EffectiveVectorMultivariateFunction& dynamic) {
-    const auto derivative = lie_derivative(context.transition.guard_function, dynamic);
-    const auto derivative_range = apply(derivative, set.state_bounding_box());
+    const auto derivative = lie_derivative(chart_guard(context), dynamic);
+    const auto layout = derivative_arguments(context);
+    const auto derivative_range = context.chart ? set.range_of(derivative, layout)
+                                                : apply(derivative, set.state_bounding_box());
     if (possibly(derivative_range.lower_bound() <= 0)) {
-        set.new_activation(context.transition.event, derivative);
+        set.new_activation(context.transition.event, derivative, layout);
     }
     // Preserve the original contraction before other blocking guards inspect
     // the impact candidate, even when its emptiness result is not yet used.
@@ -517,6 +571,7 @@ bool defer_endpoint_guard(const CrossingData& crossing) {
 HybridJumpCandidate make_jump_candidate(const HybridGuardContext& context,
                                         const EffectiveVectorMultivariateFunction& dynamic, const TimingData& timing) {
     LOGGING_SCOPE_CREATE;
+    validate_chart(context);
     const auto capability = jump_guard_capability(context.transition.event_kind, context.crossing, context.semantics);
     LOGGING_PRINTLN_AT(1, "jump event=" << context.transition.event << " kind=" << context.transition.event_kind
                                         << " semantics=" << (context.semantics == Semantics::UPPER ? "UPPER" : "LOWER"));
@@ -532,11 +587,12 @@ Void apply_flow_guard(List<HybridEnclosure>& sets, const HybridGuardContext& con
                       const ValidatedScalarMultivariateFunctionPatch& elapsed) {
     LOGGING_SCOPE_CREATE;
     validate_semantics(context.semantics);
+    validate_chart(context);
     const FlowHandler handler = select_flow_handler(flow_guard_capability(context.crossing, context.semantics));
     LOGGING_PRINTLN_AT(1, "flow restriction event=" << context.transition.event
                                                     << " crossing=" << context.crossing.summary()
                                                     << " semantics=" << (context.semantics == Semantics::UPPER ? "UPPER" : "LOWER"));
-    auto initial_state = context.initial.state_function();
+    auto initial_state = initial_arguments(context);
     if (elapsed.domain().dimension() > context.initial.parameter_domain().dimension()) {
         const auto time_domain = elapsed.domain()[elapsed.argument_size() - 1u];
         initial_state = embed(initial_state, time_domain);

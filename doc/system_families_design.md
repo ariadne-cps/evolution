@@ -6439,3 +6439,54 @@ No capability promotion. The de591d7 functional check list now
 reports 18/18 successful jobs; no check runs were returned for
 478301d, 76da5ab, 0b3c4a4 or 6a10c1a on this inspection. The
 candidate is not locally compiled, tested or formatted.
+
+
+### Main-first transition handlers on the equation numerical chart (2 December 2026)
+
+The native handlers use the same flow and guard maps for geometric
+evidence and physical state images only because the original chart
+has no clock or constant-parameter coordinates. Retain the original
+HybridGuardContext and handler selection. An optional borrowed
+HybridEquationGuardChart carries the physical flow projection and
+the correlated initial numerical arguments. The ordinary null chart
+retains the original autonomous state-only inputs. This is data for
+the existing handlers, not an independent event engine.
+
+First-entry bounds, two-sample constraints and concave-maximum
+restrictions compose crossing times and lifted guards with the
+actual numerical chart. Guard-side, source activation and boundary
+restrictions use the original transition and its physical argument
+layout. The original tube/first-entry candidate construction applies
+the physical flow through the generalized enclosure primitives, so
+clock and parameter chart components never become physical state.
+Directed entry and IMPACT evaluate the original Lie derivative on the
+lifted chart, with the matching STATE_TIME[_PARAMETERS] binding on
+the actual candidate. Preserve the autonomous impact range query;
+the clocked query uses the existing correlated range_of operation.
+No new crossing geometry, solver, event admission or reset policy
+is introduced.
+
+Extend the existing analytic clocked crossing regression: use the
+same computed first-entry certificate for URGENT, PERMISSIVE and
+IMPACT under both semantics. Check the physical state and absolute
+time at entry, first-contact flow bounds on pre/post-contact
+witnesses, optional activation after entry, and the negative
+direction control. The explicitly timed guard has zero state
+gradient but total derivative +1; the reversed guard has total
+derivative -1. No previous test expectation changes.
+
+This completes the component-level chart adaptation, but the
+dispatcher and _apply_evolution_step still need integration:
+normalize the local physical patch, compute active events with its
+actual guard layouts, and pass the same chart to native timing,
+endpoint handling and publication. Preserve the separate full
+endpoint certificate when appropriate. Keep the inclusion bridge
+until its genuinely different numerical evidence is accounted for.
+No capability promotion.
+
+Validation blocker: at this checkpoint, GitHub returns the five
+successful functional workflows for de591d7 but no runs/checks for
+the current head 32f0a38 or its later unvalidated ancestors. No
+local compilation, test execution or formatting was possible.
+Exact-SHA validation is mandatory before considering this
+migration complete. Do not interpret absence of checks as success.

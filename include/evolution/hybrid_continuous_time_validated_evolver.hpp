@@ -90,6 +90,7 @@ class FlowFunctionModel
 
 /** @brief TransitionData represents hybrid evolution strategies, transitions and timing. */
 struct TransitionData;
+namespace EvolutionDetail { struct HybridEquationGuardChart; }
 /** @brief CrossingData represents hybrid evolution strategies, transitions and timing. */
 class CrossingData;
 /** @brief TimingData represents hybrid evolution strategies, transitions and timing. */
@@ -253,6 +254,14 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
                                const ValidatedVectorMultivariateFunctionPatch& flow,
                                const HybridEnclosure& starting_set) const;
 
+    //! \brief Same active-event analysis with an optional numerical chart.
+    Set<DiscreteEvent> _compute_active_events(
+        const EffectiveVectorMultivariateFunction& dynamic,
+        const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
+        const ValidatedVectorMultivariateFunctionPatch& flow,
+        const HybridEnclosure& starting_set,
+        const EvolutionDetail::HybridEquationGuardChart* chart) const;
+
     //! \brief Compute data on how trajectories of the \a flow
     //! cross the given \a guards.
     //! For example, trajectories may have a crossing where the guard value is strictly increasing
@@ -352,6 +361,12 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
                            const ValidatedVectorMultivariateFunctionPatch& flow,
                            const TimingData& timing_data) const;
 
+    //! \brief Apply the existing timing decision on explicit numerical arguments.
+    Void _apply_evolve_step(HybridEnclosure& set,
+                            const ValidatedVectorMultivariateFunctionPatch& physical_flow,
+                            const TimingData& timing_data,
+                            const ValidatedVectorMultivariateFunctionPatch& initial_arguments) const;
+
     //! \brief Apply the invariants in \a transition_data to the set \a set.
     //! \callgraph
     virtual Void
@@ -408,6 +423,16 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
                               const Semantics& semantics,
                               HybridEvolutionStepResult& result) const;
 
+    //! \brief Shared implementation with an optional numerical equation chart.
+    Void _apply_evolution_step(
+        const HybridEnclosure& starting_set, const ValidatedIntegrationStep& step,
+        const ValidatedVectorMultivariateFunctionPatch& flow, const TimingData& timing_data,
+        const Map<DiscreteEvent, CrossingData>& crossing_data,
+        const EffectiveVectorMultivariateFunction& dynamic,
+        const Map<DiscreteEvent, TransitionData>& transitions, const Semantics& semantics,
+        HybridEvolutionStepResult& result,
+        const EvolutionDetail::HybridEquationGuardChart* chart) const;
+
     //! \brief Output a one-line summary of the current evolution state to the logging stream.
     virtual Void
         /** @brief Perform the specified evolution operation. */
@@ -422,8 +447,6 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     //! no outer-only jump candidates are published as LOWER witnesses.
     Void _evolve_inclusion(const HybridEnclosure&, const Real& final_time,
                            Semantics semantics, HybridEvolutionStepResult&) const;
-    Void _evolve_outer_equation(const HybridEnclosure&, const Real& final_time,
-                                Semantics semantics, HybridEvolutionStepResult&) const;
     std::shared_ptr<IntegratorInterface> _integrator_ptr;
     std::shared_ptr<const SelectedParametricMultifunctionIntegrator> _inclusion_integrator_ptr;
     std::shared_ptr<const FirstOrderMultifunctionIntegrator> _box_integrator_ptr;

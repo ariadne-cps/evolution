@@ -76,6 +76,14 @@ AnchoredIntegrationStep compute_clocked_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, const Enclosure&,
     const ValidatedVectorMultivariateFunctionPatch& model_parameters, const Dyadic& maximum_step, const FirstOrderMultifunctionIntegrator&);
 
+/** @brief Validate a structured equation step and normalize its local duration
+ *  to the last axis using the ordinary integration adapter's normalization.
+ *  No input/history axis may be interpreted as an equation chart coordinate.
+ */
+ValidatedVectorMultivariateFunctionPatch local_equation_reach(
+    const Enclosure&, const ValidatedIntegrationStep&,
+    const ValidatedVectorMultivariateFunctionPatch& arguments, const Dyadic& maximum_step);
+
 /** @brief Whether the maps take physical states or existing enclosure parameters. */
 enum class IntegrationStepCoordinates { STATE,
                                         PARAMETERS };

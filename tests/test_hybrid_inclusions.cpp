@@ -1868,6 +1868,99 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     }
     }
 
+    Void test_upper_clocked_equation_uses_original_first_entry_time() {
+        const DiscreteLocation source(1), target(2);
+        const RealVariable x("x"), p("p");
+        const TimeVariable t;
+        const DiscreteEvent event("first_entry");
+        const RealVariablesBox physical({Real(0.015625_x) <= p <= Real(0.0234375_x)});
+        for (bool timed: {false, true})
+            for (bool tree: {false, true}) {
+                ContinuousTimeHybridAutomaton system;
+                if (timed) {
+                    system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, physical, t));
+                    system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, physical, t));
+                    system.new_transition(source, event, target, {next(x) = x + 2}, t >= p, EventKind::URGENT);
+                } else {
+                    system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, physical));
+                    system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, physical));
+                    system.new_transition(source, event, target, {next(x) = x + 2}, x >= p, EventKind::URGENT);
+                }
+                HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7));
+                evolver.configuration().set_maximum_step_size(0.03125);
+                evolver.configuration().set_enable_reconditioning(false);
+                if (tree)
+                    evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                const auto initial = evolver.enclosure(HybridExactBox(
+                    source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::UPPER);
+                bool has_first_entry = false;
+                for (const auto& final: orbit.final()) {
+                    if (final.location() != target || final.previous_events().size() != 1u ||
+                        final.previous_events()[0u] != event ||
+                        final.parameter_domain() != initial.parameter_domain())
+                        continue;
+                    // The original implicit crossing solver eliminates
+                    // local duration. An outer guard intersection would
+                    // leave a new independent temporal parameter.
+                    const auto& continuous = final.continuous_set();
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.state_dimension(), 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(continuous.constant_parameter_space(), RealSpace({p}));
+                    const auto parameter = continuous.constant_parameter_function(1u)[0u];
+                    const auto time_error = final.time_function() - parameter;
+                    const auto state_error = final.state_function()[0u] - parameter - 2;
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(time_error.range()),
+                        ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(state_error.range()),
+                        ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                    has_first_entry = true;
+                }
+                ARIADNE_TESTING_PROVE(has_first_entry);
+            }
+    }
+
+    Void test_upper_clocked_guard_ignores_carried_but_unused_parameters() {
+        const DiscreteLocation source(1), middle(2), target(3);
+        const RealVariable x("x"), p("p");
+        const TimeVariable t;
+        const DiscreteEvent enter("enter"), leave("leave");
+        const RealVariablesBox physical({Real(0.015625_x) <= p <= Real(0.0234375_x)});
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, physical, t));
+        system.new_mode(middle, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, RealVariablesBox(), t));
+        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, physical, t));
+        system.new_transition(source, enter, middle, {next(x) = x + 2}, t >= p, EventKind::URGENT);
+        system.new_transition(middle, leave, target, {next(x) = x + 4}, t >= Real(0.0625_x), EventKind::URGENT);
+        for (bool tree: {false, true}) {
+            HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+            evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7));
+            evolver.configuration().set_maximum_step_size(0.03125);
+            evolver.configuration().set_enable_reconditioning(false);
+            if (tree)
+                evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+            const auto initial = evolver.enclosure(HybridExactBox(
+                source, RealSpace({x}), ExactBoxType({{0, 0}})));
+            const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 2), Semantics::UPPER);
+            bool reached = false;
+            for (const auto& final: orbit.final()) {
+                if (final.location() != target || final.previous_events().size() != 2u ||
+                    final.previous_events()[0u] != enter || final.previous_events()[1u] != leave)
+                    continue;
+                ARIADNE_TESTING_EXPECT_EQUAL(final.state_dimension(), 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().constant_parameter_space(), RealSpace({p}));
+                const auto parameter = final.continuous_set().constant_parameter_function(1u)[0u];
+                const auto residual = final.state_function()[0u] - parameter - 6;
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
+                    ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
+                    ExactIntervalType(0.0625_x - 0x1p-20_x, 0.0625_x + 0x1p-20_x)));
+                reached = true;
+            }
+            ARIADNE_TESTING_PROVE(reached);
+        }
+    }
+
     Void test_explicit_time_dynamics_against_autonomous_clock_state() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), z("z"), u("u");
@@ -3035,6 +3128,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_crossing_requires_universal_certificates);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_urgent_crossing_respects_uncertain_arrival_horizon);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_native_and_clocked_first_contact_prefix_parity);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_upper_clocked_equation_uses_original_first_entry_time);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_upper_clocked_guard_ignores_carried_but_unused_parameters);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_explicit_time_dynamics_against_autonomous_clock_state);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_clocked_odae_odai_certified_event_policy_parity);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_certified_contact_requires_whole_reset_target_invariant);

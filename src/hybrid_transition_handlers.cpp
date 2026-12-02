@@ -28,7 +28,11 @@
 
 #include "hybrid_transition_handlers.hpp"
 
+#include <stdexcept>
+
 #include "function/function.hpp"
+#include "hybrid_parameters.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "hybrid_guard_predicate.hpp"
 #include "logging/logging.hpp"
 
@@ -335,6 +339,91 @@ bool lower_location_invariants_certified(
             return false;
     }
     return true;
+}
+
+namespace {
+// Extract the declared source predicate and its argument binding once.
+// A target-invariant check needs no outgoing reset or PROGRESS guard.
+TransitionData source_event_description(
+    const ContinuousTimeHybridAutomatonInterface& system,
+    DiscreteLocation location, DiscreteEvent event,
+    HybridProgressIndicatorSource progress_source) {
+    TransitionData transition;
+    transition.event = event;
+    transition.event_kind = system.event_kind(location, event);
+    transition.source_arguments = hybrid_function_arguments(system, location);
+    if (transition.event_kind == EventKind::INVARIANT ||
+        (transition.event_kind == EventKind::PROGRESS &&
+         progress_source == HybridProgressIndicatorSource::INVARIANT)) {
+        transition.guard_function = system.invariant_function(location, event);
+    } else {
+        transition.guard_function = system.guard_function(location, event);
+    }
+    return transition;
+}
+} // namespace
+
+bool lower_target_invariants_certified(
+    const ContinuousTimeHybridAutomatonInterface& system,
+    const HybridEnclosure& reset) {
+    const auto target = reset.location();
+    Map<DiscreteEvent, TransitionData> invariants;
+    for (const auto& event: system.events(target)) {
+        if (system.event_kind(target, event) == EventKind::INVARIANT)
+            invariants.insert(event, source_event_description(
+                system, target, event, HybridProgressIndicatorSource::INVARIANT));
+    }
+    return lower_location_invariants_certified(reset, invariants);
+}
+
+Void validate_outer_event_kinds(const ContinuousTimeHybridAutomatonInterface& system, DiscreteLocation location) {
+    for (const auto& event: system.events(location)) {
+        const auto kind = system.event_kind(location, event);
+        if (kind != EventKind::INVARIANT && kind != EventKind::PROGRESS &&
+            kind != EventKind::URGENT && kind != EventKind::PERMISSIVE &&
+            kind != EventKind::IMPACT)
+            throw std::invalid_argument(
+                "Hybrid outer-flow bridge supports INVARIANT, PROGRESS, URGENT, PERMISSIVE and IMPACT events");
+    }
+}
+
+Map<DiscreteEvent, TransitionData> outer_flow_transitions(
+    const ContinuousTimeHybridAutomatonInterface& system, DiscreteLocation location,
+    HybridProgressIndicatorSource progress_source) {
+    validate_outer_event_kinds(system, location);
+    Map<DiscreteEvent, TransitionData> transitions;
+    for (const auto& event: system.events(location)) {
+        auto transition = source_event_description(system, location, event, progress_source);
+        if (transition_policy(transition.event_kind).activates_reset) {
+            transition.target = system.target(location, event);
+            transition.target_space = system.continuous_state_space(transition.target);
+            transition.reset_function = system.reset_function(location, event);
+            transition.target_auxiliary_space = system.continuous_auxiliary_space(transition.target);
+            transition.target_auxiliary_function = system.auxiliary_function(transition.target);
+            configure_transition_target(system, transition);
+        }
+        transitions.insert(event, transition);
+    }
+    return transitions;
+}
+
+Void apply_state_invariants(HybridEnclosure& set,
+                            const Map<DiscreteEvent, TransitionData>& transitions) {
+    for (const auto& item: transitions) {
+        const DiscreteEvent event = item.first;
+        const TransitionData& transition = item.second;
+        if (transition.event_kind == EventKind::INVARIANT &&
+            possibly(set.range_of(transition.guard_function, transition.source_arguments).upper_bound() >= 0)) {
+            set.new_invariant(event, transition.guard_function, transition.source_arguments);
+        }
+    }
+}
+
+bool apply_admitted_transition_reset(
+    const ContinuousTimeHybridAutomatonInterface& system, HybridEnclosure& candidate,
+    const TransitionData& transition, Semantics semantics) {
+    apply_transition_reset(candidate, transition);
+    return semantics != Semantics::LOWER || lower_target_invariants_certified(system, candidate);
 }
 
 HybridFlowGuardCapability flow_guard_capability(const CrossingData& crossing, Semantics semantics) {

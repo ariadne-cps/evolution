@@ -28,9 +28,8 @@
 
 #include "hybrid_outer_flow.hpp"
 
-#include <stdexcept>
-
 #include "continuous_integration.hpp"
+#include "hybrid_crossing_analysis.hpp"
 #include "hybrid_parameters.hpp"
 #include "hybrid_transition_handlers.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
@@ -50,41 +49,6 @@ bool lower_flow_step_certified(
     return true;
 }
 
-namespace {
-// Extract the declared source predicate and its argument binding once.
-// A target-invariant check needs no outgoing reset or PROGRESS guard.
-TransitionData source_event_description(
-    const ContinuousTimeHybridAutomatonInterface& system,
-    DiscreteLocation location, DiscreteEvent event,
-    HybridProgressIndicatorSource progress_source) {
-    TransitionData transition;
-    transition.event = event;
-    transition.event_kind = system.event_kind(location, event);
-    transition.source_arguments = hybrid_function_arguments(system, location);
-    if (transition.event_kind == EventKind::INVARIANT ||
-        (transition.event_kind == EventKind::PROGRESS &&
-         progress_source == HybridProgressIndicatorSource::INVARIANT)) {
-        transition.guard_function = system.invariant_function(location, event);
-    } else {
-        transition.guard_function = system.guard_function(location, event);
-    }
-    return transition;
-}
-} // namespace
-
-bool lower_target_invariants_certified(
-    const ContinuousTimeHybridAutomatonInterface& system,
-    const HybridEnclosure& reset) {
-    const auto target = reset.location();
-    Map<DiscreteEvent, TransitionData> invariants;
-    for (const auto& event: system.events(target)) {
-        if (system.event_kind(target, event) == EventKind::INVARIANT)
-            invariants.insert(event, source_event_description(
-                system, target, event, HybridProgressIndicatorSource::INVARIANT));
-    }
-    return lower_location_invariants_certified(reset, invariants);
-}
-
 Void publish_lower_permissive_endpoint_resets(
     const ContinuousTimeHybridAutomatonInterface& system,
     const HybridEnclosure& initial, const Enclosure& evolved,
@@ -100,13 +64,10 @@ Void publish_lower_permissive_endpoint_resets(
     for (const auto& entry: transitions) {
         const auto& transition = entry.second;
         if (transition.event_kind != EventKind::PERMISSIVE ||
-            classify_initial_guard(endpoint, transition) != HybridInitialGuardActivation::FULL_SOURCE)
+            !permits_initial_reset(classify_initial_guard(endpoint, transition), Semantics::LOWER))
             continue;
         HybridEnclosure reset = endpoint;
-        apply_transition_reset(reset, transition);
-        // A necessary target-invariant restriction of an outer image
-        // cannot prove that the actually reached subset survives it.
-        if (!lower_target_invariants_certified(system, reset))
+        if (!apply_admitted_transition_reset(system, reset, transition, Semantics::LOWER))
             continue;
         result.record_reach(endpoint);
         result.record_intermediate(reset);
@@ -147,47 +108,7 @@ bool try_publish_lower_certified_crossings(
             if (crossing.event_kind != EventKind::URGENT &&
                 crossing.event_kind != EventKind::IMPACT)
                 continue;
-            const auto at_start = initial.range_of(crossing.guard_function, crossing.source_arguments);
-            const auto at_finish = endpoint.range_of(crossing.guard_function, crossing.source_arguments);
-            // A certified nonnegative endpoint also guarantees a real
-            // first zero (possibly at the step endpoint) by continuity.
-            // Strict positivity would unnecessarily exclude closed
-            // boundary contacts where the guard is exactly zero.
-            if (!definitely(at_start.upper_bound() < 0) ||
-                !definitely(at_finish.lower_bound() >= 0))
-                continue;
-            bool no_competing_blocker = true;
-            for (const auto& other_entry: transitions) {
-                if (other_entry.first == entry.first)
-                    continue;
-                const auto& other = other_entry.second;
-                if (!transition_policy(other.event_kind).blocks_flow)
-                    continue;
-                bool safe = lower_flow_predicate_certified(tube, other);
-                if (!safe) {
-                    // Before the FIRST zero of the selected guard g_a, its
-                    // value is strictly negative. A whole-tube proof that
-                    // g_a - g_i >= 0 keeps a source INVARIANT g_i <= 0
-                    // admissible up to AND AT this first contact, including
-                    // a coincident boundary. Competing URGENT, IMPACT and
-                    // PROGRESS blockers still require strict g_a-g_b > 0
-                    // to exclude simultaneous events.
-                    //
-                    // Only validated numerical evidence can certify the order.
-                    // Inconclusive bounds do not establish an admissible LOWER jump.
-                    const auto separation = tube.range_of(
-                        crossing.guard_function - other.guard_function,
-                        crossing.source_arguments);
-                    safe = other.event_kind == EventKind::INVARIANT
-                             ? definitely(separation.lower_bound() >= 0)
-                             : definitely(separation.lower_bound() > 0);
-                }
-                if (!safe) {
-                    no_competing_blocker = false;
-                    break;
-                }
-            }
-            if (!no_competing_blocker)
+            if (!certify_tube_first_contact(initial, tube, endpoint, crossing, transitions))
                 continue;
 
             HybridEnclosure witnessed_crossing = tube;
@@ -197,12 +118,7 @@ bool try_publish_lower_certified_crossings(
             if (definitely(witnessed_crossing.is_empty()))
                 continue;
             HybridEnclosure reset = witnessed_crossing;
-            apply_transition_reset(reset, crossing);
-            // The first-contact proof covers the source trajectory,
-            // not automatically the invariant-validity of its target.
-            // Do not publish a LOWER reset after merely intersecting the
-            // outer reset image with an uncertain target invariant.
-            if (!lower_target_invariants_certified(system, reset))
+            if (!apply_admitted_transition_reset(system, reset, crossing, Semantics::LOWER))
                 continue;
             result.record_reach(witnessed_crossing);
             result.record_intermediate(reset);
@@ -214,49 +130,6 @@ bool try_publish_lower_certified_crossings(
         }
     }
     return false;
-}
-
-Void validate_outer_event_kinds(const ContinuousTimeHybridAutomatonInterface& system, DiscreteLocation location) {
-    for (const auto& event: system.events(location)) {
-        const auto kind = system.event_kind(location, event);
-        if (kind != EventKind::INVARIANT && kind != EventKind::PROGRESS &&
-            kind != EventKind::URGENT && kind != EventKind::PERMISSIVE &&
-            kind != EventKind::IMPACT)
-            throw std::invalid_argument(
-                "Hybrid outer-flow bridge supports INVARIANT, PROGRESS, URGENT, PERMISSIVE and IMPACT events");
-    }
-}
-
-Map<DiscreteEvent, TransitionData> outer_flow_transitions(
-    const ContinuousTimeHybridAutomatonInterface& system, DiscreteLocation location,
-    HybridProgressIndicatorSource progress_source) {
-    validate_outer_event_kinds(system, location);
-    Map<DiscreteEvent, TransitionData> transitions;
-    for (const auto& event: system.events(location)) {
-        auto transition = source_event_description(system, location, event, progress_source);
-        if (transition_policy(transition.event_kind).activates_reset) {
-            transition.target = system.target(location, event);
-            transition.target_space = system.continuous_state_space(transition.target);
-            transition.reset_function = system.reset_function(location, event);
-            transition.target_auxiliary_space = system.continuous_auxiliary_space(transition.target);
-            transition.target_auxiliary_function = system.auxiliary_function(transition.target);
-            configure_transition_target(system, transition);
-        }
-        transitions.insert(event, transition);
-    }
-    return transitions;
-}
-
-Void apply_state_invariants(HybridEnclosure& set,
-                            const Map<DiscreteEvent, TransitionData>& transitions) {
-    for (const auto& item: transitions) {
-        const DiscreteEvent event = item.first;
-        const TransitionData& transition = item.second;
-        if (transition.event_kind == EventKind::INVARIANT &&
-            possibly(set.range_of(transition.guard_function, transition.source_arguments).upper_bound() >= 0)) {
-            set.new_invariant(event, transition.guard_function, transition.source_arguments);
-        }
-    }
 }
 
 Void apply_outer_flow_blockers(

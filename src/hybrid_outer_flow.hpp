@@ -40,15 +40,6 @@ struct AppliedIntegrationStep;
 bool lower_flow_step_certified(
     const HybridEnclosure&, const AppliedIntegrationStep&, const Map<DiscreteEvent, TransitionData>&);
 
-/** @brief Sufficient whole-reset target-invariant certificate for LOWER.
- *  Read only INVARIANT predicates, using the target's actual argument
- *  layout; unrelated outgoing guards or resets are not proof obligations.
- *  No intersection, selection of an outer subset, or claim about the
- *  source first-contact certificate is made.
- */
-bool lower_target_invariants_certified(
-    const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure& reset);
-
 /** @brief Append all certified PERMISSIVE endpoint resets, retaining no-jump outputs.
  *  The caller must first certify the entire uninterrupted flow prefix.
  *  Only FULL_SOURCE endpoint guards and whole-image target invariants admit
@@ -94,37 +85,6 @@ bool publish_lower_certified_step(
     const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&,
     const AppliedIntegrationStep&, const Map<DiscreteEvent, TransitionData>&,
     const Real& final_time, double processed_time, HybridEvolutionStepResult&);
-
-/** @brief Admit event kinds handled by the outer-flow bridge.
- *  UPPER may produce conservative candidates. LOWER requires independent
- *  flow/reset certificates; event-kind admission alone proves no crossing
- *  or impact direction for arbitrary measurable inputs.
- */
-Void validate_outer_event_kinds(const ContinuousTimeHybridAutomatonInterface&, DiscreteLocation);
-
-/** @brief Extract state/time guards and reset data without evaluating a field Lie
- *  derivative. This intentionally does not claim first contact or crossing.
- */
-/** @brief Select the source of the PROGRESS indicator without changing
- *  event semantics or geometric crossing rules. The original autonomous
- *  ODAE path may read invariant_function for a PROGRESS event exposed by
- *  an invariant-backed system adapter; it need not have a guard_function.
- */
-enum class HybridProgressIndicatorSource : std::uint8_t {
-    GUARD,
-    INVARIANT
-};
-
-Map<DiscreteEvent, TransitionData> outer_flow_transitions(
-    const ContinuousTimeHybridAutomatonInterface&, DiscreteLocation,
-    HybridProgressIndicatorSource progress_source = HybridProgressIndicatorSource::GUARD);
-
-/** @brief Intersect a state enclosure with necessary invariant conditions.
- *  Applied to both reach and endpoint of an UPPER outer step. This is
- *  a sound outer filter, not a certification of pathwise invariant satisfaction
- *  and not a first-contact or event-time calculation.
- */
-Void apply_state_invariants(HybridEnclosure&, const Map<DiscreteEvent, TransitionData>&);
 
 /** @brief Constrain UPPER reach/endpoint by all blocking event guards:
  *  invariants, PROGRESS, URGENT and IMPACT, but never PERMISSIVE.

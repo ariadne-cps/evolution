@@ -825,3 +825,68 @@ representation audit, not a justification to strengthen guard solvers.
 The normative capability counts remain unchanged. No local build,
 test run or formatting was performed in this connector-only session;
 the new candidate needs all five functional workflows on its exact SHA.
+
+
+### HD03/HD14/HD15/HD16: distinguish supplied joint sources from new inputs (2 December 2026)
+
+**Baseline:** `9a1690f` is the current branch head; no functional
+workflow runs were returned for that SHA during this audit. Its dwell
+clock correction is not yet CI-qualified.
+
+The existing F2/F6 current-input checks accept declared-box subdomains.
+This is intentional for an already-bound joint state/input source:
+UPPER may continue a supplied partition of the joint set, and LOWER
+may continue a supplied nonempty reached subset of that same set.
+Neither semantics is licensed to manufacture that subset by selecting
+a coordinate of an arbitrary outer enclosure. A caller that wants
+all model inputs from a state-only seed must supply an unbound seed;
+the native preparation code then introduces the full declared box.
+An already-bound source's current INPUT axes, state map and constraints
+are part of its supplied joint initial condition. Completeness is
+relative to that initial condition. The general nonempty reached-subset
+premise for positive LOWER statements applies to the joint condition,
+not merely its projection onto the state axes. A previous UPPER
+candidate is not automatically a valid LOWER source.
+
+For the supplied joint set J_k subset of X_k times U_k, the progression
+image is {(f(x,u), k+1): (x,u) in J_k}, using the same original map.
+UPPER encloses its full image, and LOWER preserves any actual
+nonempty reached subset of J_k. The arrival auxiliary is evaluated
+with a new independent full U_(k+1), never by reusing the consumed
+input or dropping its correlations. For any native fresh input
+allocation, J is constructed as the product with the complete model
+box by the existing adjoin_parameters kernel. UPPER subdivisions and
+caller constraints may subsequently represent a smaller joint set;
+this is not evolver-selected LOWER input sampling. Reset images
+likewise bind the destination's new input only after the reset.
+
+An equality check against the declared box would reject legitimate
+joint-source partitions and would not by itself prove independence
+of arbitrary state/constraint maps. Widening would change the caller's
+joint set and its semantics. Keep the existing subset/layout check,
+move its duplicate implementation to the private common
+`discrete_time_input_binding.hpp`, and document the actual API
+contract in both ordinary and hybrid inclusion evolvers. The helper
+checks representation compatibility, not reachability provenance.
+No model, guard rule, reset, numerical image or new-input allocation
+is changed. No new witness selection or feasibility gate is added.
+
+Add `test_ordinary_and_hybrid_joint_input_resume`: same equation
+x'=2x+u and auxiliary a=x+u in F2 and event-free F6. Supply the joint
+domain x in [0,1], u in [1/4,1/2], with constraint u<=x. Both
+semantics must preserve its domain and constraint, the consumed
+input correlation and exact analytic witness x'=5/4, and append a
+new full independent [-1,1] arrival axis for the auxiliary. The
+state and auxiliary function residuals verify the correlation
+directly. A malformed prebound [-2,1] input is rejected even at
+zero horizon by both families, without silent clipping. Existing
+whole-input, reset, subdivision, guard and provenance regressions
+are unchanged.
+
+This resolves the representation-policy question in the HD ledger
+under the existing caller-supplied joint-source convention. It does
+not certify arbitrary caller provenance or introduce stronger
+certificates. F5/F6 are candidates for closure after exact-SHA
+functional CI and final verification of the full discrete ledger.
+Do not promote the normative capability counts yet. No local
+compilation, execution or formatting was performed.

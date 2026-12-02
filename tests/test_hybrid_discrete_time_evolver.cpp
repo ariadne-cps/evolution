@@ -30,6 +30,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "evolution/hybrid_discrete_time_evolver.hpp"
 #include "evolution/traits.hpp"
 #include "function/taylor_function.hpp"
@@ -200,6 +201,87 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                       evolver.orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER));
         ARIADNE_TESTING_EXPECT_EQUAL(
             copy->orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER).final().size(), 1u);
+    }
+
+    Void test_ordinary_and_hybrid_joint_input_resume() {
+        const RealVariable x("x"), u("u"), a("a");
+        const DiscreteLocation mode(1);
+        const DifferenceAlgebraicInclusion inclusion(
+            List<PrimedRealAssignment>{next(x) = x + a},
+            List<RealAssignment>{let(a) = x + u},
+            RealVariablesBox({-1 <= u <= 1}));
+        DiscreteTimeInclusionEvolver ordinary(inclusion);
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(mode, inclusion);
+        Evolver hybrid(system);
+
+        // A caller-supplied joint source is a real initial set, not a
+        // witness chosen by either evolver. In addition to restricting
+        // the already-bound u[0], correlate it with x[0] by u[0]<=x[0].
+        const auto initial = ordinary.enclosure(ExactBoxType({{0.0_x, 1.0_x}}));
+        const auto prepared = ordinary.orbit(initial, Integer(0), Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(prepared.final().size() == 1u);
+        auto seed = prepared.final()[0u];
+        const ExactBoxType joint_domain({{0.0_x, 1.0_x}, {0.25_x, 0.5_x}});
+        seed.restrict(joint_domain);
+        const auto& factory = seed.configuration().function_factory();
+        const auto x0 = factory.create_coordinate(joint_domain, 0u);
+        const auto u0 = factory.create_coordinate(joint_domain, 1u);
+        seed.new_negative_parameter_constraint(u0 - x0);
+        const HybridEnclosure hybrid_seed(mode, seed);
+
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto o = ordinary.orbit(seed, Integer(1), semantics);
+            const auto h = hybrid.orbit(hybrid_seed,
+                                        Termination(Integer(0), Integer(1)), semantics);
+            ARIADNE_TESTING_REQUIRE(o.final().size() == 1u);
+            ARIADNE_TESTING_REQUIRE(h.final().size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(o.initial().parameter_domain(), joint_domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(h.initial().parameter_domain(), joint_domain);
+            const Enclosure& ordinary_final = o.final()[0u].euclidean_set();
+            const Enclosure& hybrid_final = h.final()[0u].continuous_set();
+            for (const Enclosure* result: {&ordinary_final, &hybrid_final}) {
+                ARIADNE_TESTING_REQUIRE(result->number_of_parameters() == 3u);
+                ARIADNE_TESTING_EXPECT_EQUAL(result->number_of_constraints(), 1u);
+                const auto domain = result->parameter_domain();
+                ARIADNE_TESTING_EXPECT_EQUAL(domain[0u], joint_domain[0u]);
+                ARIADNE_TESTING_EXPECT_EQUAL(domain[1u], joint_domain[1u]);
+                ARIADNE_TESTING_PROVE(domain[2u].lower_bound().raw().get_d() == -1.0);
+                ARIADNE_TESTING_PROVE(domain[2u].upper_bound().raw().get_d() == 1.0);
+                ARIADNE_TESTING_PROVE(result->variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+                ARIADNE_TESTING_PROVE(result->variable_kinds()[2u] == EnclosureVariableKind::INPUT);
+                const auto& f = result->configuration().function_factory();
+                const auto p = f.create_coordinate(domain, 0u);
+                const auto old_input = f.create_coordinate(domain, 1u);
+                const auto new_input = f.create_coordinate(domain, 2u);
+                const auto state_error = (result->state_function()[0u] - (2 * p + old_input)).range();
+                ARIADNE_TESTING_PROVE(state_error.lower_bound().raw().get_d() >= -1e-6);
+                ARIADNE_TESTING_PROVE(state_error.upper_bound().raw().get_d() <= 1e-6);
+                const auto auxiliary = result->auxiliary_function();
+                const auto aux_error = (auxiliary[0u] - result->state_function()[0u] - new_input).range();
+                ARIADNE_TESTING_PROVE(aux_error.lower_bound().raw().get_d() >= -1e-6);
+                ARIADNE_TESTING_PROVE(aux_error.upper_bound().raw().get_d() <= 1e-6);
+                // The exact joint witness (x,u)=(1/2,1/4) is legal.
+                const auto bounds = result->bounding_box()[0u];
+                ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 1.25);
+                ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 1.25);
+            }
+            // An input outside the declared box is a malformed binding,
+            // not a reason to clip the caller's state/input source.
+            auto invalid = initial;
+            invalid.adjoin_parameters(ExactBoxType({{-2.0_x, 1.0_x}}), EnclosureVariableKind::INPUT);
+            invalid.set_auxiliary(RealSpace({a}), inclusion.auxiliary_function(),
+                                  EnclosureFunctionArguments::STATE_INPUTS, 1u);
+            const HybridEnclosure invalid_hybrid(mode, invalid);
+            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                          ordinary.orbit(invalid, Integer(0), semantics));
+            ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                          hybrid.orbit(invalid_hybrid, Termination(Integer(0), Integer(0)), semantics));
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(seed.parameter_domain(), joint_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(seed.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(hybrid_seed.parameter_domain(), joint_domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(hybrid_seed.number_of_constraints(), 1u);
     }
 
     Void test_mixed_mode_dwell_time_and_prestate_index() {
@@ -2216,6 +2298,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_orbit_and_branches);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_horizon_and_blocked);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_resume_clone_and_budget);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_ordinary_and_hybrid_joint_input_resume);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_mixed_mode_dwell_time_and_prestate_index);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_exploration_tree_and_orbit_projection);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_public_event_free_inclusion_upper);

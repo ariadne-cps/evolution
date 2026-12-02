@@ -31,6 +31,7 @@
 
 #include <stdexcept>
 
+#include "discrete_time_input_binding.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "system/discrete_time_hybrid_automaton_interface.hpp"
 
@@ -66,7 +67,8 @@ inline Void validate_discrete_inclusion_source(
 
 //! \brief Attach the full current input box to an auxiliary-bearing
 //! inclusion source, including at zero horizon and before auxiliary guards.
-//! Earlier INPUT axes remain independent and correlated with the state.
+//! Earlier INPUT axes retain their history correlations. An already-bound
+//! current input is validated and retained rather than replaced.
 inline HybridEnclosure prepare_discrete_inclusion_source(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     const HybridEnclosure& source) {
@@ -80,22 +82,7 @@ inline HybridEnclosure prepare_discrete_inclusion_source(
         extended.adjoin_parameters(model.inputs(), EnclosureVariableKind::INPUT);
         prepared.replace_continuous_set(extended);
     } else {
-        const Enclosure& set = source.continuous_set();
-        if (set.auxiliary_arguments() != EnclosureFunctionArguments::STATE_INPUTS ||
-            set.auxiliary_parameter_count() != model.number_of_inputs())
-            throw std::invalid_argument("Hybrid inclusion current-input binding is missing");
-        SizeType remaining = model.number_of_inputs();
-        const auto domain = set.parameter_domain();
-        const auto& kinds = set.variable_kinds();
-        for (SizeType i = kinds.size(); i != 0u && remaining != 0u; --i) {
-            if (kinds[i - 1u] == EnclosureVariableKind::INPUT) {
-                --remaining;
-                if (!definitely(subset(domain[i - 1u], model.inputs()[remaining])))
-                    throw std::invalid_argument("Hybrid inclusion current input is outside declared box");
-            }
-        }
-        if (remaining != 0u)
-            throw std::invalid_argument("Hybrid inclusion current input coordinates are missing");
+        validate_discrete_current_input_binding(source.continuous_set(), model.inputs());
     }
     prepared.set_auxiliary(model.auxiliary_space().variables(), model.auxiliary_function(),
                            EnclosureFunctionArguments::STATE_INPUTS, model.number_of_inputs());

@@ -46,6 +46,13 @@ namespace Ariadne {
  *  semantics selects or samples particular input values. Explicit
  *  auxiliary outputs a[n]=g(x[n],u[n]) use the current full input box,
  *  and progression installs a fresh independent full box u[n+1].
+ *  An enclosure already binding its current input represents a supplied
+ *  joint state/input set. Its input subdomain and constraints are retained,
+ *  provided its binding is compatible with the declared input box.
+ *  Completeness is relative to that supplied source; positive LOWER
+ *  results require an actual nonempty reached subset of that joint set.
+ *  The evolver does not establish this premise by sampling or recentering.
+ *  Every newly allocated input is still independent and full.
  *  UPPER may subdivide the enclosure while LOWER applies the discrete
  *  map directly, as with ordinary difference equations. LOWER may stop
  *  an oversized branch when its explicit premature-termination option

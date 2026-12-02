@@ -1578,6 +1578,76 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                 Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
     }
 
+    Void test_lower_resume_preserves_physical_witness() {
+        const RealVariable x("x");
+        const DiscreteLocation mode(1), urgent_target(2), optional_target(3);
+        const DiscreteEvent urgent("urgent"), optional("optional");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(mode, DifferenceAlgebraicEquation(
+                                  List<PrimedRealAssignment>{next(x) = x}));
+        system.new_mode(urgent_target, DifferenceAlgebraicEquation(
+                                           List<PrimedRealAssignment>{next(x) = x}));
+        system.new_mode(optional_target, DifferenceAlgebraicEquation(
+                                             List<PrimedRealAssignment>{next(x) = x}));
+        const auto g = (x - 1) * (x - 1) * (x - 4) * (x - 4) * (x - 1 / 2_q);
+        system.new_urgent_transition(mode, urgent, urgent_target,
+                                     {next(x) = x}, g >= 0);
+        system.new_permissive_transition(mode, optional, optional_target,
+                                         {next(x) = x}, x >= 3 / 4_q, x >= -2);
+        Evolver evolver(system);
+        const HybridEnclosure source(HybridExactBox(
+                                         mode, RealSpace({x}),
+                                         ExactBoxType({{-4.0_x, 4.0_x}})),
+                                     configuration());
+
+        // x[0]=0 strictly certifies progression. The actual progression
+        // histories have -2<=x<1/2, but the closed urgent complement also
+        // retains the isolated, illegal boundary points x=1 and x=4.
+        const auto prefix = evolver.orbit(
+            source, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(prefix.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(prefix.final().front().location() == mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(prefix.final().front().number_of_constraints(), 2u);
+        HybridEnclosure resumed = prefix.final().front();
+        resumed.reduce();
+        ARIADNE_TESTING_EXPECT_EQUAL(resumed.parameter_domain(), source.parameter_domain());
+        // Contraction changes the reduced-box midpoint towards x=1, not
+        // the original physical midpoint x=0. It is not a new certificate
+        // for the original legal history.
+        const auto reduced = resumed.continuous_set().reduced_domain();
+        ARIADNE_TESTING_PROVE(reduced[0u].lower_bound() >= -2.125_x);
+        ARIADNE_TESTING_PROVE(reduced[0u].upper_bound() >= 4.0_x);
+
+        // A restart from the contracted enclosure must preserve the same
+        // legal progression as uninterrupted evolution. No reset with
+        // x>=3/4 is reachable after the first actual progression.
+        const auto uninterrupted = evolver.orbit(
+            source, Termination(Integer(0), Integer(2)), Semantics::LOWER);
+        const auto continued = evolver.orbit(
+            resumed, Termination(Integer(1), Integer(2)), Semantics::LOWER);
+        for (const auto& result: {uninterrupted, continued}) {
+            ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
+            const auto& final = result.final().front();
+            ARIADNE_TESTING_PROVE(final.location() == mode);
+            ARIADNE_TESTING_PROVE(final.previous_events().empty());
+            ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), source.parameter_domain());
+            const auto bounds = final.state_bounding_box()[0u];
+            ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 0.0);
+            ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 0.0);
+        }
+
+        // UPPER still retains the possible reset from the closed outer
+        // candidate; that is not evidence of an actual LOWER continuation.
+        const auto upper = evolver.orbit(
+            resumed, Termination(Integer(1), Integer(2)), Semantics::UPPER);
+        bool has_optional = false;
+        for (const auto& final: upper.final()) {
+            if (final.location() == optional_target)
+                has_optional = true;
+        }
+        ARIADNE_TESTING_PROVE(has_optional);
+    }
+
     Void test_lower_inclusion_full_input_fiber_certificate() {
         const RealVariable x("x"), u("u"), v("v"), a("a"), b("b");
         const DiscreteLocation source_mode(1), target_mode(2);
@@ -1955,6 +2025,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_preserves_unsplit_multidimensional_source);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_unique_permissive_branch);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_carried_parameter_witness);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_resume_preserves_physical_witness);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_inclusion_full_input_fiber_certificate);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_inclusion_carried_input_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_unique_branch_across_competing_events);

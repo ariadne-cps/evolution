@@ -632,3 +632,76 @@ remains open; this structural refactor neither strengthens nor validates
 the fallback. Stronger general LOWER certification is deferred under the
 binding 2 December priority. Exact-SHA CI is required; the preceding
 `8ca42da` was green on Ubuntu and macOS with three workflows still running.
+
+
+### Physical-fiber provenance: preserve the existing witness (2 December 2026)
+
+**Baseline:** `4c74146` passed Ubuntu, macOS, Windows, Coverage and
+Sanitizers. This correction does not introduce another certification
+algorithm, dynamics, subdivision, feasibility oracle, or event policy.
+
+The original continuous hybrid ODAE implementation on main
+(`a32d9be`, `src/hybrid_evolver.cpp`) propagates correlated enclosure maps,
+classifies flow crossings and attaches parameter constraints; it has no
+repeated midpoint-based branch admission. The current common whole-source
+admission preserves any reachable witness without selecting parameter
+coordinates. A physical-fiber fallback is not required by the canonical
+LOWER contract. Its additional positive discrete regressions are justified
+only when the physical chart faithfully represents actual histories.
+
+The v7.39/v7.40 proof says the physical point is carried unchanged.
+However, `full_input_witness_fiber` used the midpoint of
+`reduced_domain()` at each call and also used its contracted INPUT
+intervals. Discrete map and reset composition preserve the original
+parameter domain; constraint reduction changes only the reduced hull.
+In the usual uninterrupted traversal, classification works on copies
+and reduction of the published enclosure is not systematic. A caller
+can explicitly reduce a returned enclosure before resuming, so the
+reduced midpoint cannot serve as a persistent witness identity.
+
+Consider the exact initial box x in [-4,4], identity tick map, urgent
+guard g=(x-1)^2*(x-4)^2*(x-1/2)>=0, and a permissive guard x>=3/4
+with progression invariant x>=-2. At x=0 the progression is strictly
+certified. The legal progression histories satisfy -2<=x<1/2.
+The existing closed pre-state restriction also retains x=1 and x=4,
+where the urgent guard is zero. Its exact interval hull is [-2,4].
+Recentring on x=1 could admit the permissive reset after an illegal
+progression history, despite the closed constraints being satisfied.
+Even if numerical evidence at the isolated boundary is indeterminate,
+the original x=0 witness is still available and should not be lost
+merely because the outer hull was contracted.
+
+**Small correction to the existing mechanism:** define the candidate
+fiber from the unchanged `parameter_domain()`, not the reduced hull.
+The same physical midpoint is therefore used in successive maps and
+resets, including after a reduction of the same chart. Each INPUT
+coordinate retains its original interval, not a contracted substitute.
+Keep the existing nonempty fiber, reduced-domain containment, complete
+constraint and shared predicate checks. If the original fiber no longer
+passes them, abstain; do not choose a different point or input subbox.
+Keep the existing whole-source admission, unrestricted certain images,
+closed restricted images, UPPER behavior and common traversal.
+
+For a faithfully parameterized initial source, consider the fixed
+physical p0 with all original input coordinates. The existing constraint
+check proves feasibility of this fiber at the initial chart; a whole-source
+branch is legal for every represented reachable history; a fiber branch
+uses strictly certified predicates on the same p0 and complete input
+history. The existing map/reset transports those histories pointwise and
+appends fresh independent full input boxes when required. Inductively,
+the published outer image contains the legal p0 continuation, and
+contraction cannot replace that p0 by an unrelated point. The same
+argument applies to a resumed enclosure from that chart under this
+invariant. This is a repair to the stated induction, not a proof that
+arbitrary input enclosures or charts from other producers have that
+provenance. Coordinate-kind tags alone do not prove the initial
+correspondence; the remaining arbitrary-source/resume obligation must
+still be audited. Do not mark K04/K11 or F5/F6 complete on this basis.
+
+Add `test_lower_resume_preserves_physical_witness` with the above exact
+model, explicit contraction, uninterrupted versus resumed positive
+progression, exclusion of the impossible late reset, and retention of
+the possible UPPER reset. All original tests and dynamics are unchanged.
+No local compilation or execution is available in this connector-only
+checkpoint. Acceptance requires the five functional workflows on the
+exact new SHA; the LOWER matrix is unchanged.

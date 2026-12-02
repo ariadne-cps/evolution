@@ -184,6 +184,26 @@ class TestHybridDiscreteTimeStepExecutor : public Ariadne::Testing::ContextFixtu
         ARIADNE_TESTING_EXPECT_EQUAL(
             progress.enclosure.continuous_set().number_of_parameters(), 3u);
 
+        // The selected restricted image must use exactly the same
+        // correlated-input restriction as the UPPER fan-out.
+        for (const auto& successor: result.successors) {
+            const auto selected = HybridDiscreteTimeStepImage::apply_restricted(
+                automaton, original, successor.branch);
+            ARIADNE_TESTING_EXPECT_EQUAL(selected.location(), successor.enclosure.location());
+            ARIADNE_TESTING_EXPECT_EQUAL(selected.number_of_constraints(),
+                                         successor.enclosure.number_of_constraints());
+            ARIADNE_TESTING_EXPECT_EQUAL(selected.continuous_set().number_of_parameters(),
+                                         successor.enclosure.continuous_set().number_of_parameters());
+            ARIADNE_TESTING_EXPECT_EQUAL(selected.previous_events().size(),
+                                         successor.enclosure.previous_events().size());
+            ARIADNE_TESTING_PROVE(definitely(subset(
+                cast_exact_box(selected.state_bounding_box()),
+                cast_exact_box(successor.enclosure.state_bounding_box()))));
+            ARIADNE_TESTING_PROVE(definitely(subset(
+                cast_exact_box(successor.enclosure.state_bounding_box()),
+                cast_exact_box(selected.state_bounding_box()))));
+        }
+
         // Both branches must use the SAME pre-tick input u[0], not an
         // independent value for the auxiliary guard and reset.
         // Jump: x[1] = a[0] + 3 = x[0] + u[0] + 3.

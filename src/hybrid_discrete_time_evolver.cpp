@@ -33,7 +33,6 @@
 #include <vector>
 
 #include "evolution/hybrid_discrete_time_predicate_evaluator.hpp"
-#include "evolution/hybrid_discrete_time_step_executor.hpp"
 #include "evolution/hybrid_discrete_time_step_image.hpp"
 #include "evolution/hybrid_discrete_time_step_planner.hpp"
 #include "hybrid_discrete_time_inclusion_capability.hpp"
@@ -97,9 +96,8 @@ Bool has_certain_matching_branch(
 // LOWER may not independently select a parameter child of a
 // witness-bearing outer enclosure, in line with hybrid continuous LOWER.
 
-// Reuse the same complete branch planner as validated UPPER, but require a
-// single branch whose precondition is certified for the entire source.
-// Unlike UPPER, UNKNOWN evidence never yields a LOWER witness. In particular
+// Use the common branch-admission rule with LOWER semantics directly.
+// UNKNOWN evidence never yields a LOWER branch. In particular
 // we do not impose an arbitrary priority on competing transitions.
 // Each branch certain on the WHOLE LOWER enclosure carries a reached
 // subset to a legal successor. An additional branch may be certified on a
@@ -123,11 +121,9 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
             automaton, source, predicate);
     };
     const auto plan = HybridDiscreteTimeStepPlanner::plan(
-        automaton, source.location(), index, evaluate);
+        automaton, source.location(), index, evaluate, Semantics::LOWER);
     List<HybridDiscreteTimePlannedBranch> certified;
     for (const auto& candidate: plan.branches) {
-        if (!candidate.certain)
-            continue;
         if (candidate.kind == HybridDiscreteTimeBranchKind::TRANSITION &&
             !automaton.has_equation(candidate.target) &&
             !automaton.has_inclusion(candidate.target))
@@ -146,41 +142,35 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
 
     HybridEnclosure witness = source;
     witness.restrict(fiber);
-    const auto witness_evaluate = [&](DiscreteLocation, DiscreteEvent,
-                                      DiscreteTimePredicateRole,
+    const auto witness_evaluate = [&](DiscreteLocation location, DiscreteEvent event,
+                                      DiscreteTimePredicateRole role,
                                       const ContinuousPredicate& predicate) {
-        return HybridDiscreteTimePredicateEvaluator::classify(
+        const auto evidence = HybridDiscreteTimePredicateEvaluator::classify(
             automaton, witness, predicate);
+        const auto original = evaluate(location, event, role, predicate);
+        // Preserve the original requirement that the selected fiber branch
+        // does not contradict the whole-source evidence.
+        if (original != DiscreteTimePredicateEvidence::UNKNOWN && original != evidence)
+            return DiscreteTimePredicateEvidence::UNKNOWN;
+        return evidence;
     };
     const auto witness_plan = HybridDiscreteTimeStepPlanner::plan(
-        automaton, source.location(), index, witness_evaluate);
-    for (const auto& candidate: plan.branches) {
-        if (candidate.certain ||
-            !has_certain_matching_branch(witness_plan, candidate))
+        automaton, source.location(), index, witness_evaluate, Semantics::LOWER);
+    for (auto candidate: witness_plan.branches) {
+        if (has_certain_matching_branch(plan, candidate))
             continue;
         if (candidate.kind == HybridDiscreteTimeBranchKind::TRANSITION &&
             !automaton.has_equation(candidate.target) &&
             !automaton.has_inclusion(candidate.target))
             continue;
+        // Certainty holds on the fiber, not on the full outer set.
+        candidate.certain = false;
         certified.append(candidate);
     }
     // UNKNOWN evidence at the carried point never becomes a LOWER branch.
     return certified;
 }
 
-HybridEnclosure restricted_lower_image(
-    const DiscreteTimeHybridAutomatonInterface& automaton,
-    const HybridEnclosure& source, const Integer& index,
-    const HybridDiscreteTimePlannedBranch& branch) {
-    const auto execution = HybridDiscreteTimeStepExecutor::execute_certified(
-        automaton, source, index);
-    for (const auto& successor: execution.successors) {
-        if (same_branch(successor.branch, branch))
-            return successor.enclosure;
-    }
-    throw std::logic_error(
-        "Discrete hybrid LOWER certified branch has no restricted image");
-}
 
 } // namespace
 
@@ -302,8 +292,8 @@ HybridDiscreteTimeLowerExploration HybridDiscreteTimeEvolver<ValidatedTag>::expl
             HybridEnclosure successor = choice.certain
                                           ? HybridDiscreteTimeStepImage::apply(
                                                 this->system(), current, choice)
-                                          : restricted_lower_image(
-                                                this->system(), current, index, choice);
+                                          : HybridDiscreteTimeStepImage::apply_restricted(
+                                                this->system(), current, choice);
             check_index(successor, successor_index);
             tree.nodes.push_back({successor_index, std::move(successor), position, choice});
         }

@@ -544,3 +544,54 @@ event history checks. No previous test expectation is relaxed. Exact-SHA
 functional CI is required; native source-prefix and first-contact
 existence, actual-subset feasibility and horizon correlation remain
 separate open obligations.
+
+
+### Cross-family correctness and reuse audit checkpoint (2 December 2026)
+
+**Binding clarification (2 December 2026):** LOWER completion requires
+correctness of published witness-bearing results, safe abstention when
+evidence is insufficient, preservation of the original continuous hybrid
+ODAE capabilities except for proved correctness fixes, and reuse of the
+existing algorithms for mathematically equivalent obligations. Stronger
+certification methods in general are deferred. A safe uncertified stop
+does not by itself constitute missing LOWER support. In particular no
+requirement to resolve every tangent/partial guard or reach every horizon
+is introduced. Keep the original positive/negative tests and UPPER coverage.
+
+Baseline `62b6eaf` passed Ubuntu, macOS, Windows, Coverage and Sanitizers.
+This checkpoint supersedes obsolete candidate-status descriptions above;
+it does not assert closure of an unaudited family.
+
+| Obligation | Existing implementation / lineage | Finding and disposition |
+| --- | --- | --- |
+| M02/K01: ordinary numerical images | Continuous integration adapters and discrete `Enclosure::apply_discrete_time_map_step`; hybrid map/reset reuses Enclosure operations | Preserve: distinct real-time integration and integer maps are necessary; no LOWER-specific image kernel. |
+| M07: no arbitrary LOWER subdivision | Native continuous main size-limit policy, ordinary continuous initial dispatch, ordinary discrete radius policy | Preserve: LOWER retains unsplit source or stops. |
+| K02/K03: source predicate classification/restriction | `classify_source_guard`, `restrict_source_guard`, original main initial-event phase | Already shared across hybrid time domains. Do not duplicate or change strict positivity/closed restriction. |
+| K02/K06: source predicate admission | Continuous `permits_initial_reset`; discrete planner previously enumerated possible branches then LOWER filtered | Consolidate the existing continuous decision in `permits_source_guard`. Explicit semantics in the existing tick planner; no UPPER plan or fan-out in LOWER. |
+| K03/K05: selected branch image | Discrete executor restricted every UPPER alternative; LOWER `restricted_lower_image` executed full fan-out again | Move existing restriction into `HybridDiscreteTimeStepImage::apply_restricted`; both consumers apply the same selected-branch operation, no duplicate execution. |
+| K10: integer progression | URGENT complement and conjunction of discrete progression invariants | Preserve: unlike a real-time first-contact problem, predicates hold at the pre-tick state and reset consumes one tick. |
+| K04/K11: discrete physical-fiber fallback | `certified_lower_branches`, `full_input_witness_fiber` | Existing discrete-specific method, not present as such in original continuous initial-reset policy. Still requires induction connecting the selected physical coordinates and full input fiber to actual earlier legal histories, not just feasibility in an outer restriction. Do not add a new witness method or declare this proved by green tests. |
+| K05/K08: continuous source/target invariants | `lower_location_invariants_certified`, `lower_target_invariants_certified` | A05/A06 now CI-green; sufficient whole-source/image checks shared. Stronger subset existence tests deferred. |
+| K07/K08/K09: native vs clocked/inclusion legal prefix/contact | `apply_flow_guard`, `make_jump_candidate`, `publish_lower_certified_step` | A02/A03/A04 still open: native necessary restrictions and nonempty-possible candidates alone are not a proof of actual activation. Compare original geometry and its evidence against actual publication points, do not replace with a weaker tube test merely for uniformity. |
+| K12: terminal provenance | Continuous work-item phases and time maps; discrete index and terminal kind | Integer index versus correlated absolute real time genuinely differ. Retain safe UNCERTIFIED stop and do not label it HORIZON. Check native time clipping of jump candidates and ordinary empty symbolic-source convention before closure. |
+
+The discrete correction is an adaptation of the current continuous
+initial-event algorithm, not another event policy. The existing
+`classify_source_guard` already supplies common numerical evidence.
+Move the admission condition from `permits_initial_reset` into that
+module and reuse it for both branches and the discrete progression
+conjunction. LOWER calls the planner with LOWER directly, including its
+pre-existing fiber fallback. The latter is retained pending its
+provenance audit; the additional compatibility check preserves the
+original rule that a selected fiber branch cannot contradict a
+whole-source predicate. No new witness construction is introduced.
+
+The existing planner regressions now test direct LOWER admission of
+URGENT complements, PERMISSIVE alternatives and uncertain progression.
+The correlated-auxiliary executor regression checks the same selected
+restricted image used by UPPER fan-out and LOWER. All previous positive
+and negative tests remain unchanged. Exact-SHA functional CI is required.
+The ordinary-source nonemptiness precondition and treatment of empty
+symbolic enclosures must remain consistent across families; no extra
+general feasibility oracle is required. Do not upgrade the family counts
+until the remaining publication/provenance checks are resolved.

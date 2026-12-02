@@ -100,6 +100,17 @@ class TestHybridDiscreteTimeStepPlanner : public Ariadne::Testing::ContextFixtur
                 ARIADNE_TESTING_PROVE(progress.certain == (guard == Evidence::FALSE));
             }
             ARIADNE_TESTING_EXPECT_EQUAL(plan.successor_index, Integer(3));
+
+            evaluations = 0u;
+            const auto lower = HybridDiscreteTimeStepPlanner::plan(
+                automaton, source, Integer(2), eval, Semantics::LOWER);
+            ARIADNE_TESTING_EXPECT_EQUAL(evaluations, 1u);
+            ARIADNE_TESTING_REQUIRE(lower.branches.size() == (guard == Evidence::UNKNOWN ? 0u : 1u));
+            if (guard != Evidence::UNKNOWN) {
+                ARIADNE_TESTING_PROVE(lower.branches.front().certain);
+                ARIADNE_TESTING_PROVE(lower.branches.front().kind ==
+                    (guard == Evidence::TRUE ? Kind::TRANSITION : Kind::PROGRESSION));
+            }
         }
     }
 
@@ -180,6 +191,12 @@ class TestHybridDiscreteTimeStepPlanner : public Ariadne::Testing::ContextFixtur
         ARIADNE_TESTING_PROVE(plan.branches[0u].target == a);
         ARIADNE_TESTING_PROVE(plan.branches[1u].target == b);
         ARIADNE_TESTING_PROVE(plan.branches[2u].target == source);
+        const auto lower = HybridDiscreteTimeStepPlanner::plan(
+            automaton, source, Integer(7), evaluated, Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower.branches.size() == 2u);
+        ARIADNE_TESTING_PROVE(lower.branches[0u].target == a);
+        ARIADNE_TESTING_PROVE(lower.branches[1u].target == source);
+        ARIADNE_TESTING_PROVE(lower.branches[0u].certain && lower.branches[1u].certain);
     }
 
     Void test_unknown_invariant_and_blocked_progress() {
@@ -197,6 +214,9 @@ class TestHybridDiscreteTimeStepPlanner : public Ariadne::Testing::ContextFixtur
         ARIADNE_TESTING_EXPECT_EQUAL(first_plan.branches.size(), 1u);
         ARIADNE_TESTING_PROVE(first_plan.branches[0u].kind == Kind::PROGRESSION);
         ARIADNE_TESTING_PROVE(!first_plan.branches[0u].certain);
+        const auto lower = HybridDiscreteTimeStepPlanner::plan(
+            automaton, source, Integer(0), possible, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(lower.branches.empty());
 
         const auto blocked = [&](DiscreteLocation, DiscreteEvent, Role role, const ContinuousPredicate&) {
             return role == Role::GUARD ? Evidence::FALSE : Evidence::FALSE;

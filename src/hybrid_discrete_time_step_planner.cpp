@@ -30,6 +30,8 @@
 
 #include <stdexcept>
 
+#include "hybrid_guard_predicate.hpp"
+
 namespace Ariadne {
 namespace {
 
@@ -57,12 +59,27 @@ DiscreteTimePredicateEvidence complement(DiscreteTimePredicateEvidence value) {
     }
 }
 
+// Adapt the public tick evidence enum to the existing hybrid admission rule.
+bool admits(DiscreteTimePredicateEvidence value, Semantics semantics) {
+    using EvolutionDetail::HybridSourceGuardStatus;
+    switch (value) {
+        case DiscreteTimePredicateEvidence::FALSE:
+            return EvolutionDetail::permits_source_guard(HybridSourceGuardStatus::EXCLUDED, semantics);
+        case DiscreteTimePredicateEvidence::UNKNOWN:
+            return EvolutionDetail::permits_source_guard(HybridSourceGuardStatus::UNRESOLVED, semantics);
+        case DiscreteTimePredicateEvidence::TRUE:
+            return EvolutionDetail::permits_source_guard(HybridSourceGuardStatus::FULL_SOURCE, semantics);
+        default:
+            throw std::invalid_argument("Unknown predicate evidence");
+    }
+}
+
 } // namespace
 
 HybridDiscreteTimeStepPlan HybridDiscreteTimeStepPlanner::plan(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     DiscreteLocation source, Integer index,
-    const EvidenceEvaluator& evaluate) {
+    const EvidenceEvaluator& evaluate, Semantics semantics) {
     if (!automaton.has_mode(source))
         throw std::invalid_argument("Discrete hybrid step source mode does not exist");
     if (!evaluate)
@@ -89,13 +106,16 @@ HybridDiscreteTimeStepPlan HybridDiscreteTimeStepPlanner::plan(
 
         progression_possible = progression_possible && invariant != DiscreteTimePredicateEvidence::FALSE;
         progression_certain = progression_certain && invariant == DiscreteTimePredicateEvidence::TRUE;
-        if (guard != DiscreteTimePredicateEvidence::FALSE)
+        if (admits(guard, semantics))
             result.branches.push_back({HybridDiscreteTimeBranchKind::TRANSITION,
                                        automaton.target(source, event), event,
                                        guard == DiscreteTimePredicateEvidence::TRUE});
     }
 
-    if (progression_possible)
+    const auto progression = progression_certain ? DiscreteTimePredicateEvidence::TRUE
+                           : progression_possible ? DiscreteTimePredicateEvidence::UNKNOWN
+                                                  : DiscreteTimePredicateEvidence::FALSE;
+    if (admits(progression, semantics))
         result.branches.push_back({HybridDiscreteTimeBranchKind::PROGRESSION, source,
                                    std::nullopt, progression_certain});
     return result;

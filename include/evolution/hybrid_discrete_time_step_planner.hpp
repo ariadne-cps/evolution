@@ -34,6 +34,7 @@
 #include <optional>
 #include <vector>
 
+#include "evolution/evolver_interface.hpp"
 #include "system/discrete_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne {
@@ -74,13 +75,14 @@ struct HybridDiscreteTimeStepPlan {
     std::vector<HybridDiscreteTimePlannedBranch> branches;
 };
 
-//! \brief Schedule all possibly enabled branches without computing numerical images.
+//! \brief Schedule admissible branches for the requested semantics without computing images.
 //! \details The evaluator must return certified three-valued predicate evidence
 //! for the same source enclosure and consistently correlated auxiliary data.
 //! For urgent events the progression invariant is inferred from the guard
 //! evidence, never evaluated independently. Permissive progression invariants
 //! are evaluated explicitly. No event priority or zero-time chaining occurs.
-//! The planner does not certify numerical reachability or LOWER semantics.
+//! UPPER retains possible branches; LOWER admits only certainly enabled
+//! branches on the supplied source. The planner does not prove source reachability.
 class HybridDiscreteTimeStepPlanner {
   public:
     using EvidenceEvaluator = std::function<DiscreteTimePredicateEvidence(
@@ -88,7 +90,8 @@ class HybridDiscreteTimeStepPlanner {
 
     static HybridDiscreteTimeStepPlan plan(const DiscreteTimeHybridAutomatonInterface& automaton,
                                            DiscreteLocation source, Integer source_index,
-                                           const EvidenceEvaluator& evaluate);
+                                           const EvidenceEvaluator& evaluate,
+                                           Semantics semantics = Semantics::UPPER);
 };
 
 } // namespace Ariadne

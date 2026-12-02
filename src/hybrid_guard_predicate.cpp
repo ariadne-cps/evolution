@@ -28,6 +28,8 @@
 
 #include "hybrid_guard_predicate.hpp"
 
+#include <stdexcept>
+
 namespace Ariadne::EvolutionDetail {
 
 Void restrict_source_guard(HybridEnclosure& source, DiscreteEvent event,
@@ -50,6 +52,17 @@ HybridSourceGuardStatus classify_source_guard(
     return definitely(candidate.is_empty())
              ? HybridSourceGuardStatus::EXCLUDED
              : HybridSourceGuardStatus::UNRESOLVED;
+}
+
+bool permits_source_guard(HybridSourceGuardStatus status, Semantics semantics) {
+    switch (semantics) {
+        case Semantics::UPPER:
+            return status != HybridSourceGuardStatus::EXCLUDED;
+        case Semantics::LOWER:
+            return status == HybridSourceGuardStatus::FULL_SOURCE;
+        default:
+            throw std::invalid_argument("Unhandled semantics in source guard admission");
+    }
 }
 
 } // namespace Ariadne::EvolutionDetail

@@ -31,6 +31,7 @@
 
 #include <cstdint>
 
+#include "evolution/evolver_interface.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 
 namespace Ariadne::EvolutionDetail {
@@ -55,6 +56,10 @@ HybridSourceGuardStatus classify_source_guard(
     const HybridEnclosure& source,
     const EffectiveScalarMultivariateFunction& positive_indicator,
     EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE);
+
+//! \brief Common admission rule for a source predicate, after its numerical classification.
+//! Actual reachability of the source remains an independent obligation.
+bool permits_source_guard(HybridSourceGuardStatus, Semantics);
 
 } // namespace Ariadne::EvolutionDetail
 

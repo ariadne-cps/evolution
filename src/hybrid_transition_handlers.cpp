@@ -409,13 +409,15 @@ HybridInitialGuardActivation classify_initial_guard(
 }
 
 bool permits_initial_reset(HybridInitialGuardActivation activation, Semantics semantics) {
-    switch (semantics) {
-        case Semantics::UPPER:
-            return activation != HybridInitialGuardActivation::EXCLUDED;
-        case Semantics::LOWER:
-            return activation == HybridInitialGuardActivation::FULL_SOURCE;
+    switch (activation) {
+        case HybridInitialGuardActivation::EXCLUDED:
+            return permits_source_guard(HybridSourceGuardStatus::EXCLUDED, semantics);
+        case HybridInitialGuardActivation::UNRESOLVED:
+            return permits_source_guard(HybridSourceGuardStatus::UNRESOLVED, semantics);
+        case HybridInitialGuardActivation::FULL_SOURCE:
+            return permits_source_guard(HybridSourceGuardStatus::FULL_SOURCE, semantics);
         default:
-            ARIADNE_FAIL_MSG("Unhandled semantics in initial guard activation");
+            ARIADNE_FAIL_MSG("Unhandled hybrid source guard status");
     }
 }
 

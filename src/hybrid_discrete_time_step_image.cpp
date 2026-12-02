@@ -31,10 +31,51 @@
 #include <stdexcept>
 
 #include "hybrid_discrete_time_inclusion_capability.hpp"
+#include "hybrid_discrete_time_predicate_function.hpp"
+#include "hybrid_guard_predicate.hpp"
 #include "system/system_function.hpp"
 
 namespace Ariadne {
 namespace {
+
+// Discrete predicates use algebraic substitution, then the same closed
+// activation restriction as the continuous hybrid event handlers.
+Void require_prestate_predicate(const DiscreteTimeHybridAutomatonInterface& automaton,
+                                HybridEnclosure& source, DiscreteEvent event,
+                                const ContinuousPredicate& predicate) {
+    const auto indicator =
+        EvolutionDetail::discrete_source_indicator(automaton, source, predicate);
+    EvolutionDetail::restrict_source_guard(source, event,
+                                           indicator.function, indicator.arguments);
+}
+
+// Restrict an already selected alternative to the closure of its
+// necessary pre-state conditions. This operation is not a LOWER proof.
+HybridEnclosure constrained_branch_source(
+    const DiscreteTimeHybridAutomatonInterface& automaton,
+    const HybridEnclosure& source, const HybridDiscreteTimePlannedBranch& branch) {
+    HybridEnclosure restricted = source;
+    if (branch.kind == HybridDiscreteTimeBranchKind::TRANSITION) {
+        if (!branch.event)
+            throw std::invalid_argument("Discrete hybrid transition has no event");
+        require_prestate_predicate(automaton, restricted, *branch.event,
+                                   automaton.guard_predicate(source.location(), *branch.event));
+    } else if (branch.kind == HybridDiscreteTimeBranchKind::PROGRESSION) {
+        for (const DiscreteEvent& event: automaton.events(source.location())) {
+            const auto kind = automaton.transition_kind(source.location(), event);
+            if (kind != DiscreteTimeTransitionKind::URGENT &&
+                kind != DiscreteTimeTransitionKind::PERMISSIVE)
+                throw std::invalid_argument("Unknown discrete hybrid transition kind");
+            // For URGENT events the System invariant is the logical
+            // complement of the guard; PERMISSIVE uses the stored invariant.
+            require_prestate_predicate(automaton, restricted, event,
+                                       automaton.invariant_predicate(source.location(), event));
+        }
+    } else {
+        throw std::invalid_argument("Unknown discrete hybrid branch kind");
+    }
+    return restricted;
+}
 
 // The System model checks completeness and unique reset targets, but stores
 // assignments in user order. Enclosure reset maps must use the target mode's
@@ -121,6 +162,16 @@ HybridEnclosure apply_tick_reset(const DiscreteTimeHybridAutomatonInterface& aut
 }
 
 } // namespace
+
+HybridEnclosure HybridDiscreteTimeStepImage::apply_restricted(
+    const DiscreteTimeHybridAutomatonInterface& automaton,
+    const HybridEnclosure& source,
+    const HybridDiscreteTimePlannedBranch& branch) {
+    const HybridEnclosure prepared = automaton.has_inclusion(source.location())
+                                       ? EvolutionDetail::prepare_discrete_inclusion_source(automaton, source)
+                                       : source;
+    return apply(automaton, constrained_branch_source(automaton, prepared, branch), branch);
+}
 
 HybridEnclosure HybridDiscreteTimeStepImage::apply(
     const DiscreteTimeHybridAutomatonInterface& automaton,

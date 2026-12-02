@@ -63,6 +63,15 @@ class HybridDiscreteTimeStepImage {
     static HybridEnclosure apply(const DiscreteTimeHybridAutomatonInterface& automaton,
                                  const HybridEnclosure& source,
                                  const HybridDiscreteTimePlannedBranch& branch);
+
+    /** @brief Apply one already selected branch after its necessary closed
+     *  pre-state restriction, using the same map/reset as apply().
+     *  The caller independently certifies LOWER admissibility.
+     *  No other branch is planned or evaluated.
+     */
+    static HybridEnclosure apply_restricted(const DiscreteTimeHybridAutomatonInterface& automaton,
+                                            const HybridEnclosure& source,
+                                            const HybridDiscreteTimePlannedBranch& branch);
 };
 
 } // namespace Ariadne

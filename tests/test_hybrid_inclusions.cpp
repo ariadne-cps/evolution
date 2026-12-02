@@ -1954,7 +1954,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
                     ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
-                    ExactIntervalType(0.0625_x - 0x1p-20_x, 0.0625_x + 0x1p-20_x)));
+                    ExactIntervalType(0x1.fffep-5_x, 0x1.0001p-4_x)));
                 reached = true;
             }
             ARIADNE_TESTING_PROVE(reached);

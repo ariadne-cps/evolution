@@ -44,6 +44,24 @@ TimingData estimate_hybrid_timing(
     const HybridEnclosure& initial, const ContinuousTimeHybridAutomatonInterface& system,
     const ValidatedFunctionPatchFactory& patch_factory,
     const EquationSolverInterface& solver, Bool allow_creep, Bool allow_unwind);
+
+/** @brief The same horizon, creep and unwinding algorithm on a numerical chart.
+ *  Flow and lifted guards/field describe the numerical chart. The
+ *  physical flow and original transition layouts are used for the
+ *  constrained endpoint query. The initial argument map and absolute
+ *  clock are correlated functions on the original enclosure domain.
+ */
+TimingData estimate_hybrid_timing(
+    Real final_time, const FlowFunctionModel& flow,
+    Map<DiscreteEvent, CrossingData>& crossings,
+    const Map<DiscreteEvent, TransitionData>& transitions,
+    const HybridEnclosure& initial,
+    const ValidatedVectorMultivariateFunctionPatch& physical_flow,
+    const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
+    const EffectiveVectorMultivariateFunction& dynamic,
+    const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
+    const ValidatedFunctionPatchFactory& patch_factory,
+    const EquationSolverInterface& solver, Bool allow_creep, Bool allow_unwind);
 } // namespace EvolutionDetail
 } // namespace Ariadne
 #endif

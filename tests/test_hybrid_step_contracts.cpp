@@ -27,6 +27,7 @@
  */
 
 #include "../src/hybrid_crossing_analysis.hpp"
+#include "../src/hybrid_timing.hpp"
 #include "../src/hybrid_guard_predicate.hpp"
 #include "equation-solving/interval_newton_method.hpp"
 #include "../src/hybrid_outer_flow.hpp"
@@ -937,6 +938,89 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
     }
 
+    void test_clocked_timing_preserves_original_horizon_creep_and_unwind() {
+        LinearGuardScenario scenario(ExactBoxType({{0, 0.125_x}, {0, 0}}), Dyadic(1));
+        const auto& factory = scenario.factory;
+        const RealVariable p("p");
+        auto continuous = scenario.initial.continuous_set();
+        continuous.adjoin_constant_parameters(RealSpace({p}), ExactBoxType({{0.25_x, 0.5_x}}));
+        const auto source_x = factory.create_coordinate(continuous.parameter_domain(), 0u);
+        continuous.set_time_function(2 + source_x);
+        auto initial = scenario.initial;
+        initial.replace_continuous_set(continuous);
+        const auto arguments = join(join(initial.state_function(), initial.time_function()),
+                                    continuous.constant_parameter_function(1u));
+        const auto coords = EffectiveScalarMultivariateFunction::coordinates(4u);
+        const auto zero = coords[0u] * 0;
+        const EffectiveVectorMultivariateFunction physical_field(
+            List<EffectiveScalarMultivariateFunction>{coords[2u] + coords[3u], zero});
+        const auto dynamic = clocked_crossing_field(physical_field, 2u, true, 1u);
+        const auto spatial = cast_exact_box(UpperBoxType(arguments.range()));
+        const auto domain = product(spatial, ExactIntervalType(0u, 1u));
+        auto physical = factory.create_zeros(2u, domain);
+        const auto x0 = factory.create_coordinate(domain, 0u);
+        const auto y0 = factory.create_coordinate(domain, 1u);
+        const auto t0 = factory.create_coordinate(domain, 2u);
+        const auto parameter = factory.create_coordinate(domain, 3u);
+        const auto r = factory.create_coordinate(domain, 4u);
+        physical[0u] = x0 + (t0 + parameter) * r + r * r * 0.5_x;
+        physical[1u] = y0;
+        const FlowFunctionModel flow(clocked_crossing_flow(physical, factory, 1u));
+        IntervalNewtonSolver solver(1e-8, 12);
+        Map<DiscreteEvent, CrossingData> crossings;
+        Map<DiscreteEvent, TransitionData> transitions;
+        Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards;
+        const auto estimate = [&](Real horizon, Bool creep, Bool unwind) {
+            return estimate_hybrid_timing(horizon, flow, crossings, transitions, initial,
+                                          physical, arguments, dynamic, guards, factory, solver, creep, unwind);
+        };
+        const auto expect_zero = [&](const ValidatedScalarMultivariateFunctionPatch& residual) {
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
+                                        ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
+        };
+
+        // Absolute horizon 5/2: elapsed time is 1/2-x0, not 5/2
+        // nor a duration computed from the midpoint of the source clock.
+        const auto finishing = estimate(Real(2.5_x), true, true);
+        ARIADNE_TESTING_EXPECT_EQUAL(finishing.step_kind, StepKind::CONSTANT_FINISHING_TIME);
+        ARIADNE_TESTING_EXPECT_EQUAL(finishing.finishing_kind, FinishingKind::AT_FINAL_TIME);
+        expect_zero(finishing.parameter_dependent_evolution_time + source_x - 0.5_x);
+        expect_zero(finishing.parameter_dependent_finishing_time - 2.5_x);
+
+        // No crossings and a clock spread < h/2: original unwinding
+        // finishes all points at min(t0)+h=3.
+        const auto unwound = estimate(Real(5), true, true);
+        ARIADNE_TESTING_EXPECT_EQUAL(unwound.step_kind, StepKind::PARAMETER_DEPENDENT_FINISHING_TIME);
+        ARIADNE_TESTING_EXPECT_EQUAL(unwound.finishing_kind, FinishingKind::BEFORE_FINAL_TIME);
+        expect_zero(unwound.parameter_dependent_finishing_time - 3);
+        expect_zero(unwound.parameter_dependent_evolution_time + source_x - 1);
+
+        // A genuine partial guard crossing: g=t-p-2.625, first entry
+        // r=2.625+p-t0 lies in [0.75,1.125]. Its partial activation at
+        // the full step invokes the original creep rule, on the lifted
+        // guard and field, while the endpoint restriction uses [x,t,p].
+        const DiscreteEvent event("partial");
+        TransitionData transition;
+        transition.event = event;
+        transition.event_kind = EventKind::URGENT;
+        transition.source_arguments = EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+        transition.guard_function = coords[2u] - coords[3u] - 2.625_x;
+        transitions.insert(event, transition);
+        guards.insert(event, transition.guard_function);
+        const auto gamma = 2.625_x + factory.create_coordinate(spatial, 3u)
+                           - factory.create_coordinate(spatial, 2u);
+        crossings.insert(event, CrossingData(CrossingGeometry::INCREASING, CrossingTimeCertificate(gamma)));
+        const auto crept = estimate(Real(5), true, false);
+        ARIADNE_TESTING_EXPECT_EQUAL(crept.step_kind, StepKind::SPACETIME_DEPENDENT_EVOLUTION_TIME);
+        ARIADNE_TESTING_EXPECT_EQUAL(crept.finishing_kind, FinishingKind::BEFORE_FINAL_TIME);
+        ARIADNE_TESTING_PROVE(crept.parameter_dependent_evolution_time.range().lower_bound() > 0);
+        ARIADNE_TESTING_PROVE(crept.parameter_dependent_evolution_time.range().upper_bound() < 1);
+        expect_zero(crept.parameter_dependent_finishing_time -
+                    initial.time_function() - crept.parameter_dependent_evolution_time);
+        ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
+    }
+
     void test_bounded_reach_preserves_dwell_and_explicit_argument_chart() {
         LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
         const auto& factory = scenario.factory;
@@ -1146,6 +1230,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_rejected_step_and_guard_inputs);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_whose_maximum_is_in_the_past);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_clocked_equation_crossing_chart_reuses_original_geometry);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_clocked_timing_preserves_original_horizon_creep_and_unwind);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_bounded_reach_preserves_dwell_and_explicit_argument_chart);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_reported_endpoint_keeps_its_own_unbounded_continuation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_closed_reach_endpoint);

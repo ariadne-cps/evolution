@@ -775,3 +775,93 @@ binding and terminal provenance before F5/F6 promotion. The matrix
 remains unchanged pending that audit and exact-SHA functional CI.
 No local compilation, test execution or formatting was available
 for this connector-only change.
+
+
+### HD01–HD23 audit: shared integer clocks and remaining input-entry obligation (2 December 2026)
+
+**Baseline:** `d15ad52` passed Ubuntu, macOS, Windows, Coverage and
+Sanitizers on its exact SHA. The unsupported physical-fiber fallback
+is withdrawn; no new witness mechanism is proposed.
+
+**Proved defect (HD01, HD13, HD17, HD19, HD20; M02, M08, M12, K12).**
+An equation progression called `Enclosure::apply_discrete_time_map_step`,
+which called the reset-oriented `apply_map` and then increased absolute
+time only. `apply_map` zeroes the dwell clock. Inclusion progression
+already uses `apply_parameterised_fixed_evolve_step`, increasing both
+clocks. The mathematical integer step for either progression is
+(x,t,d) -> (f(x,u),t+1,d+1), with u absent in an equation. A reset is
+(x,t,d) -> (r_e(x,u),t+1,0). In both semantics, the validated state
+composition must enclose the image of the same original reached subset
+(or all actual states in UPPER); the clock maps must enclose the same
+absolute tick and elapsed time since the last reset.
+
+Reuse the inclusion's existing parameterized image kernel for equation
+progression after the same validated state composition and original
+argument/auxiliary preconditions. Do not change the generic reset
+operation, any guard or any model dynamics. The common kernel now
+advances both clocks; the original reset path still zeroes dwell time.
+This also fixes F1's ordinary discrete clock without a separate method.
+
+Add `test_mixed_mode_dwell_time_and_prestate_index` in the public hybrid
+suite: equation -> auxiliary-bearing inclusion -> equation, seven ticks,
+urgent decisions at pre-state indices two and five, arrival at three
+and six. Check both endpoints of global and dwell time at every tick,
+mode, event history, full original input axes, analytic state extremes,
+and resume at index four with nonzero dwell. Extend the existing F1
+ordinary equation regression to check elapsed time at two ticks.
+The old equation kernel necessarily fails the first positive dwell
+assertion; the inclusion and reset paths are controls. No previous
+architectural expectation is weakened.
+
+**Per-situation ledger.** Status below is source/proof and regression
+audit, not a promotion or a claim that the new candidate has passed CI.
+Public methods named below belong to
+`tests/test_hybrid_discrete_time_evolver.cpp`; direct component suites
+are `test_hybrid_discrete_time_step_planner.cpp`,
+`test_hybrid_discrete_time_step_image.cpp`,
+`test_hybrid_discrete_time_predicate_evaluator.cpp`, and
+`test_hybrid_discrete_time_upper_scheduler.cpp`.
+
+| ID | Audited proof, evidence and remaining work |
+| --- | --- |
+| HD01 | Original equation map on the whole reached subset; event-free equation witness and ordinary discrete regression. Dwell defect corrected, candidate CI pending. |
+| HD02 | Original inclusion map with fresh full input domain; event-free inclusion and full-input progression tests. Root-input binding caveat below. |
+| HD03 | Existing correlated STATE_INPUTS auxiliary map and shared guard predicate classifier; event-free auxiliary orbit and uniform/uncertain auxiliary-guard tests. Entry independence remains open. |
+| HD04 | Shared classifier excludes a guard only after validated emptiness of the closed candidate; negative urgent guard and disabled progression tests. |
+| HD05 | Strict whole-source positive guard implies legal reset for any actual witness; forced urgent and permissive tests. |
+| HD06 | Shared three-valued admission permits UNKNOWN only in UPPER; LOWER exploration and unproved-branch regressions. |
+| HD07 | Planner derives URGENT progression from the guard's complement; direct complement and boundary tests, forced/disabled/unknown urgent public tests. |
+| HD08 | Separate PERMISSIVE guard and invariant decisions; optional, forced, blocked and dual alternatives in the public suite. |
+| HD09 | Independent enumeration, no priority; competing-event and full-tree regressions. |
+| HD10 | Closed pre-state restrictions remain UPPER only; independent fiber/subregion selection withdrawn from LOWER; arbitrary-chart resume counterexample. |
+| HD11 | The optional stronger sufficient fiber certificate is intentionally withdrawn for lack of provenance. Whole-source positive controls and negative abstention remain; not a missing correctness case. |
+| HD12 | v7.41 caller nonempty-reached-source convention matches F1-F4. The constrained-source test preserves the impossible constraints and checks that symbolic zero/one-tick images are empty; these are not positive witness claims. Document this premise in the public evolver API; no new eager feasibility gate. |
+| HD13 | Original reset is applied to the certified pre-state, with destination canonical variable order and supported target binding; direct reset-order, immediate event and mixed-mode public tests. |
+| HD14 | Destination input allocated independently after the source reset, only when auxiliary evaluation needs it; direct fresh-arrival input and public inclusion-target tests. |
+| HD15 | Original inputs appended at each new tick, older axes retained; fresh-input, carried-history and mixed-mode tests. Entry independence remains open. |
+| HD16 | Shared image layout adapters, canonical reset order, source/target auxiliary binding; direct image tests and full competing-auxiliary tree; malformed source/target binding is explicitly rejected. Entry validation caveat below. |
+| HD17 | Shared exact absolute index check, zero horizon, restart and node-budget tests. The new mixed-mode regression adds exact dwell-clock continuity after restart. |
+| HD18 | Shared traversal distinguishes BLOCKED and UNCERTIFIED from HORIZON; typed exploration and orbit projection tests. |
+| HD19 | Shared traversal keeps immutable parent/event/index relations, all certified alternatives and original source; multistep branching and tree/projection tests. New cross-family clock regression pending. |
+| HD20 | Tick planner evaluates only the pre-state, not any continuous crossing. New mixed-mode test distinguishes guard becoming true at k from actual reset arrival k+1. |
+| HD21 | Not applicable: native discrete model has no between-tick first contact or IMPACT. |
+| HD22 | Not applicable: no real-time creep/unwind or interior-time permissive jump in native discrete model. |
+| HD23 | Hard node-budget rejection and explicit unsupported representation checks; public budget, rejection and direct component tests. No incomplete UPPER result is labelled complete after budget failure. |
+
+**Remaining entry-contract issue (HD03/HD14/HD15/HD16, K11).**
+Both ordinary and hybrid inclusion entry preparation currently check
+that an already-bound current INPUT axis is a subset of its declared
+box, rather than proving that the current box is the full independent
+model input. A native unmodified successor has the required fresh
+independent coordinates by construction. A caller-supplied restricted
+or correlated auxiliary-bearing enclosure may not; a narrowed axis
+can pass the existing check. Determine the intended resume contract
+relative to the ordinary F2 entry path, distinguishing a valid UPPER
+partition/caller-restricted initial representation from an unproved
+LOWER input selection. Do not silently widen the source (which could
+change its history/constraints), impose a new feasibility gate, or
+introduce another event policy. This is the remaining cross-family
+representation audit, not a justification to strengthen guard solvers.
+The normative capability counts remain unchanged. No local build,
+test run or formatting was performed in this connector-only session;
+the new candidate needs all five functional workflows on its exact SHA.

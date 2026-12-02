@@ -614,8 +614,13 @@ Void Enclosure::apply_map(ValidatedVectorMultivariateFunction map, EffectiveVect
 }
 
 Void Enclosure::apply_discrete_time_map_step(ValidatedVectorMultivariateFunction map) {
-    this->apply_map(map);
-    this->_time_function = this->_time_function + StepSizeType(1, 0u);
+    ARIADNE_PRECONDITION_MSG(map.argument_size() == this->state_dimension(), "state_dimension=" << this->state_dimension() << ", map=" << map);
+    const SizeType nt = enclosure_has_time_argument(_auxiliary_arguments) ? 1u : 0u;
+    ARIADNE_PRECONDITION(map.result_size() + nt + _auxiliary_parameter_count == this->_auxiliary_mapping.argument_size());
+    // A progression is not a reset. Use the same time-advancing image
+    // kernel as a discrete inclusion, preserving the existing dwell clock.
+    this->apply_parameterised_fixed_evolve_step(
+        compose(map, this->_state_function), StepSizeType(1, 0u));
 }
 
 Void Enclosure::apply_fixed_evolve_step(ValidatedVectorMultivariateFunction flow, StepSizeType time) {

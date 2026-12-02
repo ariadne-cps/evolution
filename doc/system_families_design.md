@@ -6490,3 +6490,63 @@ the current head 32f0a38 or its later unvalidated ancestors. No
 local compilation, test execution or formatting was possible.
 Exact-SHA validation is mandatory before considering this
 migration complete. Do not interpret absence of checks as success.
+
+
+### First dispatcher migration: structured equation geometry (2 December 2026)
+
+At `4f7e327` the exact-SHA functional check list finally returned
+18 jobs: 7 successful, 11 still running, no failures observed.
+Do not promote families before the final head is fully validated.
+
+Connect the previously generalized crossing, timing and transition
+handlers to the original equation dispatch. Normalize the existing
+integrator's reach axis with the same local_reach adapter used by
+ordinary integration; reject incompatible chart dimensions, missing
+independent endpoints and incomplete local intervals. Retain the
+stronger original autonomous integration-domain and layout checks.
+Both equation producers use one active-event iteration, one
+crossing algorithm, one timing algorithm, and one publication
+implementation. Physical reach and endpoint images use the
+original model state projection, the same initial argument map
+and the existing independent full endpoint certificate in UPPER.
+The original native virtual entry points remain available.
+
+Remove the separate _evolve_outer_equation function. Migrate
+clocked/parameterized UPPER and event-free exact-time LOWER to
+the common geometry. **Do not yet switch eventful or uncertain-time
+clocked LOWER.** The previous tube bridge deliberately abstains
+for simultaneous mandatory contact and some uncertain arrival
+horizons, whereas the original geometry admits constrained
+candidates using different evidence. Existing explicit negative
+tests document that difference. Reuse the current lower bridge
+temporarily at the shared numerical dispatch, with unchanged
+integration limit and admission. No new witness method or
+producer-specific crossing rule is added. Reconcile those
+remaining LOWER obligations with main before withdrawing the
+compatibility gate; do not make a blanket expectation change.
+Inclusions remain unchanged.
+
+Add an end-to-end UPPER regression for the autonomous parameterized
+and explicitly timed parameterized equation, both backends. For
+x'=1, p in [1/64,3/128], first entry x=p or t=p, and reset x+2,
+require the correlated implicit first-entry map t=p and x=p+2
+on the original parameter domain, without an extra temporal
+axis. The old outer guard intersection does not establish that
+map. All existing test models and expectations remain intact.
+No local build, formatting or test execution was available.
+
+
+Candidate review before publication: the exact-SHA check list of
+4f7e327 now reports 15/18 successes and three in progress, no
+observed failures. The new active-event adapter originally chose
+STATE_TIME[_PARAMETERS] from the enclosure's persistent named
+parameter binding. That is incorrect when a timed parameter-free
+mode preserves an unused binding from an earlier mode. The current
+chart dimension determines whether its guard has parameter arguments;
+the physical binding must nevertheless survive the mode change.
+Correct the adapter and add an end-to-end three-mode UPPER regression
+with the same parameter carried through a timed parameter-free
+mode, then used again in a parameterized target. Require the exact
+two-event history and correlated final state x=p+6 at t=1/16, for
+both flat and tree backends. No existing expectations are relaxed.
+The lower-bridge compatibility gate remains temporarily unchanged.

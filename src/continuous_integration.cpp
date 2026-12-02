@@ -410,6 +410,34 @@ AnchoredIntegrationStep compute_clocked_inclusion_step(const OrdinaryDifferentia
     return clocked_step(model.function(), model.inputs(), current, parameters, maximum_step, nullptr, nullptr, &solver);
 }
 
+ValidatedVectorMultivariateFunctionPatch local_equation_reach(
+    const Enclosure& initial, const ValidatedIntegrationStep& step,
+    const ValidatedVectorMultivariateFunctionPatch& arguments, const StepSizeType& maximum_step) {
+    const SizeType m = arguments.result_size();
+    if (step.time_step() <= StepSizeType(0u) || step.time_step() > maximum_step ||
+        step.reach_models().size() != 1u || !step.has_evolve_model() ||
+        !step.reach_time_index() ||
+        arguments.domain() != initial.parameter_domain() ||
+        m != initial.state_dimension() + step.constant_parameter_domain().dimension())
+        throw std::invalid_argument("Hybrid event analysis requires one structured local equation reach patch and endpoint");
+    const auto& tube = step.reach_models()[0u];
+    if (*step.reach_time_index() >= tube.argument_size() ||
+        tube.argument_size() != m + 1u || tube.result_size() != initial.state_dimension())
+        throw std::invalid_argument("Hybrid equation reach patch has an incompatible coordinate layout");
+    // Use the very same time-axis normalization as ordinary integration.
+    const auto flow = local_reach(initial, tube, *step.reach_time_index(),
+                                  step.initial_time() - step.reach_time_offset());
+    const ExactBoxType spatial(project(flow.domain(), range(0u, m)));
+    const auto argument_bounds = cast_exact_box(UpperBoxType(arguments.range()));
+    if (flow.domain()[m] != ExactIntervalType(0u, step.time_step()) ||
+        step.evolve_model().argument_size() != m ||
+        step.evolve_model().result_size() != initial.state_dimension() ||
+        !subset(argument_bounds, spatial) ||
+        !subset(argument_bounds, step.evolve_model().domain()))
+        throw std::invalid_argument("Hybrid equation maps do not cover the initial chart and complete local time interval");
+    return flow;
+}
+
 AppliedIntegrationStep apply_integration_step(const Enclosure& initial, const ValidatedIntegrationStep& step,
                                               IntegrationStepCoordinates coordinates, Semantics semantics,
                                               IntegrationStepRepresentation representation) {

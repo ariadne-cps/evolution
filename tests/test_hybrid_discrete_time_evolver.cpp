@@ -65,6 +65,33 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                configuration());
     }
 
+    // Test-only selection of an UPPER candidate, never a LOWER witness.
+    static HybridEnclosure final_at(const Orbit<HybridEnclosure>& orbit, DiscreteLocation mode) {
+        for (const auto& final: orbit.final()) {
+            if (final.location() == mode)
+                return final;
+        }
+        throw std::runtime_error("Expected orbit final location is missing");
+    }
+
+    static HybridEnclosure point_source(DiscreteLocation mode, const ExactBoxType& box) {
+        const RealVariable x("x");
+        return HybridEnclosure(HybridExactBox(mode, RealSpace({x}), box), configuration());
+    }
+
+    Void expect_uncertified_root(const Evolver& evolver, const HybridEnclosure& source,
+                                 const Termination& termination) {
+        const auto tree = evolver.explore_lower(source, termination);
+        ARIADNE_TESTING_REQUIRE(tree.nodes.size() == 1u);
+        ARIADNE_TESTING_REQUIRE(tree.terminals.size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(tree.terminals.front().node_index, 0u);
+        ARIADNE_TESTING_PROVE(tree.terminals.front().kind ==
+                              HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED);
+        const auto lower = evolver.orbit(source, termination, Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower.reach().size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
+    }
+
     Void test_orbit_and_branches() {
         const RealVariable x("x");
         const DiscreteLocation mode(1), target(2);
@@ -585,19 +612,19 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                      {next(x) = x + a + 3}, x >= 1 / 2_q);
         Evolver evolver(system);
 
-        // The complete-source guard is unresolved at its boundary, but
-        // x=3/4 strictly certifies the reset for EVERY u in [-1,1].
-        // Keep the original input box, guard restriction and provenance.
+        // The complete-source guard is unresolved at its boundary.
+        // The old fiber candidate is not a general LOWER certificate.
+        // Retain its full input, restriction and provenance checks in UPPER.
         const HybridEnclosure undecided_reset(HybridExactBox(
                                                   source_mode, RealSpace({
                                                                    x
         }),
                                                   ExactBoxType({{0.5_x, 1.0_x}})),
                                               configuration());
+        expect_uncertified_root(evolver, undecided_reset, Termination(Integer(0), Integer(1)));
         const auto certified_reset = evolver.orbit(
-            undecided_reset, Termination(Integer(0), Integer(1)), Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(certified_reset.final().size() == 1u);
-        const auto& certified_reset_final = certified_reset.final().front();
+            undecided_reset, Termination(Integer(0), Integer(1)), Semantics::UPPER);
+        const auto certified_reset_final = final_at(certified_reset, target_mode);
         ARIADNE_TESTING_PROVE(certified_reset_final.location() == target_mode);
         ARIADNE_TESTING_REQUIRE(certified_reset_final.previous_events().size() == 1u);
         ARIADNE_TESTING_PROVE(certified_reset_final.previous_events()[0u] == event);
@@ -612,18 +639,18 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(certified_reset_bounds.lower_bound().raw().get_d() <= 3.5);
         ARIADNE_TESTING_PROVE(certified_reset_bounds.upper_bound().raw().get_d() >= 5.5);
 
-        // Likewise x=1/4 strictly certifies progression, with the
-        // original current input and an independent arrival input.
+        // Likewise the possible UPPER progression retains the original
+        // current input and an independent arrival input.
         const HybridEnclosure undecided_progression(HybridExactBox(
                                                         source_mode, RealSpace({
                                                                          x
         }),
                                                         ExactBoxType({{0.0_x, 0.5_x}})),
                                                     configuration());
+        expect_uncertified_root(evolver, undecided_progression, Termination(Integer(0), Integer(1)));
         const auto certified_progression = evolver.orbit(
-            undecided_progression, Termination(Integer(0), Integer(1)), Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(certified_progression.final().size() == 1u);
-        const auto& certified_progression_final = certified_progression.final().front();
+            undecided_progression, Termination(Integer(0), Integer(1)), Semantics::UPPER);
+        const auto certified_progression_final = final_at(certified_progression, source_mode);
         ARIADNE_TESTING_PROVE(certified_progression_final.location() == source_mode);
         ARIADNE_TESTING_EXPECT_EQUAL(certified_progression_final.previous_events().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(certified_progression_final.number_of_constraints(), 1u);
@@ -1468,9 +1495,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const DiscreteLocation source_mode(1), target_mode(2);
         const DiscreteEvent event("carried_witness");
 
-        // The guard is unresolved on x in [0,1], but the already certified
-        // parameter midpoint maps strictly inside it. The reset image retains
-        // the complete parameter domain and the necessary guard constraint.
+        // The guard is unresolved on x in [0,1]. Preserve the old
+        // candidate's original domain and reset checks in UPPER, and
+        // explicitly supply x=1/2 as a genuine LOWER initial state.
         DiscreteTimeHybridAutomaton reset_system;
         reset_system.new_mode(source_mode, DifferenceAlgebraicEquation(
                                                List<PrimedRealAssignment>{next(x) = x + 1}));
@@ -1479,10 +1506,25 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         reset_system.new_urgent_transition(source_mode, event, target_mode,
                                            {next(x) = x + 3}, x >= 1 / 4_q);
         Evolver reset_evolver(reset_system);
+        const auto source = initial(source_mode);
+        const auto point = point_source(source_mode, ExactBoxType({{0.5_x, 0.5_x}}));
+        expect_uncertified_root(reset_evolver, source, Termination(Integer(0), Integer(2)));
+        const auto reset_prefix = reset_evolver.orbit(
+            source, Termination(Integer(0), Integer(1)), Semantics::UPPER);
         const auto reset = reset_evolver.orbit(
-            initial(source_mode), Termination(Integer(0), Integer(2)), Semantics::LOWER);
+            final_at(reset_prefix, target_mode), Termination(Integer(1), Integer(2)), Semantics::UPPER);
         ARIADNE_TESTING_REQUIRE(reset.final().size() == 1u);
         const auto& reset_final = reset.final().front();
+        const auto lower_reset = reset_evolver.orbit(
+            point, Termination(Integer(0), Integer(2)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower_reset.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(lower_reset.final().front().location() == target_mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_reset.final().front().number_of_constraints(), 0u);
+        ARIADNE_TESTING_REQUIRE(lower_reset.final().front().previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(lower_reset.final().front().previous_events()[0u] == event);
+        const auto lower_reset_bounds = lower_reset.final().front().state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(lower_reset_bounds.lower_bound().raw().get_d() <= 4.5);
+        ARIADNE_TESTING_PROVE(lower_reset_bounds.upper_bound().raw().get_d() >= 4.5);
         ARIADNE_TESTING_PROVE(reset_final.location() == target_mode);
         ARIADNE_TESTING_REQUIRE(reset_final.previous_events().size() == 1u);
         ARIADNE_TESTING_PROVE(reset_final.previous_events()[0u] == event);
@@ -1496,7 +1538,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(reset_bounds.lower_bound().raw().get_d() <= 4.5);
         ARIADNE_TESTING_PROVE(reset_bounds.upper_bound().raw().get_d() >= 4.5);
 
-        // The same carried point can instead certify strict progression.
+        // The same explicitly supplied point can certify strict progression.
         DiscreteTimeHybridAutomaton progression_system;
         progression_system.new_mode(source_mode, DifferenceAlgebraicEquation(
                                                      List<PrimedRealAssignment>{next(x) = x + 1}));
@@ -1505,10 +1547,18 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         progression_system.new_urgent_transition(source_mode, event, target_mode,
                                                  {next(x) = x + 3}, x >= 3 / 4_q);
         Evolver progression_evolver(progression_system);
+        expect_uncertified_root(progression_evolver, source, Termination(Integer(0), Integer(1)));
         const auto progression = progression_evolver.orbit(
-            initial(source_mode), Termination(Integer(0), Integer(1)), Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(progression.final().size() == 1u);
-        const auto& progression_final = progression.final().front();
+            source, Termination(Integer(0), Integer(1)), Semantics::UPPER);
+        const auto progression_final = final_at(progression, source_mode);
+        const auto lower_progression = progression_evolver.orbit(
+            point, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower_progression.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(lower_progression.final().front().location() == source_mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_progression.final().front().previous_events().size(), 0u);
+        const auto lower_progression_bounds = lower_progression.final().front().state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(lower_progression_bounds.lower_bound().raw().get_d() <= 1.5);
+        ARIADNE_TESTING_PROVE(lower_progression_bounds.upper_bound().raw().get_d() >= 1.5);
         ARIADNE_TESTING_PROVE(progression_final.location() == source_mode);
         ARIADNE_TESTING_EXPECT_EQUAL(progression_final.previous_events().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(progression_final.number_of_constraints(), 1u);
@@ -1527,8 +1577,14 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             source_mode, event, target_mode, {next(x) = x + 3},
             x >= 1 / 4_q, x <= 3 / 4_q);
         Evolver permissive_evolver(permissive_system);
+        expect_uncertified_root(permissive_evolver, source, Termination(Integer(0), Integer(1)));
+        const auto lower_alternatives = permissive_evolver.orbit(
+            point, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower_alternatives.final().size() == 2u);
+        ARIADNE_TESTING_PROVE(final_at(lower_alternatives, source_mode).previous_events().empty());
+        ARIADNE_TESTING_REQUIRE(final_at(lower_alternatives, target_mode).previous_events().size() == 1u);
         const auto alternatives = permissive_evolver.orbit(
-            initial(source_mode), Termination(Integer(0), Integer(1)), Semantics::LOWER);
+            source, Termination(Integer(0), Integer(1)), Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(alternatives.final().size(), 2u);
         for (const auto& alternative: alternatives.final()) {
             ARIADNE_TESTING_EXPECT_EQUAL(alternative.number_of_constraints(), 1u);
@@ -1537,8 +1593,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }
 
         // Even an equation source may carry independent INPUT history.
-        // The reset guard depends only on x, so certify on the whole
-        // history fiber, never by choosing an input midpoint.
+        // Keep its complete domain in UPPER; LOWER requires whole-source
+        // evidence, not a selected input or physical midpoint.
         HybridEnclosure input_history = initial(source_mode);
         Enclosure input_set = input_history.continuous_set();
         input_set.adjoin_parameters(ExactBoxType({
@@ -1546,10 +1602,23 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }),
                                     EnclosureVariableKind::INPUT);
         input_history.replace_continuous_set(input_set);
+        expect_uncertified_root(reset_evolver, input_history, Termination(Integer(0), Integer(1)));
         const auto input_orbit = reset_evolver.orbit(
-            input_history, Termination(Integer(0), Integer(1)), Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(input_orbit.final().size() == 1u);
-        const auto& input_final = input_orbit.final().front();
+            input_history, Termination(Integer(0), Integer(1)), Semantics::UPPER);
+        const auto input_final = final_at(input_orbit, target_mode);
+        HybridEnclosure point_with_input = point;
+        Enclosure point_set = point.continuous_set();
+        point_set.adjoin_parameters(ExactBoxType({{-1.0_x, 1.0_x}}), EnclosureVariableKind::INPUT);
+        point_with_input.replace_continuous_set(point_set);
+        const auto lower_input = reset_evolver.orbit(
+            point_with_input, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower_input.final().size() == 1u);
+        const auto& lower_input_final = lower_input.final().front();
+        ARIADNE_TESTING_PROVE(lower_input_final.location() == target_mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_input_final.continuous_set().number_of_parameters(), 2u);
+        const auto lower_input_domain = lower_input_final.continuous_set().parameter_domain()[1u];
+        ARIADNE_TESTING_PROVE(lower_input_domain.lower_bound().raw().get_d() <= -1.0);
+        ARIADNE_TESTING_PROVE(lower_input_domain.upper_bound().raw().get_d() >= 1.0);
         ARIADNE_TESTING_PROVE(input_final.location() == target_mode);
         ARIADNE_TESTING_REQUIRE(input_final.previous_events().size() == 1u);
         ARIADNE_TESTING_PROVE(input_final.previous_events()[0u] == event);
@@ -1595,34 +1664,47 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         system.new_permissive_transition(mode, optional, optional_target,
                                          {next(x) = x}, x >= 3 / 4_q, x >= -2);
         Evolver evolver(system);
-        const HybridEnclosure source(HybridExactBox(
-                                         mode, RealSpace({x}),
-                                         ExactBoxType({{-4.0_x, 4.0_x}})),
-                                     configuration());
+        // The actual legal progression histories satisfy -2<=x<1/2.
+        // The closed UPPER restriction also retains x=1 and x=4, at
+        // which the urgent guard is zero and progression is illegal.
+        // [-2,4] has original midpoint 1: even the stable-domain fiber
+        // can select this spurious history from a caller-supplied chart.
+        // [-4,4] retains the previous contraction regression.
+        for (const auto& box: {ExactBoxType({{-4.0_x, 4.0_x}}),
+                               ExactBoxType({{-2.0_x, 4.0_x}})}) {
+            const auto source = point_source(mode, box);
+            expect_uncertified_root(evolver, source, Termination(Integer(0), Integer(2)));
+            const auto prefix = evolver.orbit(
+                source, Termination(Integer(0), Integer(1)), Semantics::UPPER);
+            HybridEnclosure resumed = final_at(prefix, mode);
+            ARIADNE_TESTING_EXPECT_EQUAL(resumed.number_of_constraints(), 2u);
+            resumed.reduce();
+            ARIADNE_TESTING_EXPECT_EQUAL(resumed.parameter_domain(), source.parameter_domain());
+            const auto reduced = resumed.continuous_set().reduced_domain();
+            ARIADNE_TESTING_PROVE(reduced[0u].lower_bound() >= -2.125_x);
+            ARIADNE_TESTING_PROVE(reduced[0u].upper_bound() >= 4.0_x);
 
-        // x[0]=0 strictly certifies progression. The actual progression
-        // histories have -2<=x<1/2, but the closed urgent complement also
-        // retains the isolated, illegal boundary points x=1 and x=4.
+            // There are real progression histories in this enclosure,
+            // but no legal late reset with x>=3/4. The closed UPPER
+            // candidate cannot certify a LOWER branch or horizon.
+            expect_uncertified_root(evolver, resumed, Termination(Integer(1), Integer(2)));
+            const auto upper = evolver.orbit(
+                resumed, Termination(Integer(1), Integer(2)), Semantics::UPPER);
+            const auto possible = final_at(upper, optional_target);
+            ARIADNE_TESTING_REQUIRE(possible.previous_events().size() == 1u);
+            ARIADNE_TESTING_PROVE(possible.previous_events()[0u] == optional);
+        }
+
+        // Preserve the genuine x=0 legal progression, supplied as a
+        // whole initial state, in uninterrupted and resumed LOWER.
+        const auto point = point_source(mode, ExactBoxType({{0.0_x, 0.0_x}}));
         const auto prefix = evolver.orbit(
-            source, Termination(Integer(0), Integer(1)), Semantics::LOWER);
+            point, Termination(Integer(0), Integer(1)), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(prefix.final().size() == 1u);
-        ARIADNE_TESTING_PROVE(prefix.final().front().location() == mode);
-        ARIADNE_TESTING_EXPECT_EQUAL(prefix.final().front().number_of_constraints(), 2u);
-        HybridEnclosure resumed = prefix.final().front();
+        auto resumed = prefix.final().front();
         resumed.reduce();
-        ARIADNE_TESTING_EXPECT_EQUAL(resumed.parameter_domain(), source.parameter_domain());
-        // Contraction changes the reduced-box midpoint towards x=1, not
-        // the original physical midpoint x=0. It is not a new certificate
-        // for the original legal history.
-        const auto reduced = resumed.continuous_set().reduced_domain();
-        ARIADNE_TESTING_PROVE(reduced[0u].lower_bound() >= -2.125_x);
-        ARIADNE_TESTING_PROVE(reduced[0u].upper_bound() >= 4.0_x);
-
-        // A restart from the contracted enclosure must preserve the same
-        // legal progression as uninterrupted evolution. No reset with
-        // x>=3/4 is reachable after the first actual progression.
         const auto uninterrupted = evolver.orbit(
-            source, Termination(Integer(0), Integer(2)), Semantics::LOWER);
+            point, Termination(Integer(0), Integer(2)), Semantics::LOWER);
         const auto continued = evolver.orbit(
             resumed, Termination(Integer(1), Integer(2)), Semantics::LOWER);
         for (const auto& result: {uninterrupted, continued}) {
@@ -1630,22 +1712,11 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             const auto& final = result.final().front();
             ARIADNE_TESTING_PROVE(final.location() == mode);
             ARIADNE_TESTING_PROVE(final.previous_events().empty());
-            ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), source.parameter_domain());
+            ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), point.parameter_domain());
             const auto bounds = final.state_bounding_box()[0u];
             ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 0.0);
             ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 0.0);
         }
-
-        // UPPER still retains the possible reset from the closed outer
-        // candidate; that is not evidence of an actual LOWER continuation.
-        const auto upper = evolver.orbit(
-            resumed, Termination(Integer(1), Integer(2)), Semantics::UPPER);
-        bool has_optional = false;
-        for (const auto& final: upper.final()) {
-            if (final.location() == optional_target)
-                has_optional = true;
-        }
-        ARIADNE_TESTING_PROVE(has_optional);
     }
 
     Void test_lower_inclusion_full_input_fiber_certificate() {
@@ -1666,12 +1737,31 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         system.new_urgent_transition(source_mode, event, target_mode,
                                      {next(x) = a + 3}, a >= -3 / 4_q);
         Evolver evolver(system);
+        const auto source = initial(source_mode);
+        expect_uncertified_root(evolver, source, Termination(Integer(0), Integer(2)));
         const auto orbit = evolver.orbit(
-            initial(source_mode), Termination(Integer(0), Integer(2)),
-            Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 2u);
-        const auto& final = orbit.final().front();
+            source, Termination(Integer(0), Integer(2)), Semantics::UPPER);
+        const auto final = final_at(orbit, target_mode);
+        const auto lower = evolver.orbit(
+            point_source(source_mode, ExactBoxType({{0.5_x, 0.5_x}})),
+            Termination(Integer(0), Integer(2)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower.reach().size(), 2u);
+        const auto& lower_final = lower.final().front();
+        ARIADNE_TESTING_PROVE(lower_final.location() == target_mode);
+        ARIADNE_TESTING_REQUIRE(lower_final.previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(lower_final.previous_events()[0u] == event);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_final.number_of_constraints(), 0u);
+        ARIADNE_TESTING_REQUIRE(lower_final.continuous_set().number_of_parameters() == 4u);
+        for (SizeType i = 1u; i != 4u; ++i) {
+            ARIADNE_TESTING_PROVE(lower_final.continuous_set().variable_kinds()[i] == EnclosureVariableKind::INPUT);
+            const auto input = lower_final.continuous_set().parameter_domain()[i];
+            ARIADNE_TESTING_PROVE(input.lower_bound().raw().get_d() <= -1.0);
+            ARIADNE_TESTING_PROVE(input.upper_bound().raw().get_d() >= 1.0);
+        }
+        const auto lower_bounds = lower_final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(lower_bounds.lower_bound().raw().get_d() <= 4.0);
+        ARIADNE_TESTING_PROVE(lower_bounds.upper_bound().raw().get_d() >= 10.0);
         ARIADNE_TESTING_PROVE(final.location() == target_mode);
         ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
         ARIADNE_TESTING_PROVE(final.previous_events()[0u] == event);
@@ -1731,14 +1821,38 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                          source_mode, RealSpace({x}),
                                          ExactBoxType({{-2.0_x, -1.0_x}})),
                                      configuration());
+        const auto lower_tree = evolver.explore_lower(source, Termination(Integer(0), Integer(2)));
+        ARIADNE_TESTING_REQUIRE(lower_tree.nodes.size() == 2u);
+        ARIADNE_TESTING_REQUIRE(lower_tree.terminals.size() == 1u);
+        ARIADNE_TESTING_PROVE(lower_tree.terminals.front().kind == HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_tree.terminals.front().node_index, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_tree.nodes[1u].index, Integer(1));
+        const auto lower_prefix = evolver.orbit(source, Termination(Integer(0), Integer(2)), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_prefix.reach().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_prefix.final().size(), 0u);
         const auto orbit = evolver.orbit(
-            source, Termination(Integer(0), Integer(2)), Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
-        const auto& final = orbit.final().front();
+            source, Termination(Integer(0), Integer(2)), Semantics::UPPER);
+        const auto final = final_at(orbit, target_mode);
+        const auto lower = evolver.orbit(
+            point_source(source_mode, ExactBoxType({{-1.5_x, -1.5_x}})),
+            Termination(Integer(0), Integer(2)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
+        const auto& lower_final = lower.final().front();
+        ARIADNE_TESTING_PROVE(lower_final.location() == target_mode);
+        ARIADNE_TESTING_REQUIRE(lower_final.previous_events().size() == 1u);
+        ARIADNE_TESTING_PROVE(lower_final.previous_events()[0u] == event);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_final.number_of_constraints(), 0u);
+        ARIADNE_TESTING_REQUIRE(lower_final.continuous_set().number_of_parameters() == 2u);
+        const auto lower_history = lower_final.continuous_set().parameter_domain()[1u];
+        ARIADNE_TESTING_PROVE(lower_history.lower_bound().raw().get_d() <= -1.0);
+        ARIADNE_TESTING_PROVE(lower_history.upper_bound().raw().get_d() >= 1.0);
+        const auto lower_bounds = lower_final.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(lower_bounds.lower_bound().raw().get_d() <= 2.5);
+        ARIADNE_TESTING_PROVE(lower_bounds.upper_bound().raw().get_d() >= 4.5);
         ARIADNE_TESTING_PROVE(final.location() == target_mode);
         ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
         ARIADNE_TESTING_PROVE(final.previous_events()[0u] == event);
-        ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().number_of_parameters(), 2u);
         ARIADNE_TESTING_PROVE(
             final.continuous_set().variable_kinds()[1u] == EnclosureVariableKind::INPUT);
@@ -1772,11 +1886,25 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 .final()
                 .size(),
             1u);
-        // Progression is certain on the whole source. The reset is not, but
-        // the carried parameter midpoint strictly certifies its guard, so
-        // both alternatives are legitimate without inventing a priority.
-        const auto optional = guarded.orbit(
+        // Progression is certain on the whole source. The unresolved
+        // optional reset remains in UPPER, not in LOWER.
+        const auto lower_optional = guarded.orbit(
             initial(mode), Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower_optional.final().size() == 1u);
+        const auto& lower_progression = lower_optional.final().front();
+        ARIADNE_TESTING_PROVE(lower_progression.location() == mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_progression.number_of_constraints(), 0u);
+        ARIADNE_TESTING_PROVE(lower_progression.previous_events().empty());
+        const auto lower_progression_bounds = lower_progression.state_bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(lower_progression_bounds.lower_bound().raw().get_d() <= 1.0);
+        ARIADNE_TESTING_PROVE(lower_progression_bounds.upper_bound().raw().get_d() >= 2.0);
+        const auto point = guarded.orbit(
+            point_source(mode, ExactBoxType({{0.5_x, 0.5_x}})),
+            Termination(Integer(0), Integer(1)), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(point.final().size() == 2u);
+        ARIADNE_TESTING_REQUIRE(final_at(point, target).previous_events().size() == 1u);
+        const auto optional = guarded.orbit(
+            initial(mode), Termination(Integer(0), Integer(1)), Semantics::UPPER);
         ARIADNE_TESTING_REQUIRE(optional.final().size() == 2u);
         bool saw_progression = false;
         bool saw_reset = false;
@@ -1785,7 +1913,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             if (final.location() == mode) {
                 saw_progression = true;
                 ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 0u);
-                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), 1u);
                 ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 1.0);
                 ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 2.0);
             } else {

@@ -40,6 +40,15 @@ struct AppliedIntegrationStep;
 bool lower_flow_step_certified(
     const HybridEnclosure&, const AppliedIntegrationStep&, const Map<DiscreteEvent, TransitionData>&);
 
+/** @brief Sufficient whole-reset target-invariant certificate for LOWER.
+ *  Read only INVARIANT predicates, using the target's actual argument
+ *  layout; unrelated outgoing guards or resets are not proof obligations.
+ *  No intersection, selection of an outer subset, or claim about the
+ *  source first-contact certificate is made.
+ */
+bool lower_target_invariants_certified(
+    const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure& reset);
+
 /** @brief Append all certified PERMISSIVE endpoint resets, retaining no-jump outputs.
  *  The caller must first certify the entire uninterrupted flow prefix.
  *  Only FULL_SOURCE endpoint guards and whole-image target invariants admit

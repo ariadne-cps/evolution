@@ -51,16 +51,39 @@ bool lower_flow_step_certified(
 }
 
 namespace {
-// A LOWER reset can be published only when the original whole reset
-// image satisfies every target invariant. Necessary intersections of an
-// outer enclosure alone cannot prove the reached subset survives.
-bool lower_target_invariants_certified(
+// Extract the declared source predicate and its argument binding once.
+// A target-invariant check needs no outgoing reset or PROGRESS guard.
+TransitionData source_event_description(
     const ContinuousTimeHybridAutomatonInterface& system,
-    const HybridEnclosure& reset, DiscreteLocation target) {
-    return lower_location_invariants_certified(
-        reset, outer_flow_transitions(system, target));
+    DiscreteLocation location, DiscreteEvent event,
+    HybridProgressIndicatorSource progress_source) {
+    TransitionData transition;
+    transition.event = event;
+    transition.event_kind = system.event_kind(location, event);
+    transition.source_arguments = hybrid_function_arguments(system, location);
+    if (transition.event_kind == EventKind::INVARIANT ||
+        (transition.event_kind == EventKind::PROGRESS &&
+         progress_source == HybridProgressIndicatorSource::INVARIANT)) {
+        transition.guard_function = system.invariant_function(location, event);
+    } else {
+        transition.guard_function = system.guard_function(location, event);
+    }
+    return transition;
 }
 } // namespace
+
+bool lower_target_invariants_certified(
+    const ContinuousTimeHybridAutomatonInterface& system,
+    const HybridEnclosure& reset) {
+    const auto target = reset.location();
+    Map<DiscreteEvent, TransitionData> invariants;
+    for (const auto& event: system.events(target)) {
+        if (system.event_kind(target, event) == EventKind::INVARIANT)
+            invariants.insert(event, source_event_description(
+                system, target, event, HybridProgressIndicatorSource::INVARIANT));
+    }
+    return lower_location_invariants_certified(reset, invariants);
+}
 
 Void publish_lower_permissive_endpoint_resets(
     const ContinuousTimeHybridAutomatonInterface& system,
@@ -83,7 +106,7 @@ Void publish_lower_permissive_endpoint_resets(
         apply_transition_reset(reset, transition);
         // A necessary target-invariant restriction of an outer image
         // cannot prove that the actually reached subset survives it.
-        if (!lower_target_invariants_certified(system, reset, transition.target))
+        if (!lower_target_invariants_certified(system, reset))
             continue;
         result.record_reach(endpoint);
         result.record_intermediate(reset);
@@ -179,7 +202,7 @@ bool try_publish_lower_certified_crossings(
             // not automatically the invariant-validity of its target.
             // Do not publish a LOWER reset after merely intersecting the
             // outer reset image with an uncertain target invariant.
-            if (!lower_target_invariants_certified(system, reset, crossing.target))
+            if (!lower_target_invariants_certified(system, reset))
                 continue;
             result.record_reach(witnessed_crossing);
             result.record_intermediate(reset);
@@ -210,27 +233,14 @@ Map<DiscreteEvent, TransitionData> outer_flow_transitions(
     validate_outer_event_kinds(system, location);
     Map<DiscreteEvent, TransitionData> transitions;
     for (const auto& event: system.events(location)) {
-        TransitionData transition;
-        transition.event = event;
-        transition.event_kind = system.event_kind(location, event);
-        transition.source_arguments = hybrid_function_arguments(system, location);
-        if (transition.event_kind == EventKind::INVARIANT ||
-            (transition.event_kind == EventKind::PROGRESS &&
-             progress_source == HybridProgressIndicatorSource::INVARIANT)) {
-            // The original native PROGRESS path can be backed by an
-            // invariant; looking up guard_function first may be invalid.
-            transition.guard_function = system.invariant_function(location, event);
-        } else {
-            transition.guard_function = system.guard_function(location, event);
-            // A PROGRESS guard blocks continuous flow; it is not a reset.
-            if (transition_policy(transition.event_kind).activates_reset) {
-                transition.target = system.target(location, event);
-                transition.target_space = system.continuous_state_space(transition.target);
-                transition.reset_function = system.reset_function(location, event);
-                transition.target_auxiliary_space = system.continuous_auxiliary_space(transition.target);
-                transition.target_auxiliary_function = system.auxiliary_function(transition.target);
-                configure_transition_target(system, transition);
-            }
+        auto transition = source_event_description(system, location, event, progress_source);
+        if (transition_policy(transition.event_kind).activates_reset) {
+            transition.target = system.target(location, event);
+            transition.target_space = system.continuous_state_space(transition.target);
+            transition.reset_function = system.reset_function(location, event);
+            transition.target_auxiliary_space = system.continuous_auxiliary_space(transition.target);
+            transition.target_auxiliary_function = system.auxiliary_function(transition.target);
+            configure_transition_target(system, transition);
         }
         transitions.insert(event, transition);
     }

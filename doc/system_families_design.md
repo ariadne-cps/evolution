@@ -5683,3 +5683,40 @@ negative tests remain unchanged. No general effective-expression identity
 decision is introduced. This is a limited consolidation of equivalent
 sufficient evidence, not closure of A02/A03/A05, or of any hybrid LOWER
 family. Exact-SHA functional CI is required.
+
+
+### A05/R06 — target validity before LOWER reset publication (2 December 2026)
+
+Baseline `1444d14` passed Ubuntu, macOS, Windows, Coverage and Sanitizers.
+Original `main/src/hybrid_evolver.cpp::_apply_evolution_step` applied a
+geometric event restriction and reset, then published a successor. It did
+not independently prove target invariant validity before publication;
+the later starting-event phase applies necessary invariant intersections.
+For LOWER a nonempty outward intersection does not establish survival
+of the reached subset. The outer-flow certified-crossing and permissive
+endpoint paths already use a sufficient whole-reset image test.
+
+Reuse that same `lower_target_invariants_certified` test before publishing
+native geometric resets and immediate resets in every continuous-hybrid
+producer. It is still the identical sufficient closed invariant proof
+from `lower_location_invariants_certified`, not a new event algorithm.
+The target helper now extracts only INVARIANT predicates, sharing source
+event description and argument-layout extraction with the existing
+transition extractor, avoiding unrelated target guard/PROGRESS lookups.
+No change to the original crossing geometry, blocker ordering, integrators
+or UPPER candidate publication. An uncertified target simply prevents
+that LOWER reset; mandatory source guards retain their blocking policy.
+This does not certify the source candidate's actual reachability,
+horizon or invariant-valid prefix by itself.
+
+The new R06 regression `test_lower_reset_target_invariant_across_producers`
+uses genuine nonautonomous x'=1+t and its autonomous clock-state
+realization, with singleton ODAI variants, flat/tree, initial URGENT and
+PERMISSIVE resets, and a delayed URGENT contact. The reset x=2 is valid
+under x<=3+t and impossible under x<=1+t within the horizon. Positive
+cases require the actual event/time/state witness, and negative cases
+reject all target reach/intermediate/final publications. Existing tests
+remain unchanged. This advances A05; A02/A03 source-prefix and geometric
+witness admission, nontrivial partial source restrictions, horizon and
+full-family LOWER closure remain separate open proof obligations.
+Exact-SHA functional CI is required.

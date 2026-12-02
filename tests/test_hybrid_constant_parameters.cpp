@@ -219,6 +219,48 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
             }
     }
 
+    void test_lower_inactive_clocked_events_preserve_correlated_flow() {
+        // All event guards are strictly excluded on the entire numerical
+        // tube, not just at its endpoint. The original geometric scheduler
+        // can transport the complete LOWER witness without guard slicing.
+        for (bool timed: {false, true})
+            for (bool tree: {false, true}) {
+                const RealVariablesBox parameters({2 <= p <= 3});
+                ContinuousTimeHybridAutomaton system;
+                if (timed)
+                    system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                                {dot(x) = p + t}, parameters, t));
+                else
+                    system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                                                {dot(x) = p}, parameters));
+                system.new_invariant(source, x <= p, DiscreteEvent("invariant"));
+                system.new_guard(source, DiscreteEvent("progress"), x >= p + 1, EventKind::PROGRESS);
+                system.new_transition(source, DiscreteEvent("urgent"), source,
+                                      {next(x) = x + 1}, x >= p, EventKind::URGENT);
+                system.new_transition(source, DiscreteEvent("impact"), source,
+                                      {next(x) = x + 2}, x >= p, EventKind::IMPACT);
+                system.new_transition(source, DiscreteEvent("permissive"), source,
+                                      {next(x) = x + 3}, x >= p, EventKind::PERMISSIVE);
+                HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                configure(evolver, tree);
+                for (auto semantics: {Semantics::UPPER, Semantics::LOWER})
+                    for (Real duration: {Real(3 / 64_q), Real(1 / 8_q)}) {
+                        const auto orbit = evolver.orbit(initial(evolver), HybridTime(duration, 1), semantics);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                        ARIADNE_TESTING_PROVE(orbit.reach().size() > 0u);
+                        const auto& final = orbit.final()[0u];
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), source);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 0u);
+                        binding(final);
+                        const auto physical = final.continuous_set().constant_parameter_function(1u).get(0u);
+                        zero(final.state_function().get(0u) - physical * duration -
+                             (timed ? duration * duration / 2 : Real(0)));
+                        zero(final.time_function() - duration);
+                        zero(final.continuous_set().dwell_time_function() - duration);
+                    }
+            }
+    }
+
     void test_lower_certified_crossing_during_clocked_step() {
         // Both explicit clock and fixed-parameter modes admit a real
         // URGENT first crossing when the whole source is before the
@@ -810,6 +852,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_equation_flow_and_continuation);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_timed_equation_without_parameters);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_clocked_event_witnesses);
+    ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_inactive_clocked_events_preserve_correlated_flow);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_certified_crossing_during_clocked_step);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_crossing_with_competing_urgent_guard);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_joint_clock_parameter_guard);

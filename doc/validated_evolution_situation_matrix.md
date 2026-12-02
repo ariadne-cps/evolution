@@ -1293,3 +1293,40 @@ mode, then used again in a parameterized target. Require the exact
 two-event history and correlated final state x=p+6 at t=1/16, for
 both flat and tree backends. No existing expectations are relaxed.
 The lower-bridge compatibility gate remains temporarily unchanged.
+
+
+### Exact-time LOWER with inactive events (2 December 2026)
+
+The first safe reduction of the clocked LOWER bridge is an exact-time
+source whose complete numerical step has no possible active events.
+Reuse main's active-event analysis on the normalized equation chart:
+the empty active set excludes every guard activation on the actual
+source tube. In addition, keep the existing bridge's whole-tube
+`lower_flow_step_certified` test (including closed invariants).
+Consequently every actual incoming witness has an uninterrupted legal
+continuation; no guard or time restriction selects a favourable
+subset. An excluded PERMISSIVE guard has no optional reset to publish.
+
+Use the original timing and publication in this case, retaining the
+bridge's step-size limit and the independent full-step endpoint
+certificate for clocked LOWER when there are no crossings. The
+event-free exact-time path can use the same endpoint. An active or
+unresolved event, even PERMISSIVE, still uses the existing bridge.
+Uncertain source time still enters the bridge before geometry;
+simultaneous events, first-contact admission, optional reset times,
+and uncertain-horizon obligations are not resolved by this change.
+Inclusions and all existing test expectations remain unchanged.
+
+Add an analytic correlated-flow regression for parameterized and
+explicitly timed parameterized ODAE, with strictly inactive
+INVARIANT, PROGRESS, URGENT, IMPACT and PERMISSIVE conditions.
+Verify both semantics and backends, short and full-step horizons,
+the original physical parameter, exact solution x=p*t or
+x=p*t+t^2/2, final absolute clock, dwell clock and empty event
+history. No capability promotion.
+
+The integration dependency now points to merged main 4a94a62
+(commit 976467d in evolution); its Git tree is identical to 406a50d.
+At this inspection 1738d41 had successful Ubuntu and macOS workflows,
+with the remaining workflows pending. No local build, test execution
+or formatting was performed; exact-SHA functional CI is required.

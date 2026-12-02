@@ -910,16 +910,16 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     const bool clocked = timed || parameter_count != 0u;
     const auto field = this->system().dynamic_function(location);
     const auto source_time = starting_set.time_range();
-    // Temporary compatibility gate: the old bridge has deliberately
-    // conservative LOWER event/horizon expectations. Do not silently
-    // discard them while switching to the original geometry. A clocked
-    // event-free source with an exact time needs no such admission rule.
-    const bool retain_lower_bridge =
+    // Keep the bridge's numerical step limit for all cases it used to
+    // handle. Exact-time sources with certified inactive events may now
+    // use the original geometric publication without any guard filtering.
+    const bool uncertain_source_time = source_time.lower_bound().raw() != source_time.upper_bound().raw();
+    const bool lower_bridge_candidate =
         clocked && semantics == Semantics::LOWER &&
-        (!transitions.empty() || source_time.lower_bound().raw() != source_time.upper_bound().raw());
+        (!transitions.empty() || uncertain_source_time);
     const auto remaining = StepSizeType(FloatDPBounds(final_time, dp).upper_raw()) -
                            StepSizeType(source_time.lower_bound().raw());
-    const auto maximum_step = retain_lower_bridge
+    const auto maximum_step = lower_bridge_candidate
         ? EvolutionDetail::limit_step_to_remaining_time(configuration().maximum_step_size(), remaining)
         : configuration().maximum_step_size();
 
@@ -937,13 +937,17 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                 starting_set.state_function()};
     }();
     const auto& step = numerical.step;
-    if (retain_lower_bridge) {
-        const auto applied = EvolutionDetail::apply_integration_step(
-            starting_set.continuous_set(), step, numerical.arguments, semantics);
+    const auto publish_lower_bridge = [&](const EvolutionDetail::AppliedIntegrationStep& applied) {
         const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
         if (!EvolutionDetail::publish_lower_certified_step(
                 this->system(), starting_set, applied, transitions, final_time, processed_time, result))
             result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
+    };
+    // Do not select a favourable arrival time from an outer LOWER chart.
+    // The existing horizon/contact admission remains in force here.
+    if (lower_bridge_candidate && uncertain_source_time) {
+        publish_lower_bridge(EvolutionDetail::apply_integration_step(
+            starting_set.continuous_set(), step, numerical.arguments, semantics));
         return;
     }
     // Preserve the original autonomous producer's stronger layout
@@ -983,6 +987,20 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     Set<DiscreteEvent> active_events = clocked
         ? this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set, &chart)
         : this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set);
+    if (lower_bridge_candidate) {
+        const auto applied = EvolutionDetail::apply_integration_step(
+            starting_set.continuous_set(), step, numerical.arguments, semantics);
+        // An empty active-event set is a geometric exclusion certificate,
+        // not permission to choose a guard-restricted LOWER subset.
+        // Also retain the old sufficient full-tube flow certificate.
+        // Any potentially active event (including PERMISSIVE) still uses
+        // the original bridge; its witness obligations are not relaxed.
+        if (!active_events.empty() ||
+            !EvolutionDetail::lower_flow_step_certified(starting_set, applied, transitions)) {
+            publish_lower_bridge(applied);
+            return;
+        }
+    }
     if (!active_events.empty()) {
         Map<DiscreteEvent, EventKind> active_events_log_data;
         for (Set<DiscreteEvent>::ConstIterator event_iter = active_events.begin(); event_iter != active_events.end(); ++event_iter) {
@@ -1122,10 +1140,14 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
 
     const auto elapsed = timing_data.parameter_dependent_evolution_time.range();
     const FloatDP full_duration(step.time_step(), dp);
-    if (semantics == Semantics::UPPER &&
+    const bool unrestricted_clocked_lower = chart && semantics == Semantics::LOWER && crossings.empty();
+    if ((semantics == Semantics::UPPER || unrestricted_clocked_lower) &&
         elapsed.lower_bound().raw() == full_duration && elapsed.upper_bound().raw() == full_duration) {
         // At the certified endpoint use its independent map, rather than a
-        // slice of a possibly wider tube. Preserve hybrid labels and history.
+        // slice of a possibly wider tube. A clocked LOWER source admitted
+        // without active events transports the entire incoming witness;
+        // the bridge already used this same independent endpoint.
+        // Preserve hybrid labels and history.
         const auto applied = chart
             ? EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
                                                        chart->initial_arguments, semantics)

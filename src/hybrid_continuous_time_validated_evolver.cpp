@@ -547,12 +547,19 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                         result.record_reach(immediate_jump_set);
                         EvolutionDetail::apply_transition_reset(immediate_jump_set, transition);
                         LOGGING_PRINTLN_AT(1, "immediate_jump_set=" << immediate_jump_set);
-                        result.record_intermediate(immediate_jump_set);
-                        const auto resolution = policy.blocks_flow &&
-                                                        activation == EvolutionDetail::HybridInitialGuardActivation::FULL_SOURCE
-                                                  ? HybridEvolutionTransitionResolution::FULL_SOURCE
-                                                  : HybridEvolutionTransitionResolution::UNRESOLVED;
-                        result.transition_to(immediate_jump_set, event, transition.event_kind, std::nullopt, resolution);
+                        // Preserve the certified pre-reset reach contribution,
+                        // but do not publish an unproved LOWER target.
+                        // A rejected mandatory reset must still block flow.
+                        if (semantics != Semantics::LOWER ||
+                            EvolutionDetail::lower_target_invariants_certified(
+                                this->system(), immediate_jump_set)) {
+                            result.record_intermediate(immediate_jump_set);
+                            const auto resolution = policy.blocks_flow &&
+                                                            activation == EvolutionDetail::HybridInitialGuardActivation::FULL_SOURCE
+                                                      ? HybridEvolutionTransitionResolution::FULL_SOURCE
+                                                      : HybridEvolutionTransitionResolution::UNRESOLVED;
+                            result.transition_to(immediate_jump_set, event, transition.event_kind, std::nullopt, resolution);
+                        }
                     }
                 }
                 // Preserve the existing blocking restriction; refinement of
@@ -1170,6 +1177,14 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                 LOGGING_PRINTLN_AT(2, "target=" << target << ", auxiliary_space=" << this->system().continuous_auxiliary_space(target) << ", auxiliary_function=" << this->system().auxiliary_function(target));
                 const TransitionData& transition = transitions[event];
                 EvolutionDetail::apply_transition_reset(_jump_set, transition);
+                // The original geometric proof of a first contact or an
+                // optional activation does not also prove target validity.
+                // Reuse the same sufficient whole-image certificate as the
+                // clocked/inclusion path before any LOWER successor.
+                if (semantics == Semantics::LOWER &&
+                    !EvolutionDetail::lower_target_invariants_certified(
+                        this->system(), _jump_set))
+                    continue;
                 result.transition_to(_jump_set, event, transition.event_kind, crossings[event].summary());
                 _step_data.events.insert(event);
                 LOGGING_PRINTLN_AT(1, "jump_set=" << _jump_set);

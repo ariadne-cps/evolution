@@ -30,86 +30,19 @@
 
 #include <stdexcept>
 #include <utility>
-#include <vector>
 
 #include "evolution/hybrid_discrete_time_predicate_evaluator.hpp"
 #include "evolution/hybrid_discrete_time_step_image.hpp"
 #include "evolution/hybrid_discrete_time_step_planner.hpp"
-#include "hybrid_discrete_time_inclusion_capability.hpp"
 #include "hybrid_discrete_time_traversal.hpp"
 
 namespace Ariadne {
 namespace {
 
-// A physical initial/constant parameter may be fixed to its certified
-// value; every historical or current input must remain its entire domain.
-// ERROR/NOISE/TEMPORAL/UNKNOWN are not physical witness coordinates.
-Bool has_full_input_fiber_coordinates(const Enclosure& source) {
-    for (const auto kind: source.variable_kinds()) {
-        if (kind != EnclosureVariableKind::INITIAL &&
-            kind != EnclosureVariableKind::PARAMETER &&
-            kind != EnclosureVariableKind::INPUT)
-            return false;
-    }
-    return true;
-}
-
-// Keep the original physical midpoint across map/reset images and across
-// reductions of the same parameterization. A reduced outer box can contain
-// spurious boundary histories and is not a new source of physical witnesses.
-// Discrete images preserve these parameter axes and append fresh INPUT axes.
-// Use every original input interval; a contracted input hull is not a new
-// full input box. The existing feasibility check below must still succeed.
-ExactBoxType full_input_witness_fiber(const Enclosure& source) {
-    const ExactBoxType domain = source.parameter_domain();
-    const auto midpoint = domain.midpoint();
-    const auto& kinds = source.variable_kinds();
-    return ExactBoxType(domain.dimension(), [&](SizeType i) {
-        return kinds[i] == EnclosureVariableKind::INPUT ? domain[i] : ExactIntervalType(midpoint[i]);
-    });
-}
-
-// Do not use the ordinary existential midpoint fallback on a fiber: that
-// would silently pick an INPUT value. Every source constraint must hold
-// on the whole input fiber, not just at an admissible input sample.
-Bool has_certified_full_input_fiber(const Enclosure& source, const ExactBoxType& fiber) {
-    if (!definitely(!fiber.is_empty()) ||
-        !definitely(Ariadne::subset(fiber, source.reduced_domain())))
-        return false;
-    if (source.number_of_constraints() == 0u)
-        return true;
-    return definitely(Ariadne::subset(Ariadne::apply(source.constraint_function(), fiber), source.constraint_bounds()));
-}
-
-Bool same_branch(const HybridDiscreteTimePlannedBranch& first,
-                 const HybridDiscreteTimePlannedBranch& second) {
-    return first.kind == second.kind && first.target == second.target &&
-           first.event == second.event;
-}
-
-Bool has_certain_matching_branch(
-    const HybridDiscreteTimeStepPlan& plan,
-    const HybridDiscreteTimePlannedBranch& branch) {
-    for (const auto& candidate: plan.branches) {
-        if (candidate.certain && same_branch(candidate, branch))
-            return true;
-    }
-    return false;
-}
-
-// LOWER may not independently select a parameter child of a
-// witness-bearing outer enclosure, in line with hybrid continuous LOWER.
-
-// Use the common branch-admission rule with LOWER semantics directly.
-// UNKNOWN evidence never yields a LOWER branch. In particular
-// we do not impose an arbitrary priority on competing transitions.
-// Each branch certain on the WHOLE LOWER enclosure carries a reached
-// subset to a legal successor. An additional branch may be certified on a
-// carried physical-parameter witness and EVERY input-history coordinate,
-// provided all original constraints hold on that full input fiber. The
-// numerical image retains the complete parameter domain and adds only the
-// necessary pre-state predicates. No input point/subbox is selected.
-// Aggregate all certified alternatives without prioritising an event.
+// Use exactly the common LOWER branch-admission rule. A whole-source
+// certificate preserves any actual reachable witness in the enclosure.
+// A feasible parameter fiber of an arbitrary outer source does not prove
+// that the fiber contains such a witness. Do not select one independently.
 List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     const HybridEnclosure& source, const Integer& index) {
@@ -135,43 +68,6 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
         certified.append(candidate);
     }
 
-    const Enclosure& continuous = source.continuous_set();
-    if (!has_full_input_fiber_coordinates(continuous) ||
-        !definitely(continuous.parameter_domain().is_bounded()))
-        return certified;
-
-    const ExactBoxType fiber = full_input_witness_fiber(continuous);
-    if (!has_certified_full_input_fiber(continuous, fiber))
-        return certified;
-
-    HybridEnclosure witness = source;
-    witness.restrict(fiber);
-    const auto witness_evaluate = [&](DiscreteLocation location, DiscreteEvent event,
-                                      DiscreteTimePredicateRole role,
-                                      const ContinuousPredicate& predicate) {
-        const auto evidence = HybridDiscreteTimePredicateEvaluator::classify(
-            automaton, witness, predicate);
-        const auto original = evaluate(location, event, role, predicate);
-        // Preserve the original requirement that the selected fiber branch
-        // does not contradict the whole-source evidence.
-        if (original != DiscreteTimePredicateEvidence::UNKNOWN && original != evidence)
-            return DiscreteTimePredicateEvidence::UNKNOWN;
-        return evidence;
-    };
-    const auto witness_plan = HybridDiscreteTimeStepPlanner::plan(
-        automaton, source.location(), index, witness_evaluate, Semantics::LOWER);
-    for (auto candidate: witness_plan.branches) {
-        if (has_certain_matching_branch(plan, candidate))
-            continue;
-        if (candidate.kind == HybridDiscreteTimeBranchKind::TRANSITION &&
-            !automaton.has_equation(candidate.target) &&
-            !automaton.has_inclusion(candidate.target))
-            continue;
-        // Certainty holds on the fiber, not on the full outer set.
-        candidate.certain = false;
-        certified.append(candidate);
-    }
-    // UNKNOWN evidence at the carried point never becomes a LOWER branch.
     return certified;
 }
 
@@ -243,9 +139,9 @@ HybridDiscreteTimeLowerExploration HybridDiscreteTimeEvolver<ValidatedTag>::expl
             HybridDiscreteTimeStepExecution step{index, index + Integer(1), {}};
             step.successors.reserve(choices.size());
             for (const auto& choice: choices) {
-                HybridEnclosure successor = choice.certain
-                    ? HybridDiscreteTimeStepImage::apply(this->system(), source, choice)
-                    : HybridDiscreteTimeStepImage::apply_restricted(this->system(), source, choice);
+                // The LOWER planner admits only whole-source certified branches.
+                HybridEnclosure successor =
+                    HybridDiscreteTimeStepImage::apply(this->system(), source, choice);
                 step.successors.push_back({choice, std::move(successor)});
             }
             return step;

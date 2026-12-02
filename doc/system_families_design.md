@@ -5922,3 +5922,73 @@ the possible UPPER reset. All original tests and dynamics are unchanged.
 No local compilation or execution is available in this connector-only
 checkpoint. Acceptance requires the five functional workflows on the
 exact new SHA; the LOWER matrix is unchanged.
+
+
+### Withdraw the discrete physical-fiber fallback: arbitrary-source provenance (2 December 2026)
+
+**Baseline:** `b077998` passed all five functional workflows. Its
+stable-domain midpoint repair is correct for a faithfully transported
+physical chart but does not establish that premise at the public API.
+
+The public initial type is `HybridEnclosure`, not a certified
+parameterization of actual histories. Its generic `Enclosure(domain,
+state_function, ...)` constructor marks all coordinates INITIAL even
+for an arbitrary validated map. The same object type is returned by
+UPPER and LOWER and may be reduced, restricted, composed, or supplied
+to a later call. Neither coordinate kind nor satisfied constraints
+prove that any particular physical fiber corresponds to an actual
+reachable history. The caller's nonempty-source assumption supplies a
+witness somewhere in the outer enclosure, not at every parameter.
+
+The preceding isolated-boundary example gives a concrete API
+counterexample even without midpoint recentering. Start an exact
+UPPER run with x in [-2,4], the identity tick, urgent
+g=(x-1)^2*(x-4)^2*(x-1/2)>=0 and permissive x>=3/4 with progression
+invariant x>=-2. At index one the legal progression histories are
+[-2,1/2), but the closed UPPER progression candidate also retains
+isolated x=1 and x=4. Its original domain midpoint is x=1 and all
+closed constraints can hold there. Certifying the optional reset on
+that fiber would publish an impossible second-tick event, although
+the supplied enclosure contains real legal progression histories.
+The same reasoning applies to arbitrary witness-bearing outer charts;
+this is not an empty-source issue. A particular numeric contractor
+may abstain, but the stated general induction is invalid.
+
+**Decision:** remove the discrete-only physical-fiber fallback rather
+than add a provenance flag, new witness checker, selection policy,
+or stronger initial admission contract. No such mechanism is required
+by the original continuous hybrid ODAE algorithm or the binding
+LOWER definition. Retain the already shared guard classifier and tick
+planner with LOWER semantics, unchanged map/reset kernels, full input
+boxes and the shared traversal/publication. A branch certified on the
+entire source is legal for every actual witness represented there.
+For a nonempty reached subset S_L of the source, the original
+deterministic map/reset (or its full admissible input relation) has a
+nonempty legal image S'_L; the validated image E'_L contains S'_L.
+Induction establishes the same contract at each published successor,
+without independently selecting a child. If no branch is certified,
+return UNCERTIFIED, never a horizon result.
+
+This is a soundness correction, not an expectation adjustment to make
+CI pass. The former v7.39/v7.40 fiber-only positive LOWER expectations
+are intentionally withdrawn under the 2 December binding priority:
+safe uncertified stops are allowed and stronger witness methods are
+deferred. Preserve all original models and their analytic positive
+candidate checks under UPPER, plus explicit LOWER abstention and
+whole-source positive LOWER controls with the same original physical
+witness and full input boxes (supplied by the test caller, never
+chosen by the evolver). Keep the previously accepted whole-source
+positive/negative cases, UPPER branch coverage and all continuous
+tests. Extend the contraction/resume regression to cover both the
+old [-4,4] and the stable-midpoint [-2,4] chart, including the
+impossible late reset and the genuine whole-source x=0 continuation.
+The source-prefix and target-image algorithms are unchanged.
+
+K04/K11's discrete-specific fiber obligation is disposed of by
+withdrawal, not by claiming that the discarded method was proved.
+The remaining discrete audit must still check initial-source/empty
+symbolic convention, all applicable tick situations, full input
+binding and terminal provenance before F5/F6 promotion. The matrix
+remains unchanged pending that audit and exact-SHA functional CI.
+No local compilation, test execution or formatting was available
+for this connector-only change.

@@ -1907,7 +1907,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     const auto& continuous = final.continuous_set();
                     ARIADNE_TESTING_EXPECT_EQUAL(final.state_dimension(), 1u);
                     ARIADNE_TESTING_EXPECT_EQUAL(continuous.constant_parameter_space(), RealSpace({p}));
-                    const auto parameter = continuous.constant_parameter_function(1u)[0u];
+                    const auto parameter = continuous.constant_parameter_function(1u).get(0u);
                     const auto time_error = final.time_function() - parameter;
                     const auto state_error = final.state_function()[0u] - parameter - 2;
                     ARIADNE_TESTING_PROVE(subset(cast_exact_interval(time_error.range()),
@@ -1949,7 +1949,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     continue;
                 ARIADNE_TESTING_EXPECT_EQUAL(final.state_dimension(), 1u);
                 ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().constant_parameter_space(), RealSpace({p}));
-                const auto parameter = final.continuous_set().constant_parameter_function(1u)[0u];
+                const auto parameter = final.continuous_set().constant_parameter_function(1u).get(0u);
                 const auto residual = final.state_function()[0u] - parameter - 6;
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
                     ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));

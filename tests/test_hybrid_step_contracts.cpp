@@ -931,7 +931,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(crossings[entry].geometry(), CrossingGeometry::INCREASING);
         ARIADNE_TESTING_REQUIRE(crossings[entry].crossing_time() != nullptr);
         const auto elapsed = compose(crossings[entry].crossing_time()->time(), arguments);
-        const auto difference = elapsed - continuous.constant_parameter_function(1u)[0u];
+        const auto difference = elapsed - continuous.constant_parameter_function(1u).get(0u);
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(difference.range()),
                                      ExactIntervalType(-0.00000095367431640625_x, 0.00000095367431640625_x)));
         ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);

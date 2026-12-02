@@ -267,7 +267,7 @@ class Enclosure
     Void apply_map(ValidatedVectorMultivariateFunction r, EffectiveVectorMultivariateFunction aux,
                    EnclosureFunctionArguments source_arguments = EnclosureFunctionArguments::STATE,
                    EnclosureFunctionArguments auxiliary_arguments = EnclosureFunctionArguments::STATE);
-    //! \brief Apply the map \f$r\f$ to the enclosure, obtaining \f$\phi'(s)=r(\phi(s))(x,h)\f$ and \f$\tau'(s)=\tau(s)\f$. \f$f\f$. The state variables are unchanged. Time is increased by one.
+    //! \brief Apply the map \f$r\f$ to the enclosure, obtaining \f$\phi'(s)=r(\phi(s))(x,h)\f$ and \f$\tau'(s)=\tau(s)\f$. \f$f\f$. The state variables are unchanged. Absolute and dwell time are both increased by one.
     Void apply_discrete_time_map_step(ValidatedVectorMultivariateFunction r);
     //! \brief Apply the flow \f$\xi'(s)=\phi(\xi(s),h)\f$ and \f$\tau'(s)=\tau(s)+h\f$.
     Void apply_fixed_evolve_step(ValidatedVectorMultivariateFunction phi, StepSizeType h);

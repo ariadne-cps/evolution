@@ -120,6 +120,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.reach().size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.intermediate().size(), 2u);
+        const auto dwell = lower.final()[0u].euclidean_set().dwell_time_function().range();
+        ARIADNE_TESTING_EXPECT_EQUAL(dwell.lower_bound().raw().get_d(), 2.0);
+        ARIADNE_TESTING_EXPECT_EQUAL(dwell.upper_bound().raw().get_d(), 2.0);
         const auto final_bounds = lower.final()[0u].euclidean_set().bounding_box()[0u];
         ARIADNE_TESTING_PROVE(final_bounds.lower_bound().raw().get_d() <= 2.0);
         ARIADNE_TESTING_PROVE(final_bounds.upper_bound().raw().get_d() >= 2.0);

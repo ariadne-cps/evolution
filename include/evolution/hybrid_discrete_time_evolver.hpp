@@ -135,8 +135,13 @@ class HybridDiscreteTimeEvolverConfiguration<ValidatedTag> : public Configuratio
 //! All equation and inclusion modes apply the same set-valued map as UPPER,
 //! keeping full input boxes and auxiliary correlations. A reset may
 //! target equation or inclusion modes, with full fresh arrival inputs.
-//! Unresolved/competing branches are rejected without independent
-//! witness selection; zero horizon needs no event decision.
+//! Unresolved branches are not admitted; competing certified branches
+//! are retained without independent witness selection.
+//! Positive LOWER reachability assumes a nonempty reached subset in
+//! the caller's initial enclosure, as in ordinary validated evolution.
+//! Symbolic constrained sources may be propagated without an eager
+//! feasibility check; an empty symbolic result is not a positive
+//! reachability certificate. Zero horizon needs no event decision.
 //! orbit_with_blocked() and explore() retain their UPPER-only typed contract.
 //! explore_lower() exposes the LOWER tree with event/parent provenance;
 //! UNCERTIFIED leaves never contribute to orbit(LOWER).final().

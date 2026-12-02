@@ -202,6 +202,85 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             copy->orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER).final().size(), 1u);
     }
 
+    Void test_mixed_mode_dwell_time_and_prestate_index() {
+        const RealVariable x("x"), u("u"), a("a");
+        const DiscreteLocation equation(1), inclusion(2);
+        const DiscreteEvent enter("enter"), leave("leave");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(equation, DifferenceAlgebraicEquation(
+                                      List<PrimedRealAssignment>{next(x) = x + 1}));
+        system.new_mode(inclusion, DifferenceAlgebraicInclusion(
+                                       List<PrimedRealAssignment>{next(x) = a + 4},
+                                       List<RealAssignment>{let(a) = x + u},
+                                       RealVariablesBox({-1 <= u <= 1})));
+        system.new_urgent_transition(equation, enter, inclusion,
+                                     {next(x) = x - 2}, x >= 3 / 2_q);
+        system.new_urgent_transition(inclusion, leave, equation,
+                                     {next(x) = 0 * x}, x >= 11 / 2_q);
+        Evolver evolver(system);
+        const auto source = point_source(equation, ExactBoxType({{0.0_x, 0.0_x}}));
+
+        // At index 2 the equation guard has become true, but only the
+        // next tick performs the reset. Similarly the inclusion guard
+        // is uniformly true at index 5. Reset arrivals at 3 and 6
+        // start a new dwell clock; both progressions advance it.
+        const double dwell[] = {0, 1, 2, 0, 1, 2, 0, 1};
+        const double lower[] = {0, 1, 2, 0, 3, 6, 0, 1};
+        const double upper[] = {0, 1, 2, 0, 5, 10, 0, 1};
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto orbit = evolver.orbit(
+                source, Termination(Integer(0), Integer(7)), semantics);
+            ARIADNE_TESTING_REQUIRE(orbit.reach().size() == 7u);
+            ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+            for (SizeType i = 1u; i <= 7u; ++i) {
+                const auto& node = orbit.reach()[i - 1u];
+                const double tick = static_cast<double>(i);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.time_range().lower_bound().raw().get_d(), tick);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.time_range().upper_bound().raw().get_d(), tick);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.dwell_time_range().lower_bound().raw().get_d(), dwell[i]);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.dwell_time_range().upper_bound().raw().get_d(), dwell[i]);
+                const bool in_inclusion = i >= 3u && i <= 5u;
+                ARIADNE_TESTING_PROVE(node.location() == (in_inclusion ? inclusion : equation));
+                const SizeType event_count = i < 3u ? 0u : (i < 6u ? 1u : 2u);
+                ARIADNE_TESTING_REQUIRE(node.previous_events().size() == event_count);
+                if (event_count >= 1u)
+                    ARIADNE_TESTING_PROVE(node.previous_events()[0u] == enter);
+                if (event_count == 2u)
+                    ARIADNE_TESTING_PROVE(node.previous_events()[1u] == leave);
+                const auto bounds = node.state_bounding_box()[0u];
+                ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= lower[i]);
+                ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= upper[i]);
+                const auto& continuous = node.continuous_set();
+                const SizeType input_count = i < 3u ? 0u : (i < 6u ? i - 2u : 3u);
+                ARIADNE_TESTING_REQUIRE(continuous.number_of_parameters() == 1u + input_count);
+                const auto domain = continuous.parameter_domain();
+                for (SizeType j = 1u; j <= input_count; ++j) {
+                    ARIADNE_TESTING_PROVE(continuous.variable_kinds()[j] == EnclosureVariableKind::INPUT);
+                    ARIADNE_TESTING_PROVE(domain[j].lower_bound().raw().get_d() <= -1.0);
+                    ARIADNE_TESTING_PROVE(domain[j].upper_bound().raw().get_d() >= 1.0);
+                }
+            }
+
+            // Resume with nonzero absolute and dwell time. In particular
+            // the next inclusion step must not restart either clock.
+            const auto resumed = evolver.orbit(
+                orbit.reach()[3u], Termination(Integer(4), Integer(7)), semantics);
+            ARIADNE_TESTING_REQUIRE(resumed.reach().size() == 3u);
+            ARIADNE_TESTING_REQUIRE(resumed.final().size() == 1u);
+            for (SizeType i = 0u; i < resumed.reach().size(); ++i) {
+                const auto& node = resumed.reach()[i];
+                const double tick = static_cast<double>(i + 5u);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.time_range().lower_bound().raw().get_d(), tick);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.time_range().upper_bound().raw().get_d(), tick);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.dwell_time_range().lower_bound().raw().get_d(), dwell[i + 5u]);
+                ARIADNE_TESTING_EXPECT_EQUAL(node.dwell_time_range().upper_bound().raw().get_d(), dwell[i + 5u]);
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(source.time_range().lower_bound().raw().get_d(), 0.0);
+        ARIADNE_TESTING_EXPECT_EQUAL(source.dwell_time_range().lower_bound().raw().get_d(), 0.0);
+        ARIADNE_TESTING_PROVE(source.previous_events().empty());
+    }
+
     Void test_lower_exploration_tree_and_orbit_projection() {
         const RealVariable x("x"), u("u");
         const DiscreteLocation mode(1), target(2);
@@ -2137,6 +2216,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_orbit_and_branches);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_horizon_and_blocked);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_resume_clone_and_budget);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_mixed_mode_dwell_time_and_prestate_index);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_exploration_tree_and_orbit_projection);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_public_event_free_inclusion_upper);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_public_guarded_inclusion_upper_orbit);

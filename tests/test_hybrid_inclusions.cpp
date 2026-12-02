@@ -989,9 +989,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                             {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
                 system.new_guard(source, progress, x >= 0, EventKind::PROGRESS);
-                // Even a certain optional reset cannot discharge invariants,
-                // uncertain URGENT guards or an IMPACT direction obligation.
-                // An uncertain optional reset cannot discharge PROGRESS either.
+                // An uncertain optional guard, an uncertified source
+                // invariant and an unresolved initial IMPACT are still
+                // rejected. An uncertain competing URGENT guard cannot
+                // veto an independently certified immediate reset.
                 if (other == EventKind::PERMISSIVE) {
                     system.new_transition(source, jump, target, {next(x) = x + 2},
                                           x >= 0, EventKind::PERMISSIVE);
@@ -1010,9 +1011,90 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-                ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::LOWER)).final().size(), 0u);
+                const auto lower = evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::LOWER);
+                if (other != EventKind::URGENT) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
+                    continue;
+                }
+                // The certain optional reset is legal at the initial
+                // time, without a positive-duration prefix or a choice
+                // of input. The uncertain urgent reset and flow remain
+                // unproved; neither may be published in LOWER.
+                ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
+                const auto& final = lower.final()[0u];
+                ARIADNE_TESTING_PROVE(final.location() == target);
+                ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], jump);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.time_range().lower_bound().raw().get_d(), 0.0);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.time_range().upper_bound().raw().get_d(), 0.0);
+                ARIADNE_TESTING_PROVE(subset(ExactIntervalType(1.875_x, 2.125_x),
+                                              cast_exact_interval(final.state_bounding_box()[0u])));
+                const auto upper = evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::UPPER);
+                bool has_optional = false, has_urgent = false;
+                for (const auto& candidate: upper.final()) {
+                    if (candidate.previous_events().size() != 1u)
+                        continue;
+                    has_optional = has_optional || candidate.previous_events()[0u] == jump;
+                    has_urgent = has_urgent || candidate.previous_events()[0u] == DiscreteEvent("blocker");
+                }
+                ARIADNE_TESTING_PROVE(has_optional && has_urgent);
             }
         }
+    }
+
+    Void test_initial_reset_parity_with_uncertain_urgent() {
+        const DiscreteLocation source(1), target(2), competitor(3);
+        const RealVariable x("x"), u("u");
+        const TimeVariable t;
+        const DiscreteEvent jump("jump"), blocker("blocker");
+        const auto initial = HybridExactBox(source, RealSpace({x}),
+                                            ExactBoxType({{-0.125_x, 0.125_x}}));
+        TaylorPicardIntegrator base(step_maximum_error = 1e-6);
+        for (Nat producer: {0u, 1u, 2u})
+            for (bool tree: {false, true})
+                for (EventKind kind: {EventKind::URGENT, EventKind::PERMISSIVE}) {
+                    ContinuousTimeHybridAutomaton system;
+                    if (producer == 0u)
+                        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+                    else if (producer == 1u)
+                        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
+                            {dot(x) = 0}, RealVariablesBox(), t));
+                    else
+                        system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                            {dot(x) = u}, RealVariablesBox({0 <= u <= 0})));
+                    system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+                    system.new_mode(competitor, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+                    system.new_transition(source, jump, target, {next(x) = x + 2}, x + 1 >= 0, kind);
+                    system.new_transition(source, blocker, competitor, {next(x) = x},
+                                          x >= 0, EventKind::URGENT);
+                    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                    if (producer == 2u)
+                        evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
+                    else
+                        evolver.set_integrator(base);
+                    evolver.configuration().set_maximum_step_size(0.03125);
+                    evolver.configuration().set_enable_reconditioning(false);
+                    if (tree)
+                        evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                    const auto seed = evolver.enclosure(initial);
+                    for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        const auto orbit = evolver.orbit(seed, HybridTime(0.03125_x, 1), semantics);
+                        bool found = false;
+                        for (const auto& final: orbit.final()) {
+                            if (final.location() != target || final.previous_events().size() != 1u ||
+                                final.previous_events()[0u] != jump)
+                                continue;
+                            if (!definitely(final.time_range().lower_bound() >= 0) ||
+                                !definitely(final.time_range().upper_bound() <= 0))
+                                continue;
+                            found = true;
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(1.875_x, 2.125_x),
+                                                          cast_exact_interval(final.state_bounding_box()[0u])));
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), seed.parameter_domain());
+                        }
+                        ARIADNE_TESTING_PROVE(found);
+                    }
+                }
     }
 
     Void test_lower_inclusion_certified_urgent_crossing() {
@@ -2944,6 +3026,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_full_source_urgent_reset_without_flow);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_reset_beside_uncertain_progress);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_permissive_reset_requires_whole_source_certificates);
+    ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_initial_reset_parity_with_uncertain_urgent);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_urgent_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_inclusion_certified_impact_crossing);
     ARIADNE_TESTING_ADD_TEST(TestHybridInclusions, test_lower_certified_first_contact_precedes_later_blockers);

@@ -177,38 +177,6 @@ Bool is_blocking(EventKind evk) { return EvolutionDetail::transition_policy(evk)
 
 Bool is_activating(EventKind evk) { return EvolutionDetail::transition_policy(evk).activates_reset; }
 
-// The original source has already passed the shared invariant certificate.
-// Check the additional inclusion initial-continuation obligations before
-// restricting it. A FULL_SOURCE URGENT or PERMISSIVE reset is independent
-// of permission to progress. IMPACT still requires direction evidence.
-bool validate_lower_inclusion_initial_continuation(
-    const HybridEnclosure& initial_set, const Map<DiscreteEvent, TransitionData>& transitions) {
-    bool has_full_source_initial_reset = false;
-    for (const auto& entry: transitions) {
-        const auto& transition = entry.second;
-        if (EvolutionDetail::transition_policy(transition.event_kind).resets_initially &&
-            EvolutionDetail::classify_initial_guard(initial_set, transition) ==
-                EvolutionDetail::HybridInitialGuardActivation::FULL_SOURCE) {
-            has_full_source_initial_reset = true;
-            break;
-        }
-    }
-    for (const auto& entry: transitions) {
-        const auto& predicate = entry.second;
-        if (predicate.event_kind == EventKind::INVARIANT ||
-            EvolutionDetail::lower_flow_predicate_certified(initial_set, predicate))
-            continue;
-        if (predicate.event_kind == EventKind::URGENT &&
-            EvolutionDetail::classify_initial_guard(initial_set, predicate) ==
-                EvolutionDetail::HybridInitialGuardActivation::FULL_SOURCE)
-            continue;
-        if (predicate.event_kind == EventKind::PROGRESS && has_full_source_initial_reset)
-            continue;
-        return false; // No certified initial continuation; not a model error.
-    }
-    return true;
-}
-
 // Extract the blocking events.
 Set<DiscreteEvent> blocking_events(const Map<DiscreteEvent, TransitionData>& transitions) {
     Set<DiscreteEvent> events;
@@ -509,9 +477,26 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         (this->system().inclusion(initial_set.location()) != nullptr ||
          this->system().time_variable(initial_set.location()).has_value() ||
          EvolutionDetail::hybrid_parameter_space(this->system(), initial_set.location()).dimension() != 0u);
-    // The common source admission in _process_jumped_set has certified
-    // the original LOWER source before any invariant restriction. Keep
-    // the existing producer-specific initial blocker handling here.
+    // Preserve the existing inclusion initial IMPACT exclusion: an
+    // already active impact needs direction evidence which this phase
+    // does not compute. Do not generalize this limitation to URGENT or
+    // PROGRESS, whose guards only constrain independent reset/flow choices.
+    const bool inclusion_lower =
+        semantics == Semantics::LOWER && this->system().inclusion(initial_set.location()) != nullptr;
+    if (inclusion_lower) {
+        for (const auto& entry: transitions) {
+            if (entry.second.event_kind == EventKind::IMPACT &&
+                !EvolutionDetail::lower_flow_predicate_certified(initial_set, entry.second)) {
+                result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
+                return;
+            }
+        }
+    }
+
+    // Source invariants were certified before any restriction. As in
+    // main, decide each immediate reset independently from permission
+    // to flow. An uncertain blocker is not a priority over another
+    // whole-source certified reset.
     bool safely_flowable = true;
 
     // Compute possibly initially active events
@@ -528,6 +513,12 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         // TODO: The condition for an impact to occur is $L_{f}g>0$.
         //       Since this is now available, we should implement this!
         const auto policy = EvolutionDetail::transition_policy(transition.event_kind);
+        // Keep the existing sufficient whole-source inactivity condition
+        // for inclusion flow, without using it to veto a certified reset.
+        if (inclusion_lower && policy.blocks_flow &&
+            transition.event_kind != EventKind::INVARIANT &&
+            !EvolutionDetail::lower_flow_predicate_certified(initial_set, transition))
+            safely_flowable = false;
         if (policy.inspect_initial_activation) {
             const auto activation = EvolutionDetail::classify_initial_guard(invariant_set, transition);
             if (guarded_clocked_lower && policy.blocks_flow &&
@@ -759,18 +750,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         LOGGING_RUN_AT(1, this->_apply_invariants(initial_set, transitions));
         result.record_final(initial_set);
         result.stop_reason = HybridEvolutionStopReason::TERMINATING_EVENT;
-        return;
-    }
-
-    // Only a checkpoint which must actually advance needs a further
-    // LOWER guard/flow continuation certificate. A completed jump budget
-    // or a terminating event is already a legal final state at its actual
-    // arrival time, even if the target mode has an active blocker.
-    // This preserves the target's original invariant restrictions above.
-    if (semantics == Semantics::LOWER && this->system().inclusion(location) &&
-        !validate_lower_inclusion_initial_continuation(initial_set, transitions)) {
-        // Keep the already reached LOWER orbit; take no unproved step.
-        result.stop_reason = HybridEvolutionStopReason::NO_CONTINUATION;
         return;
     }
 

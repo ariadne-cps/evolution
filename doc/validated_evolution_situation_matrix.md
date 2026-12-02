@@ -890,3 +890,88 @@ certificates. F5/F6 are candidates for closure after exact-SHA
 functional CI and final verification of the full discrete ledger.
 Do not promote the normative capability counts yet. No local
 compilation, execution or formatting was performed.
+
+
+### Main-first cleanup: independent initial resets (2 December 2026)
+
+The user clarified that autonomous continuous hybrid ODE/ODAE already
+supports both semantics on main. That implementation is the starting
+point for all extensions. The task is syntactic adaptation, reuse and
+necessary generalization, not designing LOWER anew or making its
+certificates more powerful. Retain proved correctness fixes. Require
+a mathematical necessity for every added producer-specific algorithm.
+F7's autonomous capabilities are inherited, not a feature to implement
+from scratch. F8 must reuse the original event algorithm where its
+evidence permits it.
+
+**Baseline:** exact SHA `9a1690f` has 18/18 successful functional
+GitHub Actions jobs. `478301d` is the published F2/F6 joint-input
+refactor; no check runs returned for its exact SHA at the initial
+inspection. No family promotion is made yet.
+
+**A01 correction to the historical audit:** current `_extract_transitions`
+already delegates the base event/guard/reset extraction to
+`outer_flow_transitions` and only attaches the native autonomous
+Lie derivative. The PROGRESS indicator source adapter preserves the
+original invariant-backed main API. Do not duplicate this extraction
+again. Optional geometric evidence is not a new event semantics.
+
+**A06 / HC07, HC08, HC14, HC19, HC25, HC26: demonstrated excess
+restriction.** On main at `a32d9be`, `_process_starting_events`
+examines each immediate event on the invariant-valid source and
+adds blocking conditions only to the flowable set. The current
+common per-event guard classifier and reset-target certificate are
+the justified LOWER soundness adaptations. The additional ODAI-only
+`validate_lower_inclusion_initial_continuation` scanned *all*
+events before entering that original loop. In particular a different
+unresolved URGENT guard rejected even a whole-source certified
+URGENT or PERMISSIVE reset. This veto does not follow from the
+original independent immediate-event enumeration.
+
+For a nonempty actual reached subset S of a legal initial source,
+if guard e is certified on the entire source, the original
+instantaneous reset r_e maps S to nonempty r_e(S), provided the
+target invariant is certified. No positive-time flow prefix is
+claimed. The original main event enumeration has no priority among
+simultaneously available initial URGENT/PERMISSIVE alternatives.
+Uncertainty about another guard is not evidence that e is forbidden;
+it cannot certify that other reset either. PROGRESS and URGENT
+continue to block any uncertified uninterrupted flow. For the exact
+regression initial box [-1/8,1/8], even if a model imposed urgent
+preemption, the optional reset has the explicit legal witness
+x=-1/8 with competing URGENT and PROGRESS inactive. The native
+main behavior is the reference here, not a new priority rule.
+
+Delete the whole initial-continuation preflight and retain the
+existing whole-source inactivity certificate only for inclusion
+flow in the original per-event phase. Preserve the existing
+conservative inclusion-only rejection of unresolved initial IMPACT
+as an explicit direction-evidence limitation; main does not
+process immediate IMPACT, and this patch does not generalize
+direction or alter native geometry. The initial-impact check is
+still before any result is published. Keep the existing
+guarded_clocked_lower flow restriction and invariant/target proofs.
+No integration, crossing, timing or reset kernels are changed.
+
+Preserve the exact four negative-test models, both backends and
+their guard expressions. For the uncertain URGENT competitor case,
+correct the unjustified blanket negative expectation: require
+the one independently certified PERMISSIVE reset at time zero
+with full image [15/8,17/8], no unresolved urgent reset or flow,
+and both possible UPPER resets. Retain all other negative
+assertions (uncertain optional guard, uncertified source invariant,
+unresolved initial IMPACT). Add cross-producer initial-reset parity
+for autonomous equation, explicitly timed equation and singleton
+input inclusion, both reset kinds, both backends and both
+semantics. No previous model dynamics are changed. This is a
+main-lineage correction rather than additional crossing power.
+
+Remaining: the native crossing/timing/guard handlers remain the
+reference for structured continuous evidence. Compare their input
+contracts with clocked equation and inclusion representations,
+preserving rich native geometric cases; do not create an alternate
+event engine or replace the original geometry by a universal tube
+test. Defer stronger numerical certificates. Functional validation
+of the new SHA is mandatory; no local build, tests or formatting
+were executed. Keep capability counts unchanged until CI and the
+remaining lineage audit are complete.

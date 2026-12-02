@@ -1029,3 +1029,58 @@ and box evidence cannot simply be interpreted as unique ODE flow.
 The bridge is not yet eliminated. Exact-SHA functional CI is required;
 no local compilation, test execution or formatting was available.
 No capability promotion is made.
+
+
+### Generalize the original local flow application before crossing dispatch (2 December 2026)
+
+The original main geometry consumes a state-only local flow with the
+last coordinate representing elapsed time. The existing clocked
+integration produces a structured local flow with conditioning
+coordinates [state, source absolute time, physical parameters] and
+elapsed time, but the original reach/evolve handlers take only the
+state map. Direct substitution is not dimensionally or semantically
+correct. In particular a source clock is not the local duration and
+a constant parameter is not a new independent physical state.
+
+Generalize the existing Enclosure bounded reach, elapsed endpoint
+and absolute finishing endpoint primitives to accept an explicit
+initial numerical argument map over the same original parameter
+domain. Keep the two-argument API, implemented with the original
+state map. The new overloads do the same validated flow composition
+and retain the original parameter domain and clocks. The finishing
+time remains the supplied absolute clock, not a local duration.
+The existing structured integration adapter already uses
+apply_parameterised_full_reach_step for full reach patches, including
+inclusion input axes. Reuse that same kernel for the native bounded
+reach and preserve its original elapsed-time inequality. The
+generalized bounded reach is specifically for local flows starting
+at elapsed time zero; nonzero-start subpatches remain handled by
+the existing full-reach adapter.
+
+This also fixes a demonstrated bug inherited from main: the
+original apply_parameter_reach_step appended a temporal variable
+and called apply_map(phi). That reset-oriented primitive explicitly
+zeroes the dwell clock. The resulting tube had d'=r instead of
+d'=d+r, whereas its endpoint correctly retained the previous dwell.
+The shared parameterised full-reach kernel preserves both clocks
+and the original constraints. No reset or event decision is
+changed.
+
+Add an exact component regression with a nonzero initial dwell
+and absolute clock, first on the unchanged autonomous flow and then
+on an explicit numerical chart for x'=t+p, y'=0 with a carried
+physical parameter. Check state, time, dwell, temporal axis,
+parameter binding, rejection by the original duration constraint,
+and parity of elapsed and absolute finishing endpoint maps.
+The native dwell witness fails under the original reset-based
+reach construction. No existing test expectation is relaxed.
+
+This is the first coordinate-level prerequisite for generalizing
+main's geometric crossing and timing algorithms, not a replacement
+for them. The dispatcher, implicit solver, crossing cases, creep
+and clock unwinding have not yet been changed. Next, adapt those
+existing consumers of the local state chart to the explicit
+numerical argument map, with the original physical guard and reset
+layouts. Do not treat arbitrary input-history tubes as unique
+ODE flow maps. No capability promotion. No local compile, test or
+format run was available; exact-SHA functional CI remains mandatory.

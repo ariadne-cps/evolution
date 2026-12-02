@@ -852,6 +852,81 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                                           {initial, flow, transition, crossing, Semantics::UPPER, probe.function_factory()}, wrong_elapsed));
     }
 
+    void test_bounded_reach_preserves_dwell_and_explicit_argument_chart() {
+        LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
+        const auto& factory = scenario.factory;
+        auto initial = scenario.initial.continuous_set();
+        // Advance the original autonomous flow by half a unit. The next
+        // tube must start with absolute clock 5/2 and dwell clock 1/2.
+        initial.apply_fixed_evolve_step(scenario.flow, Dyadic(0.5_x));
+        const auto half = factory.create_constant(initial.parameter_domain(), Real(0.5_x));
+        auto native = initial;
+        native.apply_parameter_reach_step(scenario.flow, half);
+        const Vector<FloatDPBounds> native_point{
+            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.25_x, dp)};
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0, dp), native.state_function()(native_point)[0u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.75_x, dp), native.time_function()(native_point)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.75_x, dp), native.dwell_time_function()(native_point)));
+
+        // Use the same initial physical state, with a carried constant
+        // parameter. The explicit local chart is [x,y,t0,p,r], not a
+        // new physical state space. Its exact flow solves x'=t+p.
+        const RealVariable p("p");
+        initial.adjoin_constant_parameters(RealSpace({p}), ExactBoxType({{0.25_x, 0.5_x}}));
+        const auto arguments = join(join(initial.state_function(), initial.time_function()),
+                                    initial.constant_parameter_function(1u));
+        const auto spatial = cast_exact_box(UpperBoxType(arguments.range()));
+        const auto domain = product(spatial, ExactIntervalType(0u, 1u));
+        auto phi = factory.create_zeros(2u, domain);
+        const auto x0 = factory.create_coordinate(domain, 0u);
+        const auto y0 = factory.create_coordinate(domain, 1u);
+        const auto t0 = factory.create_coordinate(domain, 2u);
+        const auto parameter = factory.create_coordinate(domain, 3u);
+        const auto r = factory.create_coordinate(domain, 4u);
+        phi[0u] = x0 + (t0 + parameter) * r + r * r * 0.5_x;
+        phi[1u] = y0;
+
+        const auto duration = factory.create_constant(initial.parameter_domain(), Real(0.5_x));
+        auto reach = initial;
+        reach.apply_parameter_reach_step(phi, duration, arguments);
+        ARIADNE_TESTING_EXPECT_EQUAL(reach.number_of_parameters(), initial.number_of_parameters() + 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(reach.variable_kinds().back(), EnclosureVariableKind::TEMPORAL);
+        ARIADNE_TESTING_EXPECT_EQUAL(reach.constant_parameter_space(), RealSpace({p}));
+        ARIADNE_TESTING_EXPECT_EQUAL(reach.number_of_constraints(), initial.number_of_constraints() + 1u);
+        const Vector<FloatDPBounds> point{FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp),
+                                          FloatDPBounds(0.5_x, dp), FloatDPBounds(0.25_x, dp)};
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.53125_x, dp), reach.state_function()(point)[0u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.75_x, dp), reach.time_function()(point)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.75_x, dp), reach.dwell_time_function()(point)));
+        const Vector<FloatDPBounds> beyond{FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp),
+                                           FloatDPBounds(0.5_x, dp), FloatDPBounds(0.75_x, dp)};
+        bool rejected = false;
+        for (const auto& constraint: reach.constraints()) {
+            const auto value = constraint.function()(beyond);
+            if (value.lower_raw() > FloatDPBounds(constraint.upper_bound(), dp).upper_raw())
+                rejected = true;
+        }
+        ARIADNE_TESTING_PROVE(rejected);
+
+        // A variable-duration endpoint and an absolute finishing time
+        // must agree with the same original flow, preserving both clocks.
+        const auto quarter = factory.create_constant(initial.parameter_domain(), Real(0.25_x));
+        const auto finish = factory.create_constant(initial.parameter_domain(), Real(2.75_x));
+        auto evolved = initial;
+        evolved.apply_parameter_evolve_step(phi, quarter, arguments);
+        auto finished = initial;
+        finished.apply_finishing_parameter_evolve_step(phi, finish, arguments);
+        const Vector<FloatDPBounds> endpoint{FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp),
+                                             FloatDPBounds(0.5_x, dp)};
+        for (const auto& result: {evolved, finished}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(result.parameter_domain(), initial.parameter_domain());
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.53125_x, dp), result.state_function()(endpoint)[0u]));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.75_x, dp), result.time_function()(endpoint)));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.75_x, dp), result.dwell_time_function()(endpoint)));
+        }
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), initial.dwell_time_function()(endpoint)));
+    }
+
     void test_reported_endpoint_keeps_its_own_unbounded_continuation() {
         // For x'=1, x0 in [-1,-1/2], the first entry of x>=0
         // occurs at t=-x0 in [1/2,1]. At elapsed time one,
@@ -985,6 +1060,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_timing_straddles_final_time_without_unwinding);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_rejected_step_and_guard_inputs);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_whose_maximum_is_in_the_past);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_bounded_reach_preserves_dwell_and_explicit_argument_chart);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_reported_endpoint_keeps_its_own_unbounded_continuation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_closed_reach_endpoint);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

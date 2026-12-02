@@ -695,13 +695,20 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                         reached = true;
                         binding(final);
                         const auto physical = final.continuous_set().constant_parameter_function(1u).get(0u);
-                        // Reset occurs on a conservative UPPER candidate. Its clock
-                        // remains correlated with state and parameters, without a first-entry claim.
+                        // Both the original implicit first-entry image and a
+                        // conservative boundary candidate retain the clock,
+                        // state and parameter correlation.
                         zero(final.state_function()[0u] - physical * final.time_function() - physical - final.time_function());
                         zero(final.dwell_time_function());
                         ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 1u);
                         if (kind == EventKind::IMPACT) {
-                            bool boundary = false;
+                            // An implicit first-entry map may encode the
+                            // boundary identically, without adding an equality
+                            // constraint. Keep the existing equality check
+                            // for the constrained-tube representation.
+                            const auto boundary_residual = final.time_function() - physical / 32;
+                            bool boundary = definitely(subset(cast_exact_interval(boundary_residual.range()),
+                                                              ExactIntervalType(-0x1p-24_x, 0x1p-24_x)));
                             for (const auto& constraint: final.continuous_set().constraint_models()) {
                                 if (definitely(constraint.lower_bound() == ExactNumber(0) && constraint.upper_bound() == ExactNumber(0))) {
                                     const auto residual = constraint.function() - final.time_function() + physical / 32;

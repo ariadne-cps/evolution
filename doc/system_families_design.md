@@ -6614,3 +6614,48 @@ evidence-reuse audit, not a second equation algorithm.
 This is a candidate, not a family capability promotion. No local
 build, test execution or formatting was performed. Exact-SHA CI is
 required before concluding F7 closure.
+
+
+### Equation bridge removal: regression triage and validation (2 December 2026)
+
+**Functional candidate:** evolution `26ff9de98fa91befa199ba8b22952135d2dae589`.
+The original geometric equation path is now used for both semantics and
+all equation argument layouts. The earlier `f12b7d2` Debug regressions
+were addressed in `26ff9de`; the user reports passing tests and the
+exact-SHA GitHub inspection records 12/18 successful functional jobs,
+0 unsuccessful completed jobs and 6 pending jobs. External Codecov status
+is not part of this functional count.
+
+- HC09/HC22: the closed-step URGENT test checks all returned contacts
+  for the expected reset, history and time, without imposing uniqueness
+  of numerical representations. Nonempty output remains mandatory.
+- HC12/HC14/HC16: simultaneous URGENT events at the same guard admit
+  both real reset alternatives, including a coincident closed source
+  invariant. Equation tests require both target modes and the analytic
+  contact/reset values; inclusion strict-order tests are unchanged.
+- HC20/HC21: the geometric PERMISSIVE reset candidate has its own elapsed
+  time coordinate. Compare its state to the original analytic flow at
+  its own time and physical parameter, rather than subtracting the
+  no-jump endpoint patch on an incompatible domain. The optional
+  uncertain-arrival example admits a jump for every incoming time
+  because the first activation is within the closed horizon.
+- HC22: the mandatory uncertain-arrival counterexample has two distinct
+  possible terminal modes, with no established witness in either
+  outer-clock slice individually. The common equation path now compares
+  the native implicit first-entry elapsed map with the final elapsed
+  map at AT_FINAL_TIME, requiring whole-source temporal evidence for
+  the corresponding endpoint or jump. The regression includes exact
+  early and late arrivals and the autonomous equivalent. This is a
+  local horizon-admission correction, not a proof of general LOWER
+  provenance for all geometries, nor a replacement event algorithm.
+
+**Acceptance boundary:** do not restore the equation bridge, invent a
+parallel first-contact engine or treat its former sufficient tests as
+necessary mathematical conditions. The remaining F7 activity is review
+of the native algorithm and its evidence against the normative HC
+ledger, including unresolved/grazing geometry and witness preservation
+where a restriction is inconclusive, followed by exact-SHA functional
+acceptance. F8 must reuse the original event policy with its distinct
+numerical evidence, not force arbitrary inclusion trajectories into an
+equation implicit-root representation. Capability counts are not
+promoted in this documentation-only checkpoint.

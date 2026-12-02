@@ -509,19 +509,22 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
 
                 const auto at_endpoint = evolver.orbit(initial(evolver),
                                                        HybridTime(0.0625_x, 1), Semantics::LOWER);
-                ARIADNE_TESTING_REQUIRE(at_endpoint.final().size() == 1u);
-                const auto& final = at_endpoint.final()[0u];
-                ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
-                ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
-                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], crossing);
-                ARIADNE_TESTING_PROVE(subset(
-                    ExactIntervalType(1, 1),
-                    cast_exact_interval(final.state_function()[0u].range())));
-                ARIADNE_TESTING_PROVE(subset(
-                    ExactIntervalType(0.03125_x, 0.03125_x),
-                    cast_exact_interval(final.time_function().range())));
-                if (parameterized)
-                    binding(final);
+                // A contact may appear in adjoining closed local steps.
+                // Require a real jump and validate every final contribution.
+                ARIADNE_TESTING_REQUIRE(at_endpoint.final().size() > 0u);
+                for (const auto& final: at_endpoint.final()) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                    ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], crossing);
+                    ARIADNE_TESTING_PROVE(subset(
+                        ExactIntervalType(1, 1),
+                        cast_exact_interval(final.state_function()[0u].range())));
+                    ARIADNE_TESTING_PROVE(subset(
+                        ExactIntervalType(0.03125_x, 0.03125_x),
+                        cast_exact_interval(final.time_function().range())));
+                    if (parameterized)
+                        binding(final);
+                }
 
                 // The same guard is strictly excluded before its first
                 // contact; the shorter horizon must not invent a jump.

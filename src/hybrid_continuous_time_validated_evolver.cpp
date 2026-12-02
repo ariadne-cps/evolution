@@ -1081,6 +1081,29 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     LOGGING_PRINTLN_AT(1, "evolve_step_time=" << evolve_step_time << "\n")
     LOGGING_PRINTLN_AT(1, "reach_step_time=" << reach_step_time << "\n")
 
+    // An outer arrival-time enclosure cannot select a LOWER witness by
+    // slicing at the final horizon. Use the existing correlated first-entry
+    // and final elapsed maps to certify the two sides of that horizon.
+    Set<DiscreteEvent> horizon_uncertified_jumps;
+    bool horizon_endpoint_certified = true;
+    const auto source_time = starting_set.time_range();
+    if (semantics == Semantics::LOWER &&
+        timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME &&
+        source_time.lower_bound().raw() != source_time.upper_bound().raw()) {
+        const auto& arguments = chart ? chart->initial_arguments : starting_set.state_function();
+        for (const auto& event: blocking_events) {
+            const auto* entry = crossings[event].crossing_time();
+            if (!entry)
+                continue;
+            const auto contact_minus_horizon = unchecked_compose(entry->time(), arguments) - evolve_step_time;
+            const auto bounds = apply(contact_minus_horizon, starting_set.continuous_set().reduced_domain());
+            if (!definitely(bounds.lower_bound() >= hybrid_zero))
+                horizon_endpoint_certified = false;
+            if (!definitely(bounds.upper_bound() <= hybrid_zero))
+                horizon_uncertified_jumps.insert(event);
+        }
+    }
+
     // Compute the reach and evolve sets, without introducing bounds due to the final time.
     List<HybridEnclosure> reach_sets = {starting_set};
     List<HybridEnclosure> evolve_sets = {starting_set};
@@ -1156,6 +1179,11 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
         }
     }
 
+    // Retain the certified reach prefix and independent jump alternatives,
+    // but do not claim a horizon endpoint selected from uncertain arrivals.
+    if (!horizon_endpoint_certified)
+        endpoint_branches.clear();
+
     // Publish continuous contributions before transitions and their resets.
     const auto publication = EvolutionDetail::publish_step_contributions(
         reach_sets, endpoint_branches, timing_data, result);
@@ -1168,6 +1196,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     for (Set<DiscreteEvent>::ConstIterator event_iter = activating_events.begin();
          event_iter != activating_events.end(); ++event_iter) {
         DiscreteEvent event = *event_iter;
+        if (horizon_uncertified_jumps.contains(event))
+            continue;
 
         // Compute active set
         const EvolutionDetail::HybridGuardContext context{

@@ -1337,8 +1337,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             ExactIntervalType(0, 0.03125_x)));
                     }
 
-        // Equal guard surfaces do NOT establish a strict temporal order.
-        // Keep both alternatives uncertified rather than invent priority.
+        // Equal guard surfaces permit either reset at the same first contact.
+        // The equation geometry can certify both without imposing priority;
+        // the inclusion tube's strict-order certificate still abstains.
         for (Nat form: {0u, 1u, 2u})
             for (bool tree: {false, true}) {
                 const bool inclusion = form != 0u;
@@ -1375,7 +1376,23 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                 else {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
-                    ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
+                    bool found_first = false, found_other = false;
+                    for (const auto& final: orbit.final()) {
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        const bool first_branch = final.location() == target;
+                        ARIADNE_TESTING_PROVE(first_branch || final.location() == late_target);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first_branch ? first : later);
+                        found_first = found_first || first_branch;
+                        found_other = found_other || !first_branch;
+                        const ExactIntervalType expected = first_branch
+                            ? ExactIntervalType(2.015625_x, 2.015625_x)
+                            : ExactIntervalType(4.015625_x, 4.015625_x);
+                        ARIADNE_TESTING_PROVE(subset(expected, cast_exact_interval(final.state_bounding_box()[0u])));
+                        ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.015625_x, 0.015625_x),
+                                                   cast_exact_interval(final.time_range())));
+                    }
+                    ARIADNE_TESTING_PROVE(found_first && found_other);
                 }
             }
     }
@@ -1469,9 +1486,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ARIADNE_TESTING_PROVE(initial.previous_events().empty());
                     }
 
-        // An invariant sharing the boundary with an event is legal,
-        // but two different URGENT resets at the SAME boundary still
-        // have no proved order. Do not select either LOWER successor.
+        // The closed invariant admits both simultaneous URGENT resets.
+        // The native equation first-contact evidence certifies each
+        // alternative independently; inclusion admission remains unchanged.
         for (Nat form: {0u, 1u, 2u})
             for (bool tree: {false, true}) {
                 const bool inclusion = form != 0u;
@@ -1510,7 +1527,23 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                 else {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
-                    ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
+                    bool found_first = false, found_other = false;
+                    for (const auto& final: orbit.final()) {
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        const bool first_branch = final.location() == target;
+                        ARIADNE_TESTING_PROVE(first_branch || final.location() == competitor_target);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first_branch ? first : competitor);
+                        found_first = found_first || first_branch;
+                        found_other = found_other || !first_branch;
+                        const ExactIntervalType expected = first_branch
+                            ? ExactIntervalType(2.015625_x, 2.015625_x)
+                            : ExactIntervalType(4.015625_x, 4.015625_x);
+                        ARIADNE_TESTING_PROVE(subset(expected, cast_exact_interval(final.state_bounding_box()[0u])));
+                        ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.015625_x, 0.015625_x),
+                                                   cast_exact_interval(final.time_range())));
+                    }
+                    ARIADNE_TESTING_PROVE(found_first && found_other);
                 }
             }
     }
@@ -1717,18 +1750,27 @@ class TestHybridInclusions : public Testing::ContextFixture {
         const RealVariable x("x"), u("u");
         const TimeVariable t;
         const DiscreteEvent jump("crossing");
-        for (bool inclusion: {false, true})
+        // Include the autonomous equation as a reference: horizon admission
+        // must not depend on the clock argument layout.
+        for (Nat form: {0u, 1u, 2u})
             for (bool tree: {false, true}) {
+                const bool inclusion = form == 2u;
+                const bool timed = form != 0u;
                 ContinuousTimeHybridAutomaton system;
                 if (inclusion)
                     system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
                                                 {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
                                                 RealVariablesBox(), t));
-                else
+                else if (timed)
                     system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
                                                 {dot(x) = 1}, RealVariablesBox(), t));
-                system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                            {dot(x) = 0}, RealVariablesBox(), t));
+                else
+                    system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}));
+                if (timed)
+                    system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+                                                {dot(x) = 0}, RealVariablesBox(), t));
+                else
+                    system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
                 system.new_transition(source, jump, target, {next(x) = x + 1},
                                       x >= Real(0.03125_x), EventKind::URGENT);
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
@@ -1744,8 +1786,26 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                                                             x
                 }),
                                                                 ExactBoxType({{0, 0}})));
-                // A genuine LOWER subset may live only at the late end of
-                // this outer time range. Do not select early outer times.
+                if (!inclusion) {
+                    // Either of these exact arrivals may be the only actual
+                    // witness represented by the subsequent outer clock.
+                    const auto early = evolver.orbit(initial, HybridTime(0.046875_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_REQUIRE(early.final().size() > 0u);
+                    for (const auto& final: early.final()) {
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], jump);
+                    }
+                    auto late_initial = initial;
+                    late_initial.set_time_function(evolver.function_factory().create_constant(
+                        late_initial.parameter_domain(), Real(0.03125_x)));
+                    const auto late = evolver.orbit(late_initial, HybridTime(0.046875_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_REQUIRE(late.final().size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(late.final()[0u].location(), source);
+                    ARIADNE_TESTING_PROVE(late.final()[0u].previous_events().empty());
+                }
+                // Neither terminal branch alone is proved for the outer
+                // arrival interval: selecting a time slice is not evidence.
                 initial.set_time_function(evolver.function_factory().create_constant(
                                               initial.parameter_domain(), Real(0.03125_x)) +
                                           FloatDPBounds(-0.03125_x, 0.0_x, dp));
@@ -2553,9 +2613,16 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                              cast_exact_interval(flowing->state_bounding_box()[0u])));
                 bool found_first = false, found_second = false;
                 for (const auto& final: orbit.final()) {
-                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(duration, duration)));
-                    ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().parameter_domain(), flowing->continuous_set().parameter_domain());
-                    ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().variable_kinds(), flowing->continuous_set().variable_kinds());
+                    if (inclusion || final.location() == source) {
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(duration, duration)));
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().parameter_domain(), flowing->continuous_set().parameter_domain());
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().variable_kinds(), flowing->continuous_set().variable_kinds());
+                    } else {
+                        // The native geometric candidate retains activation
+                        // times within the step, including the endpoint.
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(Dyadic(0), duration)));
+                        ARIADNE_TESTING_PROVE(subset(ExactIntervalType(duration, duration), cast_exact_interval(final.time_range())));
+                    }
                     if (parameterized) {
                         ARIADNE_TESTING_EXPECT_EQUAL(final.continuous_set().constant_parameter_space(), RealSpace({p}));
                         ARIADNE_TESTING_PROVE(subset(ExactIntervalType(1, 2),
@@ -2569,11 +2636,20 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     found_first = found_first || first_branch;
                     found_second = found_second || !first_branch;
                     ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first_branch ? first : second);
-                    const auto residual = final.state_function()[0u] - flowing->state_function()[0u] - (first_branch ? 2 : 4);
-                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()), ExactIntervalType(-0.00390625_x, 0.00390625_x)));
                     const auto physical = parameterized
                                             ? final.continuous_set().constant_parameter_function(1u).get(0u)
                                             : evolver.function_factory().create_constant(final.parameter_domain(), Real(1));
+                    if (inclusion) {
+                        const auto residual = final.state_function()[0u] - flowing->state_function()[0u] - (first_branch ? 2 : 4);
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()), ExactIntervalType(-0.00390625_x, 0.00390625_x)));
+                    } else {
+                        // Compare on the reset's own chart, not on the
+                        // independent no-jump endpoint parameter domain.
+                        const auto elapsed = final.time_function();
+                        const auto residual = final.state_function()[0u] - physical * elapsed -
+                            (timed ? elapsed * elapsed / 2 : 0 * elapsed) - (first_branch ? 2 : 4);
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()), ExactIntervalType(-0.00390625_x, 0.00390625_x)));
+                    }
                     const auto auxiliary_residual = final.auxiliary_function()[0u] - final.state_function()[0u] - physical -
                                                     (timed ? final.time_function() : 0 * final.time_function());
                     ARIADNE_TESTING_PROVE(subset(cast_exact_interval(auxiliary_residual.range()), ExactIntervalType(-0.00390625_x, 0.00390625_x)));
@@ -2649,9 +2725,34 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 initial.set_time_function(evolver.function_factory().create_constant(initial.parameter_domain(), Real(0.03125_x)) +
                                           FloatDPBounds(-0.03125_x, 0.0_x, dp));
                 const auto orbit = evolver.orbit(initial, HybridTime(0.046875_x, 1), Semantics::LOWER);
-                ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
-                ARIADNE_TESTING_EXPECT_EQUAL(orbit.final()[0u].location(), source);
-                ARIADNE_TESTING_PROVE(orbit.final()[0u].previous_events().empty());
+                if (inclusion) {
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(orbit.final()[0u].location(), source);
+                    ARIADNE_TESTING_PROVE(orbit.final()[0u].previous_events().empty());
+                } else {
+                    // For every arrival t0 in [0,1/32], the first optional
+                    // activation at t0+1/64 is within the closed 3/64 horizon.
+                    // Both staying and resetting are legal alternatives.
+                    bool found_flow = false, found_jump = false;
+                    for (const auto& final: orbit.final()) {
+                        if (final.location() == source) {
+                            found_flow = true;
+                            ARIADNE_TESTING_PROVE(final.previous_events().empty());
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.046875_x, 0.046875_x),
+                                                       cast_exact_interval(final.time_range())));
+                        } else {
+                            found_jump = true;
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                            ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], jump);
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(2.015625_x, 2.015625_x),
+                                                       cast_exact_interval(final.state_bounding_box()[0u])));
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.046875_x, 0.046875_x),
+                                                       cast_exact_interval(final.time_range())));
+                        }
+                    }
+                    ARIADNE_TESTING_PROVE(found_flow && found_jump);
+                }
             }
             // A certain optional reset at the endpoint does not license
             // flowing through an earlier blocking condition.

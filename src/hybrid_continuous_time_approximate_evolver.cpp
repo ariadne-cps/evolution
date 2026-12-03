@@ -31,15 +31,15 @@
 #include <stdexcept>
 
 #include "algebra/algebra.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_orbit.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/initial_point_sampling.hpp"
 #include "function/formula.hpp"
 #include "function/function.hpp"
 #include "function/functional.hpp"
 #include "function/taylor_model.hpp"
-#include "evolution/hybrid_bounded_constraint_set.hpp"
-#include "evolution/hybrid_set.hpp"
 #include "integration/runge_kutta_integrator.hpp"
 #include "logging/logging.hpp"
 #include "simulation_parameters.hpp"

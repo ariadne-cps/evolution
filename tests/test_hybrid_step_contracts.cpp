@@ -27,11 +27,10 @@
  */
 
 #include "../src/hybrid_crossing_analysis.hpp"
-#include "../src/hybrid_timing.hpp"
 #include "../src/hybrid_guard_predicate.hpp"
-#include "equation-solving/interval_newton_method.hpp"
 #include "../src/hybrid_outer_flow.hpp"
 #include "../src/hybrid_step_results.hpp"
+#include "../src/hybrid_timing.hpp"
 #include "../src/hybrid_transition_handlers.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "function/taylor_model.hpp"
@@ -42,6 +41,7 @@
 #include "system/hybrid_automata.hpp"
 
 #include "ariadne-testing.hpp"
+#include "equation-solving/interval_newton_method.hpp"
 
 using namespace Ariadne;
 using namespace Ariadne::EvolutionDetail;
@@ -274,7 +274,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(native.size(), 4u);
         ARIADNE_TESTING_EXPECT_EQUAL(native.size(), shared.size());
         const auto initial = evolver.enclosure(HybridExactBox(
-            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+            source, RealSpace({
+                        x
+        }),
+            ExactBoxType({{0, 0}})));
         for (const auto& item: shared) {
             const auto& base = item.second;
             const auto& extracted = native[item.first];
@@ -332,14 +335,17 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(native[blocker].event_kind, EventKind::PROGRESS);
         ARIADNE_TESTING_EXPECT_EQUAL(shared[blocker].event_kind, EventKind::PROGRESS);
         const auto initial = evolver.enclosure(HybridExactBox(
-            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+            source, RealSpace({
+                        x
+        }),
+            ExactBoxType({{0, 0}})));
         ARIADNE_TESTING_PROVE(definitely(
             initial.range_of(native[blocker].guard_function).upper_bound() < 0));
         ARIADNE_TESTING_PROVE(definitely(
             initial.range_of(shared[blocker].guard_function).upper_bound() < 0));
         ARIADNE_TESTING_PROVE(definitely(
             initial.range_of(native[blocker].guard_flow_derivative_function)
-                   .lower_bound() > 0));
+                .lower_bound() > 0));
     }
 
     void test_initial_guard_activation_classifies_the_complete_source() {
@@ -410,7 +416,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         LinearGuardScenario scenario(ExactBoxType({
                                          {-0.25_x, 0.25_x},
                                          {      0,      0}
-        }), Dyadic(0.25_x));
+        }),
+                                     Dyadic(0.25_x));
         const auto safe = scenario.transition(EventKind::INVARIANT, scenario.x - 1);
         const auto partial = scenario.transition(EventKind::INVARIANT, scenario.x);
         const auto violated = scenario.transition(EventKind::INVARIANT, scenario.x + 1);
@@ -856,11 +863,18 @@ class TestHybridStepContracts : public Testing::ContextFixture {
     }
 
     void test_clocked_equation_crossing_chart_reuses_original_geometry() {
-        LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {-1, -0.5_x},
+                                         { 0,      0}
+        }),
+                                     Dyadic(1));
         const auto& factory = scenario.factory;
         const RealVariable p("p");
         auto continuous = scenario.initial.continuous_set();
-        continuous.adjoin_constant_parameters(RealSpace({p}), ExactBoxType({{0.25_x, 0.5_x}}));
+        continuous.adjoin_constant_parameters(RealSpace({
+                                                  p
+        }),
+                                              ExactBoxType({{0.25_x, 0.5_x}}));
         auto initial = scenario.initial;
         initial.replace_continuous_set(continuous);
         const auto arguments = join(join(initial.state_function(), initial.time_function()),
@@ -1025,11 +1039,18 @@ class TestHybridStepContracts : public Testing::ContextFixture {
     }
 
     void test_clocked_timing_preserves_original_horizon_creep_and_unwind() {
-        LinearGuardScenario scenario(ExactBoxType({{0, 0.125_x}, {0, 0}}), Dyadic(1));
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {0, 0.125_x},
+                                         {0,       0}
+        }),
+                                     Dyadic(1));
         const auto& factory = scenario.factory;
         const RealVariable p("p");
         auto continuous = scenario.initial.continuous_set();
-        continuous.adjoin_constant_parameters(RealSpace({p}), ExactBoxType({{0.25_x, 0.5_x}}));
+        continuous.adjoin_constant_parameters(RealSpace({
+                                                  p
+        }),
+                                              ExactBoxType({{0.25_x, 0.5_x}}));
         const auto source_x = factory.create_coordinate(continuous.parameter_domain(), 0u);
         continuous.set_time_function(2 + source_x);
         auto initial = scenario.initial;
@@ -1062,7 +1083,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         };
         const auto expect_zero = [&](const ValidatedScalarMultivariateFunctionPatch& residual) {
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
-                                        ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
+                                         ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
         };
 
         // Absolute horizon 5/2: elapsed time is 1/2-x0, not 5/2
@@ -1093,8 +1114,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         transition.guard_function = coords[2u] - coords[3u] - 2.625_x;
         transitions.insert(event, transition);
         guards.insert(event, transition.guard_function);
-        const auto gamma = 2.625_x + factory.create_coordinate(spatial, 3u)
-                           - factory.create_coordinate(spatial, 2u);
+        const auto gamma = 2.625_x + factory.create_coordinate(spatial, 3u) - factory.create_coordinate(spatial, 2u);
         crossings.insert(event, CrossingData(CrossingGeometry::INCREASING, CrossingTimeCertificate(gamma)));
         const auto crept = estimate(Real(5), true, false);
         ARIADNE_TESTING_EXPECT_EQUAL(crept.step_kind, StepKind::SPACETIME_DEPENDENT_EVOLUTION_TIME);
@@ -1108,7 +1128,11 @@ class TestHybridStepContracts : public Testing::ContextFixture {
     }
 
     void test_bounded_reach_preserves_dwell_and_explicit_argument_chart() {
-        LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {-1, -0.5_x},
+                                         { 0,      0}
+        }),
+                                     Dyadic(1));
         const auto& factory = scenario.factory;
         auto initial = scenario.initial.continuous_set();
         // Advance the original autonomous flow by half a unit. The next
@@ -1127,7 +1151,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         // parameter. The explicit local chart is [x,y,t0,p,r], not a
         // new physical state space. Its exact flow solves x'=t+p.
         const RealVariable p("p");
-        initial.adjoin_constant_parameters(RealSpace({p}), ExactBoxType({{0.25_x, 0.5_x}}));
+        initial.adjoin_constant_parameters(RealSpace({
+                                               p
+        }),
+                                           ExactBoxType({{0.25_x, 0.5_x}}));
         const auto arguments = join(join(initial.state_function(), initial.time_function()),
                                     initial.constant_parameter_function(1u));
         const auto spatial = cast_exact_box(UpperBoxType(arguments.range()));

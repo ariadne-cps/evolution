@@ -34,12 +34,12 @@
 
 #include "algebra/vector.hpp"
 #include "drawing/drawer_interface.hpp"
+#include "drawing/labelled_graphics_interface.hpp"
 #include "function/constraint.hpp"
 #include "function/function_model.hpp"
 #include "function/function_patch.hpp"
 #include "geometry/box.hpp"
 #include "geometry/set_interface.hpp"
-#include "drawing/labelled_graphics_interface.hpp"
 #include "numeric/numeric.hpp"
 #include "symbolic/identifier.hpp"
 #include "utility/container.hpp"
@@ -284,13 +284,13 @@ class Enclosure
     //! \brief Apply the same elapsed-time evolution with explicit initial numerical arguments.
     //! The arguments are a map over the existing enclosure domain, excluding local duration.
     Void apply_parameter_evolve_step(ValidatedVectorMultivariateFunction phi, ValidatedScalarMultivariateFunction elps,
-                                 const ValidatedVectorMultivariateFunctionPatch& arguments);
+                                     const ValidatedVectorMultivariateFunctionPatch& arguments);
     //! \brief Set \f$\xi'(s)=\phi(\xi(s),\omega(s)-\tau(s))\f$ and \f$\tau'(s)=\omega(s)\f$.
     Void apply_finishing_parameter_evolve_step(ValidatedVectorMultivariateFunction phi, ValidatedScalarMultivariateFunction omega);
     //! \brief Apply the same finishing-time evolution with explicit initial numerical arguments.
     //! The arguments are a map over the existing enclosure domain, excluding local duration.
     Void apply_finishing_parameter_evolve_step(ValidatedVectorMultivariateFunction phi, ValidatedScalarMultivariateFunction omega,
-                                 const ValidatedVectorMultivariateFunctionPatch& arguments);
+                                               const ValidatedVectorMultivariateFunctionPatch& arguments);
 
     //! \brief Set \f$\xi'(s,r)=\phi(\xi(s),r)\f$ and \f$\tau'(s,r)=\tau(s)+r\f$ for \f$0\leq r\leq h\f$.
     Void apply_full_reach_step(ValidatedVectorMultivariateFunctionPatch phi);
@@ -305,7 +305,7 @@ class Enclosure
     //! \brief Apply the same bounded reach step with explicit initial numerical arguments.
     //! The arguments are a map over the existing enclosure domain, excluding local duration.
     Void apply_parameter_reach_step(ValidatedVectorMultivariateFunctionPatch phi, ValidatedScalarMultivariateFunction elps,
-                                 const ValidatedVectorMultivariateFunctionPatch& arguments);
+                                    const ValidatedVectorMultivariateFunctionPatch& arguments);
     /*
         //! \brief Apply the flow \f$\phi(x,t)\f$ for \f$t\in[0,h]\f$
         Void apply_reach_step(ValidatedVectorMultivariateFunction phi, FloatDP h);

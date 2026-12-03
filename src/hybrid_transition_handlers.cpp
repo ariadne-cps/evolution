@@ -31,11 +31,11 @@
 #include <stdexcept>
 
 #include "function/function.hpp"
-#include "hybrid_parameters.hpp"
 #include "hybrid_crossing_analysis.hpp"
-#include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "hybrid_guard_predicate.hpp"
+#include "hybrid_parameters.hpp"
 #include "logging/logging.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne::EvolutionDetail {
 namespace {
@@ -70,15 +70,15 @@ EffectiveScalarMultivariateFunction chart_guard(const HybridGuardContext& contex
     if (!context.chart)
         return context.transition.guard_function;
     return clocked_crossing_guard(context.transition.guard_function, context.initial.state_dimension(),
-                                 enclosure_has_time_argument(context.transition.source_arguments),
-                                 chart_parameter_count(context));
+                                  enclosure_has_time_argument(context.transition.source_arguments),
+                                  chart_parameter_count(context));
 }
 
 EnclosureFunctionArguments derivative_arguments(const HybridGuardContext& context) {
     if (!context.chart)
         return EnclosureFunctionArguments::STATE;
     return chart_parameter_count(context) == 0u ? EnclosureFunctionArguments::STATE_TIME
-                                               : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+                                                : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
 }
 
 void validate_chart(const HybridGuardContext& context) {
@@ -243,7 +243,7 @@ HybridJumpCandidate tube_candidate(const HybridGuardContext& context, const Timi
     auto result = initial_candidate(context);
     auto continuous = result.enclosure.continuous_set();
     continuous.apply_parameter_reach_step(physical_flow(context), timing.parameter_dependent_evolution_time,
-                                         initial_arguments(context));
+                                          initial_arguments(context));
     result.enclosure.replace_continuous_set(continuous);
     result.elapsed_time = embed(context.initial.parameter_domain(), timing.evolution_time_coordinate);
     return result;
@@ -277,7 +277,7 @@ HybridJumpCandidate first_entry_at_time(const HybridGuardContext& context,
     }
     auto continuous = result.enclosure.continuous_set();
     continuous.apply_parameter_evolve_step(physical_flow(context), result.elapsed_time,
-                                          initial_arguments(context));
+                                           initial_arguments(context));
     result.enclosure.replace_continuous_set(continuous);
     return result;
 }
@@ -425,7 +425,7 @@ bool lower_target_invariants_certified(
     for (const auto& event: system.events(target)) {
         if (system.event_kind(target, event) == EventKind::INVARIANT)
             invariants.insert(event, source_event_description(
-                system, target, event, HybridProgressIndicatorSource::INVARIANT));
+                                         system, target, event, HybridProgressIndicatorSource::INVARIANT));
     }
     return lower_location_invariants_certified(reset, invariants);
 }

@@ -48,7 +48,6 @@ inline Void check_discrete_hybrid_index(const HybridEnclosure& enclosure, const 
         throw std::invalid_argument("Discrete hybrid enclosure global time does not match sample index");
 }
 
-
 inline HybridEnclosure prepare_discrete_hybrid_initial(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     const HybridEnclosure& initial, const Integer& initial_index,

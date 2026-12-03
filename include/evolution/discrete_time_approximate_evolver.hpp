@@ -32,6 +32,7 @@
 #include <memory>
 #include <utility>
 
+#include "drawing/labelled_point.hpp"
 #include "evolution/configuration_interface.hpp"
 #include "evolution/discrete_dynamics.hpp"
 #include "evolution/evolver.decl.hpp"
@@ -40,7 +41,6 @@
 #include "evolution/orbit.hpp"
 #include "evolution/sampling_counts.hpp"
 #include "geometry/box.hpp"
-#include "drawing/labelled_point.hpp"
 #include "utility/macros.hpp"
 
 namespace Ariadne {

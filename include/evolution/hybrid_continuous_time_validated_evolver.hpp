@@ -41,8 +41,8 @@
 #include "evolution/hybrid_enclosure.hpp"
 #include "evolution/hybrid_evolution_backend.hpp"
 #include "evolution/hybrid_orbit.hpp"
-#include "evolution/hybrid_time.hpp"
 #include "evolution/hybrid_set.hpp"
+#include "evolution/hybrid_time.hpp"
 #include "logging/logging.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "utility/tuple.hpp"
@@ -90,7 +90,9 @@ class FlowFunctionModel
 
 /** @brief TransitionData represents hybrid evolution strategies, transitions and timing. */
 struct TransitionData;
-namespace EvolutionDetail { struct HybridEquationGuardChart; }
+namespace EvolutionDetail {
+struct HybridEquationGuardChart;
+}
 /** @brief CrossingData represents hybrid evolution strategies, transitions and timing. */
 class CrossingData;
 /** @brief TimingData represents hybrid evolution strategies, transitions and timing. */

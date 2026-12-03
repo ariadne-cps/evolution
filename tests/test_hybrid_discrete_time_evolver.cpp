@@ -32,9 +32,9 @@
 
 #include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "evolution/hybrid_discrete_time_evolver.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "evolution/traits.hpp"
 #include "function/taylor_function.hpp"
-#include "evolution/hybrid_set.hpp"
 #include "logging/test_runner.hpp"
 #include "numeric/rational.hpp"
 #include "system/discrete_time_hybrid_automaton.hpp"
@@ -218,11 +218,16 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         // A caller-supplied joint source is a real initial set, not a
         // witness chosen by either evolver. In addition to restricting
         // the already-bound u[0], correlate it with x[0] by u[0]<=x[0].
-        const auto initial = ordinary.enclosure(ExactBoxType({{0.0_x, 1.0_x}}));
+        const auto initial = ordinary.enclosure(ExactBoxType({
+            {0.0_x, 1.0_x}
+        }));
         const auto prepared = ordinary.orbit(initial, Integer(0), Semantics::UPPER);
         ARIADNE_TESTING_REQUIRE(prepared.final().size() == 1u);
         auto seed = prepared.final()[0u];
-        const ExactBoxType joint_domain({{0.0_x, 1.0_x}, {0.25_x, 0.5_x}});
+        const ExactBoxType joint_domain({
+            { 0.0_x, 1.0_x},
+            {0.25_x, 0.5_x}
+        });
         seed.restrict(joint_domain);
         const auto& factory = seed.configuration().function_factory();
         const auto x0 = factory.create_coordinate(joint_domain, 0u);
@@ -269,7 +274,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             // An input outside the declared box is a malformed binding,
             // not a reason to clip the caller's state/input source.
             auto invalid = initial;
-            invalid.adjoin_parameters(ExactBoxType({{-2.0_x, 1.0_x}}), EnclosureVariableKind::INPUT);
+            invalid.adjoin_parameters(ExactBoxType({
+                                          {-2.0_x, 1.0_x}
+            }),
+                                      EnclosureVariableKind::INPUT);
             invalid.set_auxiliary(RealSpace({a}), inclusion.auxiliary_function(),
                                   EnclosureFunctionArguments::STATE_INPUTS, 1u);
             const HybridEnclosure invalid_hybrid(mode, invalid);
@@ -300,7 +308,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         system.new_urgent_transition(inclusion, leave, equation,
                                      {next(x) = 0 * x}, x >= 11 / 2_q);
         Evolver evolver(system);
-        const auto source = point_source(equation, ExactBoxType({{0.0_x, 0.0_x}}));
+        const auto source = point_source(equation, ExactBoxType({
+                                                       {0.0_x, 0.0_x}
+        }));
 
         // At index 2 the equation guard has become true, but only the
         // next tick performs the reset. Similarly the inclusion guard
@@ -935,7 +945,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         Evolver undecided(ambiguous);
         // A varying guard is not a licence to sample u or prefer a branch.
         ARIADNE_TESTING_EXPECT_EQUAL((undecided.orbit(source, Termination(Integer(0), Integer(1)),
-                                                      Semantics::LOWER)).final().size(), 0u);
+                                                      Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
 
         // The SAME guard may be optional: with a uniformly safe
         // progression invariant, LOWER ignores PERMISSIVE reset and
@@ -1232,7 +1245,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         // An ambiguous whole source cannot be replaced by an
         // independently selected child of its outer LOWER enclosure.
         ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(source, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER)).final().size(), 0u);
+                                                    Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
 
         // The caller provides a uniformly guard-positive source,
         // with reachable reset witness x[0]=7/8. No split is made.
@@ -1330,7 +1346,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                            ExactBoxType({{0.5_x, 0.5_x}})),
                                        configuration());
         ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER)).final().size(), 0u);
+                                                    Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
     }
 
     Void test_lower_preserves_unsplit_multidimensional_source() {
@@ -1355,7 +1374,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                             ExactBoxType({{0.0_x, 1.0_x}, {0.0_x, 1.0_x}})),
                                         configuration());
         ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(ambiguous, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER)).final().size(), 0u);
+                                                    Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
         // Uniformly decided whole sources remain supported.
         const HybridEnclosure reset_source(HybridExactBox(
                                                source_mode, RealSpace({
@@ -1417,7 +1439,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                            ExactBoxType({{0.0_x, 1.0_x}, {0.5_x, 0.5_x}})),
                                        configuration());
         ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, Termination(Integer(0), Integer(1)),
-                                                    Semantics::LOWER)).final().size(), 0u);
+                                                    Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
     }
 
     Void test_lower_unique_permissive_branch() {
@@ -1589,7 +1614,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                                       {next(x) = x + 3}, x >= 1 / 2_q, x <= 1 / 2_q);
         Evolver blocked(uncertain_invariant);
         ARIADNE_TESTING_EXPECT_EQUAL((blocked.orbit(initial(source_mode),
-                                                    Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
+                                                    Termination(Integer(0), Integer(1)), Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
     }
 
     Void test_lower_unique_branch_across_competing_events() {
@@ -1668,7 +1696,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                            {next(x) = x + 3}, x >= 1 / 4_q);
         Evolver reset_evolver(reset_system);
         const auto source = initial(source_mode);
-        const auto point = point_source(source_mode, ExactBoxType({{0.5_x, 0.5_x}}));
+        const auto point = point_source(source_mode, ExactBoxType({
+                                                         {0.5_x, 0.5_x}
+        }));
         expect_uncertified_root(reset_evolver, source, Termination(Integer(0), Integer(2)));
         const auto reset_prefix = reset_evolver.orbit(
             source, Termination(Integer(0), Integer(1)), Semantics::UPPER);
@@ -1769,7 +1799,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto input_final = final_at(input_orbit, target_mode);
         HybridEnclosure point_with_input = point;
         Enclosure point_set = point.continuous_set();
-        point_set.adjoin_parameters(ExactBoxType({{-1.0_x, 1.0_x}}), EnclosureVariableKind::INPUT);
+        point_set.adjoin_parameters(ExactBoxType({
+                                        {-1.0_x, 1.0_x}
+        }),
+                                    EnclosureVariableKind::INPUT);
         point_with_input.replace_continuous_set(point_set);
         const auto lower_input = reset_evolver.orbit(
             point_with_input, Termination(Integer(0), Integer(1)), Semantics::LOWER);
@@ -1805,7 +1838,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                     EnclosureVariableKind::ERROR);
         error_history.replace_continuous_set(error_set);
         ARIADNE_TESTING_EXPECT_EQUAL((reset_evolver.orbit(error_history,
-                                Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
+                                                          Termination(Integer(0), Integer(1)), Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
     }
 
     Void test_lower_resume_preserves_physical_witness() {
@@ -1831,8 +1867,12 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         // [-2,4] has original midpoint 1: even the stable-domain fiber
         // can select this spurious history from a caller-supplied chart.
         // [-4,4] retains the previous contraction regression.
-        for (const auto& box: {ExactBoxType({{-4.0_x, 4.0_x}}),
-                               ExactBoxType({{-2.0_x, 4.0_x}})}) {
+        for (const auto& box: {
+                 ExactBoxType({{-4.0_x, 4.0_x}}
+                 ),
+                 ExactBoxType({{-2.0_x, 4.0_x}}
+                 )
+        }) {
             const auto source = point_source(mode, box);
             expect_uncertified_root(evolver, source, Termination(Integer(0), Integer(2)));
             const auto prefix = evolver.orbit(
@@ -1858,7 +1898,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 
         // Preserve the genuine x=0 legal progression, supplied as a
         // whole initial state, in uninterrupted and resumed LOWER.
-        const auto point = point_source(mode, ExactBoxType({{0.0_x, 0.0_x}}));
+        const auto point = point_source(mode, ExactBoxType({
+                                                  {0.0_x, 0.0_x}
+        }));
         const auto prefix = evolver.orbit(
             point, Termination(Integer(0), Integer(1)), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(prefix.final().size() == 1u);
@@ -1904,7 +1946,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             source, Termination(Integer(0), Integer(2)), Semantics::UPPER);
         const auto final = final_at(orbit, target_mode);
         const auto lower = evolver.orbit(
-            point_source(source_mode, ExactBoxType({{0.5_x, 0.5_x}})),
+            point_source(source_mode, ExactBoxType({
+                                          {0.5_x, 0.5_x}
+        })),
             Termination(Integer(0), Integer(2)), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.reach().size(), 2u);
@@ -1958,7 +2002,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                         {next(x) = x + 3}, a >= 0);
         Evolver blocked(uncertain);
         ARIADNE_TESTING_EXPECT_EQUAL((blocked.orbit(initial(source_mode),
-                          Termination(Integer(0), Integer(1)), Semantics::LOWER)).final().size(), 0u);
+                                                    Termination(Integer(0), Integer(1)), Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
     }
 
     Void test_lower_inclusion_carried_input_history() {
@@ -1979,7 +2026,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                      {next(x) = x + 3}, x >= -3 / 4_q);
         Evolver evolver(system);
         const HybridEnclosure source(HybridExactBox(
-                                         source_mode, RealSpace({x}),
+                                         source_mode, RealSpace({
+                                                          x
+        }),
                                          ExactBoxType({{-2.0_x, -1.0_x}})),
                                      configuration());
         const auto lower_tree = evolver.explore_lower(source, Termination(Integer(0), Integer(2)));
@@ -1995,7 +2044,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             source, Termination(Integer(0), Integer(2)), Semantics::UPPER);
         const auto final = final_at(orbit, target_mode);
         const auto lower = evolver.orbit(
-            point_source(source_mode, ExactBoxType({{-1.5_x, -1.5_x}})),
+            point_source(source_mode, ExactBoxType({
+                                          {-1.5_x, -1.5_x}
+        })),
             Termination(Integer(0), Integer(2)), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
         const auto& lower_final = lower.final().front();
@@ -2060,7 +2111,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(lower_progression_bounds.lower_bound().raw().get_d() <= 1.0);
         ARIADNE_TESTING_PROVE(lower_progression_bounds.upper_bound().raw().get_d() >= 2.0);
         const auto point = guarded.orbit(
-            point_source(mode, ExactBoxType({{0.5_x, 0.5_x}})),
+            point_source(mode, ExactBoxType({
+                                   {0.5_x, 0.5_x}
+        })),
             Termination(Integer(0), Integer(1)), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(point.final().size() == 2u);
         ARIADNE_TESTING_REQUIRE(final_at(point, target).previous_events().size() == 1u);

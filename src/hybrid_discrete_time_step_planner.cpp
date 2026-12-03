@@ -112,7 +112,7 @@ HybridDiscreteTimeStepPlan HybridDiscreteTimeStepPlanner::plan(
                                        guard == DiscreteTimePredicateEvidence::TRUE});
     }
 
-    const auto progression = progression_certain ? DiscreteTimePredicateEvidence::TRUE
+    const auto progression = progression_certain  ? DiscreteTimePredicateEvidence::TRUE
                            : progression_possible ? DiscreteTimePredicateEvidence::UNKNOWN
                                                   : DiscreteTimePredicateEvidence::FALSE;
     if (admits(progression, semantics))

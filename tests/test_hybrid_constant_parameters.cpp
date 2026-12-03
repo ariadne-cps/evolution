@@ -361,10 +361,10 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                         // strictly earlier, and certified exact equality.
                         const Real lower = ordering_case == 1u ? Real(5 / 256_q)
                                          : ordering_case == 3u ? Real(1 / 64_q)
-                                                       : Real(1 / 128_q);
+                                                               : Real(1 / 128_q);
                         const Real upper = ordering_case == 2u ? Real(3 / 256_q)
                                          : ordering_case == 3u ? Real(1 / 64_q)
-                                                       : Real(3 / 128_q);
+                                                               : Real(3 / 128_q);
                         const RealVariablesBox parameters({lower <= p <= upper});
                         ContinuousTimeHybridAutomaton system;
                         if (timed) {
@@ -402,7 +402,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
                             const auto orbit = evolver.orbit(seed, HybridTime(0.125_x, 1), semantics);
                             const bool expect_first = ordering_case == 1u || ordering_case == 3u ||
-                                (ordering_case == 0u && semantics == Semantics::UPPER);
+                                                      (ordering_case == 0u && semantics == Semantics::UPPER);
                             const bool expect_second =
                                 (competitor_kind == EventKind::URGENT || competitor_kind == EventKind::IMPACT) &&
                                 (ordering_case == 2u || ordering_case == 3u ||
@@ -661,8 +661,8 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                             cast_exact_interval(final.time_range()),
                             ExactIntervalType(0.125_x, 0.125_x)));
                         const ExactIntervalType expected = timed
-                          ? ExactIntervalType(0.2421875_x, 0.3984375_x)
-                          : ExactIntervalType(0.234375_x, 0.390625_x);
+                                                             ? ExactIntervalType(0.2421875_x, 0.3984375_x)
+                                                             : ExactIntervalType(0.234375_x, 0.390625_x);
                         ARIADNE_TESTING_PROVE(subset(
                             expected, cast_exact_interval(final.state_function()[0u].range())));
                         const auto& physical = final.continuous_set().constant_parameter_function(1u).get(0u);

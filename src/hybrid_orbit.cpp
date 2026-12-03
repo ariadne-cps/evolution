@@ -29,8 +29,8 @@
 #include "evolution/hybrid_orbit.hpp"
 
 #include "drawing/geometry_draw.hpp"
-#include "evolution/hybrid_time.hpp"
 #include "evolution/hybrid_graphics.hpp"
+#include "evolution/hybrid_time.hpp"
 #include "numeric/casts.hpp"
 
 namespace Ariadne {

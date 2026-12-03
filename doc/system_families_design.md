@@ -7067,3 +7067,16 @@ updates are included here. Remaining work includes those model
 bindings, the corresponding evolver bindings and hybrid result APIs,
 then matching runnable tutorials. No local compilation, Python
 execution or apply-format was performed; this slice requires CI.
+
+### Python overload resolution correction (3 December 2026)
+
+The user supplied the macOS Python regression failure on dcb2b4c:
+calling the ordinary approximate discrete orbit with a registered
+FloatDPExactBox raises TypeError ("object ... has no len()"). The generic
+List<LabelledPoint<...>> overload precedes the registered exact and
+upper box overloads; its sequence conversion can raise while probing
+length, before the correct box overload is reached. Register concrete
+box/set overloads first and the point-list overload last in both
+ordinary approximate evolvers. Keep the existing failing exact-box
+regression and add the upper-box overload check. No numerical changes,
+no API removal, no local Python execution or formatting. CI pending.

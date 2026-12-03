@@ -90,7 +90,9 @@ int main() {
     updates.append(next(x) = 0.5_dec * x);
     DifferenceAlgebraicEquation contraction(updates);
     DiscreteTimeEvolver<ApproximateTag> sampled_discrete_equation(contraction);
-    const ExactBoxType equation_point({{1.0_x, 1.0_x}});
+    const ExactBoxType equation_point({
+        {1.0_x, 1.0_x}
+    });
     auto sampled_equation_ticks = sampled_discrete_equation.orbit(equation_point, Integer(1));
     std::cout << "Approximate discrete equation: " << sampled_equation_ticks.curves().size()
               << " trajectory(s)\n";
@@ -158,7 +160,9 @@ int main() {
 
     HybridDiscreteTimeEvolver<ValidatedTag> validated_tick_evolver(tick_automaton);
     const HybridEnclosure tick_initial_set(
-        idle, validated_discrete_evolver.enclosure(ExactBoxType({{0.875_x, 1.125_x}})));
+        idle, validated_discrete_evolver.enclosure(ExactBoxType({
+                  {0.875_x, 1.125_x}
+    })));
     const auto validated_branches = validated_tick_evolver.orbit(
         tick_initial_set, HybridDiscreteTimeTerminationCriterion(Integer(0), Integer(1)),
         Semantics::UPPER);
@@ -186,7 +190,9 @@ int main() {
 
     HybridDiscreteTimeEvolver<ValidatedTag> auxiliary_tick_evolver(auxiliary_tick_automaton);
     const HybridEnclosure auxiliary_tick_initial(
-        idle, validated_discrete_evolver.enclosure(ExactBoxType({{0.0_x, 1.0_x}})));
+        idle, validated_discrete_evolver.enclosure(ExactBoxType({
+                  {0.0_x, 1.0_x}
+    })));
     const auto auxiliary_tick_orbit = auxiliary_tick_evolver.orbit(
         auxiliary_tick_initial,
         HybridDiscreteTimeTerminationCriterion(Integer(0), Integer(1)), Semantics::UPPER);

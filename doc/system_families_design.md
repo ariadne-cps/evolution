@@ -7107,3 +7107,24 @@ small use examples. No C++ algorithm changes and no local builds or
 apply-format. CI must qualify this integration; tutorial equivalence
 remains the next task, including any binding gaps revealed by the
 tutorials.
+
+### Python tutorial parity — eight dynamical-system families (3 December 2026)
+
+System post-format commit 2996370 and the integrated Evolution commit
+4d6e671 passed all functional CI workflows (Ubuntu, macOS, Windows,
+Sanitizers and Coverage); System Format passed and Evolution Format remains
+deferred to the user's final apply-format.
+
+Mirror the existing C++ dynamical examples in Python, in their original
+order, using the same inputs, initial conditions, policies, numerical
+methods, termination and semantics. Add runnable approximate examples
+for the discrete equation, hybrid discrete inclusion and both hybrid
+continuous families in both languages, so all eight families exercise
+both paradigms. Use the existing labelled enclosure constructor in both
+languages for the hybrid discrete seeds. No numerical source or regression
+matrix changes. The existing final C++ first-order PDE example is retained:
+its model is not registered by the pinned System Python bindings and its
+solver/result are not registered by Evolution. PDE parity remains open and
+must be completed with native owner-module bindings, not a duplicate model
+or a C++-only workaround. No local compilation, Python execution or
+apply-format; exact-SHA installed-consumer CI is required.

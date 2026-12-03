@@ -1690,3 +1690,29 @@ original positive control and both backends and all three producer
 layouts. This tests the same initial-event rule, not a new event
 case. Exact-SHA functional CI pending; no local build or formatting.
 No family promotion yet.
+
+
+### Initial activation backend regression triage (3 December 2026)
+
+The user supplied the failing check in test_hybrid_evolution_backend:
+lower_initial_activation_requires_the_whole_source, line 555,
+unconditionally expecting a nonempty LOWER successor list for a
+partially active guard. This expectation predates 2f72d9e and is
+inconsistent with its documented source-witness correction for URGENT.
+For x'=0 and a source enclosing [-1/4,1/4], the actual represented
+reachable subset could be the singleton {1/4}; the inactive slice
+cannot certify its uninterrupted evolution, while the partially
+active guard cannot certify its reset on the whole source. Neither
+alternative is certified. For PERMISSIVE the uninterrupted full
+source is still legal. This is a stale test expectation, not a
+production regression.
+
+Keep the existing fully active reset and unresolved UPPER reset
+checks. Assert no LOWER successor and NO_CONTINUATION for partial
+URGENT, but exactly one unsliced continuous successor for partial
+PERMISSIVE, preserving the parameter domain and constraint count.
+Add the existing entirely inactive guard case as a positive LOWER
+flow control for both kinds, and explicitly require UPPER's flow
+alternative as well as its possible reset. No production code,
+solver, or numerical capability changes. Functional acceptance
+requires the new exact-SHA CI; no local build or formatting.

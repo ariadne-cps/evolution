@@ -552,20 +552,50 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
                 horizon, Semantics::LOWER, {});
             for (const auto& successor: lower.successors)
                 ARIADNE_TESTING_PROVE(successor.kind != HybridEvolutionSuccessorKind::TRANSITION);
-            ARIADNE_TESTING_PROVE(!lower.successors.empty());
+            // An uncertain mandatory guard cannot justify keeping only
+            // the inactive slice of an arbitrary outer LOWER source.
+            // A permissive guard does not prevent the original full flow.
+            if (kind == EventKind::URGENT) {
+                ARIADNE_TESTING_PROVE(lower.successors.empty());
+                ARIADNE_TESTING_EXPECT_EQUAL(lower.stop_reason,
+                                             HybridEvolutionStopReason::NO_CONTINUATION);
+            } else {
+                ARIADNE_TESTING_REQUIRE(lower.successors.size() == 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL(lower.successors[0u].work.phase,
+                                             HybridEvolutionPhase::EVOLVE_CONTINUOUSLY);
+                ARIADNE_TESTING_EXPECT_EQUAL(lower.successors[0u].work.enclosure.parameter_domain(),
+                                             partially_active.parameter_domain());
+                ARIADNE_TESTING_EXPECT_EQUAL(lower.successors[0u].work.enclosure.number_of_constraints(),
+                                             partially_active.number_of_constraints());
+            }
+
+            // Positive control: an entirely inactive guard must permit
+            // uninterrupted flow under LOWER, including for URGENT.
+            const auto inactive = probe.enclosure(
+                HybridExactBox(source, space, ExactBoxType({{-0.5_x, -0.25_x}})));
+            const auto inactive_lower = probe._process_working_set(
+                {inactive, HybridEvolutionPhase::PROCESS_STARTING_EVENTS},
+                horizon, Semantics::LOWER, {});
+            ARIADNE_TESTING_REQUIRE(inactive_lower.successors.size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(inactive_lower.successors[0u].work.phase,
+                                         HybridEvolutionPhase::EVOLVE_CONTINUOUSLY);
+            ARIADNE_TESTING_EXPECT_EQUAL(inactive_lower.successors[0u].work.enclosure.parameter_domain(),
+                                         inactive.parameter_domain());
 
             const auto upper = probe._process_working_set(
                 {partially_active, HybridEvolutionPhase::PROCESS_STARTING_EVENTS},
                 horizon, Semantics::UPPER, {});
-            bool possible_transition = false;
+            bool possible_transition = false, possible_flow = false;
             for (const auto& successor: upper.successors) {
                 if (successor.kind == HybridEvolutionSuccessorKind::TRANSITION) {
                     possible_transition = true;
                     ARIADNE_TESTING_EXPECT_EQUAL(successor.resolution,
                                                  HybridEvolutionTransitionResolution::UNRESOLVED);
+                } else if (successor.work.phase == HybridEvolutionPhase::EVOLVE_CONTINUOUSLY) {
+                    possible_flow = true;
                 }
             }
-            ARIADNE_TESTING_PROVE(possible_transition);
+            ARIADNE_TESTING_PROVE(possible_transition && possible_flow);
         }
     }
 

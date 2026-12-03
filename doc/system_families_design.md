@@ -7168,3 +7168,16 @@ the installed tutorial exercises the solver. No duplicated numerical
 regression, no C++ algorithm change, no local build or apply-format.
 Exact-SHA System and Evolution CI must validate these changes; the new
 System binding also needs formatting before final acceptance.
+
+### Formatted System PDE dependency (3 December 2026)
+
+The user applied format to System on newevolution at 0a4f61027217f7a21f8e6e9097d1e43f1589ac99.
+Compared with d444a71, only python/bindings/system_submodule.cpp differs,
+with whitespace-only changes. Before formatting, Ubuntu, macOS,
+Sanitizers and Coverage passed; Windows was still running. All six
+post-format workflows were queued or running at inspection. Pin the
+formatted System commit now so the final Evolution integration qualifies
+that exact dependency. System implementation is provisionally complete;
+final acceptance requires its exact-SHA CI and the installed Evolution
+PDE consumer. No numerical or binding source changes in Evolution and
+no apply-format or merge performed.

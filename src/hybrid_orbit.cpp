@@ -29,8 +29,7 @@
 #include "evolution/hybrid_orbit.hpp"
 
 #include "drawing/geometry_draw.hpp"
-#include "drawing/labelled_figure.hpp"
-#include "evolution/hybrid_graphics_interface.hpp"
+#include "evolution/hybrid_graphics.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "numeric/casts.hpp"
 

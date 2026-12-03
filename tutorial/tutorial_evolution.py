@@ -174,7 +174,27 @@ def main():
     hybrid_included = hybrid_inclusion.orbit(hybrid_initial, inclusion_termination, a.Semantics.UPPER)
     print(f"Validated hybrid continuous inclusion: {len(hybrid_included.final())} final enclosure(s)")
 
-    # The final C++ PDE example awaits native System and Evolution Python bindings.
+    # First-order PDE: the same two-dimensional, three-component
+    # constant-coefficient hyperbolic problem as in the C++ tutorial.
+    rho, c = a.Real(1) / 2, a.Real(1)
+    mass = a.RealMatrix([[rho, 0, 0], [0, rho, 0], [0, 0, 1]])
+    b0 = a.RealMatrix([[0, 0, 1], [0, 0, 0], [rho * c * c, 0, 0]])
+    b1 = a.RealMatrix([[0, 0, 0], [0, 0, 1], [0, rho * c * c, 0]])
+    eigenvalues = a.RealVector([c, 0, -c])
+    det = a.sqrt(1 + rho * rho * c * c)
+    c1, cr = 1 / det, rho * c / det
+    t0 = a.RealMatrix([[c1, 0, c1], [0, 1, 0], [cr, 0, -cr]])
+    t1 = a.RealMatrix([[0, 1, 0], [c1, 0, c1], [cr, 0, -cr]])
+    coords = a.EffectiveVectorMultivariateFunction.identity(2)
+    zero = a.EffectiveScalarMultivariateFunction.constant(2, a.Real(0))
+    forcing = a.EffectiveVectorMultivariateFunction.zeros(3, 3)
+    profile = a.EffectiveVectorMultivariateFunction(
+        [a.sin(coords[0]), a.sin(coords[1]), zero])
+    pde = a.FirstOrderPDE(mass, forcing)
+    pde.add_direction(b0, eigenvalues, t0).add_direction(b1, eigenvalues, t1)
+    solution = a.first_order_pde(pde, profile, a.double_precision)
+    print(f"First-order PDE: {solution.uts.size(0)} x "
+          f"{solution.uts.size(1)} x {solution.uts.size(2)} grid samples")
 
 
 if __name__ == "__main__":

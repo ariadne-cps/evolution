@@ -33,10 +33,13 @@ approximation.
 The Python tutorial mirrors the eight dynamical-system families in the C++
 tutorial in the same order, with equivalent numerical methods, inputs,
 initial conditions, horizons and semantics. Both paradigms are exercised
-for each family. The final first-order PDE example remains C++-only until
-System exposes the native PDE model and Evolution exposes its solver and
-result in Python. This is an explicit remaining parity gap, not an accepted
-language difference. Installed-consumer CI must validate the examples.
+for each family. The final first-order PDE example uses the same mass and
+spatial matrices, characteristic decompositions, source, initial profile
+and double-precision solver in both languages. In Python the diagonal
+characteristic values are supplied as a RealVector and converted to the
+native diagonal matrix by System. Evolution exposes both precision
+overloads and the solution's read-only grid, indexed as uts[i, j, k].
+Installed-consumer CI must validate the examples.
 
 ## Build and install
 

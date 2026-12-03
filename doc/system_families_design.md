@@ -7080,3 +7080,30 @@ box/set overloads first and the point-list overload last in both
 ordinary approximate evolvers. Keep the existing failing exact-box
 regression and add the upper-box overload check. No numerical changes,
 no API removal, no local Python execution or formatting. CI pending.
+
+### Python access and tutorial parity (3 December 2026)
+
+Python acceptance is access to all supported evolvers with the constructors,
+initial conditions, configurations, termination and results necessary to
+use them. Small execution smoke tests are sufficient; do not duplicate
+the numerical regression matrices maintained in C++. The final C++ and
+Python tutorials must have identical examples, in the same order, with
+equivalent models, initial conditions, policies, numerical methods,
+semantics and termination. Differences may be idiomatic language syntax
+only. No numerical capability changes are implied.
+
+System's native-model binding commit 93cd575, followed by the user's
+apply-format commit 2996370c089d21176786cf83f7fa56d8402f120a, provides
+the required discrete inclusion and hybrid model construction bindings.
+Update ss/sys to that formatted commit on System's newevolution branch
+(not System main, which still exposes the earlier model architecture).
+At integration time the post-format CI was pending; the preceding
+System commit had 16/18 successful functional jobs and two running.
+Expose the ordinary discrete inclusion constructors and validated
+DiscreteTimeInclusionEvolver, plus both hybrid discrete evolvers and
+their basic result/configuration/termination types. Reuse existing
+HybridEnclosure and validated orbit registrations. Keep the tests to
+small use examples. No C++ algorithm changes and no local builds or
+apply-format. CI must qualify this integration; tutorial equivalence
+remains the next task, including any binding gaps revealed by the
+tutorials.

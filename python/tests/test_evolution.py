@@ -220,6 +220,28 @@ def test_hybrid_continuous_access():
     assert orbit.final()[0].location() == location
 
 
+def test_discrete_inclusion_and_hybrid_access():
+    x, u = (a.RealVariable(name) for name in ("x", "u"))
+    inputs = a.RealVariablesBox({u: (-1, 1)})
+    inclusion = a.DifferenceAlgebraicInclusion([a.next(x) << x + u], inputs)
+    box = a.FloatDPExactBox([(a.FloatDP(0, a.dp), a.FloatDP(0, a.dp))])
+    sampled = a.DiscreteTimeEvolver[a.ApproximateTag](inclusion, a.MidpointInputSampling())
+    assert len(sampled.orbit(box, a.Integer(1))) > 0
+    validated = a.DiscreteTimeInclusionEvolver(inclusion)
+    assert len(validated.orbit(validated.enclosure(box), a.Integer(1), a.Semantics.UPPER).final()) > 0
+
+    location = a.DiscreteLocation(1)
+    system = a.DiscreteTimeHybridAutomaton()
+    system.new_mode(location, inclusion)
+    hybrid_sampled = a.HybridDiscreteTimeEvolver[a.ApproximateTag](system, a.MidpointInputSampling())
+    point = a.HybridApproximatePoint(a.HybridRealPoint(location, a.RealSpace([x]), a.Point[a.Real]([a.Real(0)])))
+    assert hybrid_sampled.orbit(point, a.Integer(1)).number_of_trajectories() > 0
+    hybrid_validated = a.HybridDiscreteTimeEvolver[a.ValidatedTag](system)
+    initial = a.HybridEnclosure(location, validated.enclosure(box))
+    termination = a.HybridDiscreteTimeTerminationCriterion(a.Integer(0), a.Integer(1))
+    assert len(hybrid_validated.orbit(initial, termination, a.Semantics.UPPER).final()) > 0
+
+
 if __name__ == "__main__":
     test_evolution_bindings()
     test_paradigm_contracts()
@@ -229,3 +251,4 @@ if __name__ == "__main__":
     test_common_inclusion_consumers()
     test_ordinary_approximate_evolution()
     test_hybrid_continuous_access()
+    test_discrete_inclusion_and_hybrid_access()

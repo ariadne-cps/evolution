@@ -1208,7 +1208,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
             transitions[event].event_kind == EventKind::URGENT &&
             crossings[event].crossing_time() != nullptr) {
             const auto& arguments = chart ? chart->initial_arguments : starting_set.state_function();
-            const auto elapsed = unchecked_compose(crossings[event].crossing_time()->time(), arguments);
+            const auto candidate_entry_time = unchecked_compose(crossings[event].crossing_time()->time(), arguments);
             bool unmasked = true;
             for (const auto& other: blocking_events) {
                 if (other == event || transitions[other].event_kind != EventKind::URGENT)
@@ -1216,7 +1216,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
                 const auto* entry = crossings[other].crossing_time();
                 if (entry == nullptr)
                     continue; // Existing non-implicit geometry is audited separately.
-                const auto difference = elapsed - unchecked_compose(entry->time(), arguments);
+                const auto difference = candidate_entry_time - unchecked_compose(entry->time(), arguments);
                 const auto bounds = apply(difference, starting_set.continuous_set().reduced_domain());
                 if (!definitely(bounds.upper_bound() <= hybrid_zero)) {
                     unmasked = false;

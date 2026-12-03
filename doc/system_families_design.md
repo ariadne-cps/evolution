@@ -7034,3 +7034,36 @@ revision has already passed CI. No local build or formatting performed.
 The next project phase is Python binding and tutorial parity, followed
 by final formatting as needed (performed by the user), validation and
 integration. Do not start new numerical feature work as a prerequisite.
+
+### Python API parity — ordinary evolvers, first slice (3 December 2026)
+
+The native functional acceptance is not reopened. The user ran
+apply-format on 3a855f6; its Format check passed. The post-format
+AddressSanitizer/UBSan job failed at dependency setup, before compilation
+or tests; no numerical regression has been inferred from that failure.
+Other job results remain subject to exact-SHA validation.
+
+Expose the existing ordinary discrete approximate equation evolver,
+including its box/point orbit overloads and sampling configuration,
+and restore its ApproximateTag entry in the existing Python template
+family. The ordinary approximate orbit type is shared with the
+continuous evolver, and is registered only once. Expose the original
+midpoint and uniform input policies and explicit parameter valuation
+constructors for approximate continuous equations and inclusions.
+Expose initial/intermediate validated orbit components and existing
+ordinary validated enclosure constructors. No numerical implementation
+or C++ public API is changed. Add Python execution regressions with
+both validated semantics, approximate semantic rejection, input
+policies and fixed physical parameter selection.
+
+Dependency blocker: System at the pinned 3f39881 and its inspected main
+f9a9916 does not register DifferenceAlgebraicInclusion or
+DiscreteTimeHybridAutomaton in Python. Its continuous hybrid model
+binding is also limited to bare modes/unguarded transitions. Do not
+duplicate model bindings in Evolution; the owning System module must
+be completed before Python can exercise the remaining discrete
+inclusion/hybrid model combinations. No System changes or gitlink
+updates are included here. Remaining work includes those model
+bindings, the corresponding evolver bindings and hybrid result APIs,
+then matching runnable tutorials. No local compilation, Python
+execution or apply-format was performed; this slice requires CI.

@@ -353,16 +353,21 @@ bool certify_tube_first_contact(
             // value is strictly negative. A whole-tube proof that
             // g_a - g_i >= 0 keeps a source INVARIANT g_i <= 0
             // admissible up to AND AT this first contact, including
-            // a coincident boundary. Competing URGENT, IMPACT and
-            // PROGRESS blockers still require strict g_a-g_b > 0
-            // to exclude simultaneous events.
+            // a coincident boundary. For two URGENT events, the native
+            // first-entry handler also permits equality at contact:
+            // g_b <= g_a < 0 strictly before contact, and g_b <= 0
+            // at contact. Neither reset has priority, so each event
+            // is certified independently. Retain the strict sufficient
+            // certificate for IMPACT/PROGRESS competitors pending the
+            // corresponding directional/progression evidence audit.
             //
-            // Only validated numerical evidence can certify the order.
-            // Inconclusive bounds do not establish an admissible LOWER jump.
+            // Inconclusive numerical bounds do not establish a LOWER jump.
             const auto separation = tube.range_of(
                 crossing.guard_function - other.guard_function,
                 crossing.source_arguments);
-            safe = other.event_kind == EventKind::INVARIANT
+            const bool closed_contact = other.event_kind == EventKind::INVARIANT ||
+                (crossing.event_kind == EventKind::URGENT && other.event_kind == EventKind::URGENT);
+            safe = closed_contact
                      ? definitely(separation.lower_bound() >= 0)
                      : definitely(separation.lower_bound() > 0);
         }

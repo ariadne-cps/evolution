@@ -91,8 +91,9 @@ bool try_publish_lower_certified_crossings(
     // This admits URGENT and IMPACT: an IMPACT first entry approached
     // from the negative side has a nonnegative incoming direction
     // (possibly zero). It does NOT certify unproved grazing tangencies.
-    // All other blockers must stay inactive over the WHOLE tube.
+    // All other blockers must allow the prefix through first contact.
     // Guard equality on the outer tube does not become an INNER image.
+    bool published = false;
     if (applied.reach.size() == 1u && !transitions.empty()) {
         HybridEnclosure tube = initial;
         tube.replace_continuous_set(applied.reach[0u]);
@@ -123,13 +124,16 @@ bool try_publish_lower_certified_crossings(
             result.record_reach(witnessed_crossing);
             result.record_intermediate(reset);
             result.transition_to(reset, crossing.event, crossing.event_kind);
-            // One certified integration step furnished this crossing.
-            // The precise first-entry time is deliberately not guessed.
-            result.continuous_evolution_time = processed_time;
-            return true;
+            // As in the original equation event loop, do not stop after
+            // the first admitted reset. Simultaneous alternatives are
+            // independent legal histories of the same incoming witness.
+            published = true;
         }
     }
-    return false;
+    // Credit the common numerical step only once, regardless of resets.
+    if (published)
+        result.continuous_evolution_time = processed_time;
+    return published;
 }
 
 Void apply_outer_flow_blockers(
@@ -241,8 +245,8 @@ bool publish_lower_certified_step(
     const HybridEnclosure& initial, const AppliedIntegrationStep& applied,
     const Map<DiscreteEvent, TransitionData>& transitions,
     const Real& final_time, double processed_time, HybridEvolutionStepResult& result) {
-    // Use the original crossing certificate before attempting uninterrupted
-    // flow, preserving the existing URGENT/IMPACT priority and all blockers.
+    // Enumerate all certified mandatory contacts before attempting
+    // uninterrupted flow; no order of event iteration imposes priority.
     if (try_publish_lower_certified_crossings(
             system, initial, applied, transitions, final_time, processed_time, result))
         return true;

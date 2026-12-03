@@ -1338,8 +1338,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     }
 
         // Equal guard surfaces permit either reset at the same first contact.
-        // The equation geometry can certify both without imposing priority;
-        // the inclusion tube's strict-order certificate still abstains.
+        // The same closed first-contact criterion must retain both
+        // alternatives with either equation or inclusion evidence.
         for (Nat form: {0u, 1u, 2u})
             for (bool tree: {false, true}) {
                 const bool inclusion = form != 0u;
@@ -1372,9 +1372,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                 const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
-                if (inclusion)
-                    ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
-                else {
+                {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
                     bool found_first = false, found_other = false;
@@ -1391,6 +1389,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ARIADNE_TESTING_PROVE(subset(expected, cast_exact_interval(final.state_bounding_box()[0u])));
                         ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.015625_x, 0.015625_x),
                                                    cast_exact_interval(final.time_range())));
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
+                                                   ExactIntervalType(0, 0.03125_x)));
                     }
                     ARIADNE_TESTING_PROVE(found_first && found_other);
                 }
@@ -1487,8 +1487,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     }
 
         // The closed invariant admits both simultaneous URGENT resets.
-        // The native equation first-contact evidence certifies each
-        // alternative independently; inclusion admission remains unchanged.
+        // Both numerical producers must certify each alternative
+        // independently, including equality at the invariant boundary.
         for (Nat form: {0u, 1u, 2u})
             for (bool tree: {false, true}) {
                 const bool inclusion = form != 0u;
@@ -1523,9 +1523,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                 const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
-                if (inclusion)
-                    ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
-                else {
+                {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
                     bool found_first = false, found_other = false;
@@ -1542,6 +1540,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ARIADNE_TESTING_PROVE(subset(expected, cast_exact_interval(final.state_bounding_box()[0u])));
                         ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.015625_x, 0.015625_x),
                                                    cast_exact_interval(final.time_range())));
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
+                                                   ExactIntervalType(0, 0.03125_x)));
                     }
                     ARIADNE_TESTING_PROVE(found_first && found_other);
                 }

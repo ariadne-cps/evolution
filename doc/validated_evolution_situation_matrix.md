@@ -1470,3 +1470,48 @@ LOWER result must abstain for reversible order and retain the
 certified alternatives otherwise. Check event history, physical
 parameter binding, reset-state/time correlation and dwell clock.
 Existing tests are not modified. No local build or formatting.
+
+
+### HC20: optional contact before a blocking event (3 December 2026)
+
+Functional baseline `a0c849eb4cce21f6400fa33dc4bd936f9d71ee73`: all 18
+functional jobs passed, including the implicit URGENT non-masking
+regression after the two shadowing fixes. The two external Codecov
+checks failed; both Coverage jobs passed.
+
+Main builds PERMISSIVE candidates on the original reach tube, and
+applies every competing blocking condition before reset. The full
+continuous endpoint is not a prerequisite for such a candidate.
+The inclusion route instead considered only endpoint optional resets
+after proving the whole uninterrupted step. This omitted the legal
+interior reset when a later mandatory event or invariant blocks flow.
+
+**Reuse and proof:** keep the original x'=f(x,t,p,u(t)) and the complete
+validated tube. If the existing whole-source first-contact certificate
+holds for an optional guard, continuity proves a genuine activation on
+every incoming trajectory, with no earlier competing blocker and with
+the complete step inside the horizon. Restrict the existing tube to
+the first-contact guard boundary and use the original reset and target
+admission. The image contains a nonempty reached subset of the legal
+optional-switch histories; it is not an inner image or a selected
+input. No new crossing algorithm, event priority, or sampled input is
+introduced. A PERMISSIVE guard does not block the mandatory candidate.
+If the full step is admissible, retain its existing no-jump/endpoint
+publication without adding redundant contact branches. Otherwise
+enumerate all independently certified reset contacts using the same
+certificate and shared transition policy. An earlier blocker still
+prevents an uncertified optional transition, even when its guard is
+certainly active at the hypothetical endpoint.
+
+Replace the old endpoint-only abstention expectation with positive
+and negative analytic order controls (PROGRESS, INVARIANT, URGENT;
+both orders, structured and box evidence, flat and tree backends).
+The later-blocker cases require the actual earlier optional reset;
+the earlier-blocker cases forbid it; URGENT retains its own legal
+alternative. Check event history, target, analytic zero-input contact
+state/time enclosure, and horizon. Existing uncertain-arrival and
+uninterrupted endpoint regressions are retained. The change does not
+claim a general interior activation family or solve every unknown
+ordering/target-invariant case; no F7 code was changed. No local
+build, formatting or tests were executed. Exact-SHA CI is required,
+and capability counts remain unchanged.

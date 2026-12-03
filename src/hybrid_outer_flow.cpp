@@ -88,9 +88,11 @@ bool try_publish_lower_certified_crossings(
     // histories for all admissible inputs. A uniformly negative guard at
     // source and nonnegative guard at endpoint constructively force a
     // first boundary contact for every actual continuous trajectory.
-    // This admits URGENT and IMPACT: an IMPACT first entry approached
-    // from the negative side has a nonnegative incoming direction
-    // (possibly zero). It does NOT certify unproved grazing tangencies.
+    // This admits URGENT, IMPACT and PERMISSIVE resets at first contact.
+    // For PERMISSIVE the first contact is one legal switching time, not
+    // a mandatory event. An IMPACT first entry approached from the
+    // negative side has a nonnegative incoming direction (possibly zero).
+    // It does NOT certify unproved grazing tangencies.
     // All other blockers must allow the prefix through first contact.
     // Guard equality on the outer tube does not become an INNER image.
     bool published = false;
@@ -106,8 +108,7 @@ bool try_publish_lower_certified_crossings(
             return false;
         for (const auto& entry: transitions) {
             const auto& crossing = entry.second;
-            if (crossing.event_kind != EventKind::URGENT &&
-                crossing.event_kind != EventKind::IMPACT)
+            if (!transition_policy(crossing.event_kind).activates_reset)
                 continue;
             if (!certify_tube_first_contact(initial, tube, endpoint, crossing, transitions))
                 continue;
@@ -245,16 +246,18 @@ bool publish_lower_certified_step(
     const HybridEnclosure& initial, const AppliedIntegrationStep& applied,
     const Map<DiscreteEvent, TransitionData>& transitions,
     const Real& final_time, double processed_time, HybridEvolutionStepResult& result) {
-    // Enumerate all certified mandatory contacts before attempting
-    // uninterrupted flow; no order of event iteration imposes priority.
-    if (try_publish_lower_certified_crossings(
-            system, initial, applied, transitions, final_time, processed_time, result))
-        return true;
+    // As in the original equation path, certify uninterrupted flow
+    // independently of the admissibility of each reset. If the full
+    // prefix cannot be certified, a shorter prefix ending at a proved
+    // contact may still admit a mandatory or optional transition.
+    // Enumerate all such contacts; no iteration order imposes priority.
     if (!lower_flow_step_certified(initial, applied, transitions))
-        return false;
+        return try_publish_lower_certified_crossings(
+            system, initial, applied, transitions, final_time, processed_time, result);
+
     // The full validated tube carries the same nonempty reachable subset.
-    // The original endpoint reset policy only appends certified optional
-    // branches; no guard intersection is promoted to a LOWER witness.
+    // Retain its uninterrupted flow and the existing certified optional
+    // endpoint resets without adding redundant first-contact branches.
     result = publish_outer_step(initial, applied, {}, final_time, processed_time);
     publish_lower_permissive_endpoint_resets(
         system, initial, applied.evolved, transitions, final_time, result);

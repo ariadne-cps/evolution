@@ -51,7 +51,9 @@ Void publish_lower_permissive_endpoint_resets(
     const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&, const Enclosure& evolved,
     const Map<DiscreteEvent, TransitionData>&, const Real& final_time, HybridEvolutionStepResult&);
 
-/** @brief Publish certified LOWER first contacts for URGENT or IMPACT.
+/** @brief Publish certified LOWER first contacts for reset-enabling events.
+ *  For PERMISSIVE the certified contact is a legal optional switching
+ *  time even when the complete uninterrupted numerical step is blocked.
  *  Requires a complete rigorous reach tube, strictly negative whole
  *  source guard, nonnegative whole endpoint guard, a valid time horizon,
  *  and a legal prefix through contact, including simultaneous URGENT
@@ -75,12 +77,13 @@ HybridEvolutionStepResult publish_outer_step(const HybridEnclosure&, const Appli
                                              const Map<DiscreteEvent, TransitionData>&, const Real& final_time, double processed_time);
 
 /** @brief Apply the existing event policy to inclusion tube evidence.
- *  First publish every certified URGENT/IMPACT crossing, if available.
- *  Otherwise certify the complete uninterrupted reach tube, publish
- *  that no-jump flow, and append only whole-endpoint PERMISSIVE resets.
- *  Return false exactly when the uninterrupted tube is uncertified
- *  and no crossing certificate was published. The caller retains its
- *  existing error/no-continuation policy for this case.
+ *  If the complete uninterrupted tube is certified, publish no-jump
+ *  flow and the existing whole-endpoint PERMISSIVE resets.
+ *  Otherwise enumerate every certified mandatory or optional first
+ *  contact with a legal source prefix. A blocked full endpoint does
+ *  not veto an independently certified earlier optional reset.
+ *  Return false exactly when neither flow nor a reset was certified.
+ *  The caller retains its existing no-continuation policy.
  */
 bool publish_lower_certified_step(
     const ContinuousTimeHybridAutomatonInterface&, const HybridEnclosure&,

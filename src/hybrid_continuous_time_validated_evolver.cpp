@@ -1088,15 +1088,14 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     LOGGING_PRINTLN_AT(1, "evolve_step_time=" << evolve_step_time << "\n")
     LOGGING_PRINTLN_AT(1, "reach_step_time=" << reach_step_time << "\n")
 
-    // An outer arrival-time enclosure cannot select a LOWER witness by
-    // slicing at the final horizon. Use the existing correlated first-entry
-    // and final elapsed maps to certify the two sides of that horizon.
+    // An outer source cannot select a LOWER witness by slicing at the
+    // final horizon, even when its arrival time is exact. Uncertainty
+    // in the state or fixed parameters can also straddle that horizon.
+    // Use the existing correlated first-entry and final elapsed maps.
     Set<DiscreteEvent> horizon_uncertified_jumps;
     bool horizon_endpoint_certified = true;
-    const auto source_time = starting_set.time_range();
     if (semantics == Semantics::LOWER &&
-        timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME &&
-        source_time.lower_bound().raw() != source_time.upper_bound().raw()) {
+        timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME) {
         const auto& arguments = chart ? chart->initial_arguments : starting_set.state_function();
         for (const auto& event: blocking_events) {
             const auto* entry = crossings[event].crossing_time();

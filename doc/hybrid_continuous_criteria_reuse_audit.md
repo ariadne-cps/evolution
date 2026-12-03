@@ -1716,3 +1716,40 @@ flow control for both kinds, and explicitly require UPPER's flow
 alternative as well as its possible reset. No production code,
 solver, or numerical capability changes. Functional acceptance
 requires the new exact-SHA CI; no local build or formatting.
+
+
+### HC22: remove the exact-arrival exception from the existing horizon proof (3 December 2026)
+
+Functional baseline a882bd117847808b4b3720f999a1599c4ba07562:
+18/18 successful functional jobs in all five workflows; external
+Codecov patch/project checks failed separately. The backend
+initial-activation expectation correction is therefore CI-qualified.
+
+Main's original _apply_guard_step bounds implicit first contact by
+the elapsed step, and _apply_guard bounds the continuous endpoint
+by the same crossing map. The LOWER horizon correction in 26ff9de
+already certifies both inequalities on the unchanged reduced source,
+but only when the source's absolute arrival time has nonzero width.
+There is no mathematical basis for this extra condition: the
+crossing map can vary with initial state or fixed physical parameters
+even when absolute arrival time is exact.
+
+Counterexample: x'=1, x0 in [-1/64,1/64], exact t0=0, URGENT guard
+x>=1/32 and horizon T=1/32. The original implicit contact map is
+gamma=1/32-x0. The singleton x0=1/64 reaches the reset before T,
+whereas x0=-1/64 reaches the uninterrupted horizon endpoint.
+An arbitrary incoming outer enclosure may contain either reached
+subset without containing the other. Slicing by the two original
+inequalities does not establish either individual terminal witness.
+
+Remove only the exact-source-time exception. Keep the existing
+correlated map difference, closed inequalities, same implicit
+solver, same flow, and UPPER publication. This is correction of
+the existing horizon condition, not an added numerical capability.
+Extend the existing HC22 regression with the exact-time state
+counterexample, its two exact-state positive controls and UPPER
+coverage of both alternatives, for autonomous and clocked equations
+and both backends. Preserve every uncertain-arrival and inclusion
+case. Do not require resolving non-implicit geometries or extend
+the solver. No local build or formatting; exact-SHA functional CI
+pending. F1–F6 remain accepted, F7/F8 not promoted here.

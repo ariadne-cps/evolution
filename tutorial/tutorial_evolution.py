@@ -6,7 +6,8 @@ import pyariadne_evolution as a
 
 def exact_box(lower, upper):
     """Construct a one-dimensional box with exactly representable endpoints."""
-    return a.FloatDPExactBox([(a.FloatDP(lower, a.dp), a.FloatDP(upper, a.dp))])
+    return a.FloatDPExactBox([
+        (a.FloatDP(a.ExactDouble(lower), a.dp), a.FloatDP(a.ExactDouble(upper), a.dp))])
 
 
 def main():

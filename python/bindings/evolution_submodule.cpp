@@ -33,7 +33,7 @@
 #include "evolution/discrete_time_approximate_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
 #include "evolution/enclosure_recombiner.hpp"
-#include "evolution/hybrid_continuous_time_approximate_evolver.hpp"
+#include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/input_sampling.hpp"
@@ -257,6 +257,145 @@ Void export_discrete_time_evolver_configuration(pybind11::module& module) {
     configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
 }
 
+Void export_hybrid_continuous_evolution(pybind11::module& module) {
+    using Approximate = HybridContinuousTimeEvolver<ApproximateTag>;
+    using Validated = HybridContinuousTimeEvolver<ValidatedTag>;
+    using ApproximateConfiguration = Approximate::ConfigurationType;
+    using ValidatedConfiguration = Validated::ConfigurationType;
+    using ApproximateOrbit = Approximate::OrbitType;
+    using ValidatedOrbit = Validated::OrbitType;
+    const auto reference_internal = pybind11::return_value_policy::reference_internal;
+
+    pybind11::class_<HybridTime>(module, "HybridTime")
+        .def(pybind11::init<Real, Integer>())
+        .def("continuous_time", &HybridTime::continuous_time)
+        .def("discrete_time", &HybridTime::discrete_time);
+    pybind11::class_<HybridTerminationCriterion>(module, "HybridTerminationCriterion")
+        .def(pybind11::init<const HybridTime&>())
+        .def(pybind11::init<Real, Integer>())
+        .def(pybind11::init([](Real maximum_time, Integer maximum_steps, const std::vector<DiscreteEvent>& events) {
+            Set<DiscreteEvent> terminating_events;
+            for (const auto& event: events)
+                terminating_events.insert(event);
+            return HybridTerminationCriterion(maximum_time, maximum_steps, terminating_events);
+        }), pybind11::arg("maximum_time"), pybind11::arg("maximum_steps"), pybind11::arg("terminating_events"))
+        .def("maximum_time", &HybridTerminationCriterion::maximum_time)
+        .def("maximum_steps", &HybridTerminationCriterion::maximum_steps)
+        .def("terminating_events", [](const HybridTerminationCriterion& criterion) {
+            const auto& events = criterion.terminating_events();
+            return std::vector<DiscreteEvent>(events.begin(), events.end());
+        });
+    pybind11::implicitly_convertible<HybridTime, HybridTerminationCriterion>();
+
+    pybind11::class_<HybridExactBox>(module, "HybridExactBox")
+        .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const ExactBoxType&>())
+        .def("location", [](const HybridExactBox& box) { return box.location(); })
+        .def("space", [](const HybridExactBox& box) { return box.space(); })
+        .def("euclidean_set", [](const HybridExactBox& box) { return box.euclidean_set(); });
+    pybind11::class_<HybridRealPoint>(module, "HybridRealPoint")
+        .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const Point<Real>&>())
+        .def("location", [](const HybridRealPoint& point) { return point.location(); })
+        .def("space", [](const HybridRealPoint& point) { return point.space(); })
+        .def("point", [](const HybridRealPoint& point) { return point.point(); });
+    pybind11::class_<HybridApproximatePoint>(module, "HybridApproximatePoint")
+        .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const Point<FloatDPApproximation>&>())
+        .def("location", [](const HybridApproximatePoint& point) { return point.location(); })
+        .def("space", [](const HybridApproximatePoint& point) { return point.space(); })
+        .def("point", [](const HybridApproximatePoint& point) { return point.point(); });
+
+    pybind11::class_<HybridEnclosure>(module, "HybridEnclosure")
+        .def(pybind11::init<const DiscreteLocation&, const LabelledEnclosure&>())
+        .def("location", &HybridEnclosure::location, reference_internal)
+        .def("state_space", &HybridEnclosure::state_space)
+        .def("state_bounding_box", &HybridEnclosure::state_bounding_box)
+        .def("time_range", &HybridEnclosure::time_range)
+        .def("dwell_time_range", &HybridEnclosure::dwell_time_range)
+        .def("previous_events", [](const HybridEnclosure& enclosure) {
+            const auto& events = enclosure.previous_events();
+            return std::vector<DiscreteEvent>(events.begin(), events.end());
+        })
+        .def("continuous_set", &HybridEnclosure::continuous_set, reference_internal)
+        .def("__str__", &__cstr__<HybridEnclosure>);
+    using HybridEnclosureList = ListSet<HybridEnclosure>;
+    pybind11::class_<HybridEnclosureList>(module, "HybridEnclosureListSet")
+        .def("size", &HybridEnclosureList::size)
+        .def("__len__", &HybridEnclosureList::size)
+        .def("__getitem__", [](const HybridEnclosureList& enclosures, SizeType index) -> const HybridEnclosure& {
+            if (index >= enclosures.size())
+                throw pybind11::index_error();
+            return enclosures[index];
+        }, reference_internal)
+        .def("__iter__", [](const HybridEnclosureList& enclosures) {
+            return pybind11::make_iterator(enclosures.begin(), enclosures.end());
+        }, pybind11::keep_alive<0, 1>());
+    pybind11::class_<ValidatedOrbit>(module, "HybridEnclosureOrbit")
+        .def("initial", &ValidatedOrbit::initial, reference_internal)
+        .def("reach", &ValidatedOrbit::reach, reference_internal)
+        .def("intermediate", &ValidatedOrbit::intermediate, reference_internal)
+        .def("final", &ValidatedOrbit::final, reference_internal)
+        .def("__str__", &__cstr__<ValidatedOrbit>);
+
+    pybind11::class_<HybridInterpolatedCurve>(module, "HybridInterpolatedCurve")
+        .def("location", [](const HybridInterpolatedCurve& curve) { return curve.location(); })
+        .def("space", [](const HybridInterpolatedCurve& curve) { return curve.space(); })
+        .def("euclidean_set", [](const HybridInterpolatedCurve& curve) -> const InterpolatedCurve& {
+            return curve.euclidean_set();
+        }, reference_internal);
+    pybind11::class_<ApproximateOrbit>(module, "HybridApproximatePointOrbit")
+        .def("size", &ApproximateOrbit::size)
+        .def("__len__", &ApproximateOrbit::size)
+        .def("curve", &ApproximateOrbit::curve, reference_internal)
+        .def("curves", [](const ApproximateOrbit& orbit) {
+            const auto& curves = orbit.curves();
+            return std::vector<HybridInterpolatedCurve>(curves.begin(), curves.end());
+        });
+
+    pybind11::class_<ApproximateConfiguration>(module, "HybridContinuousTimeApproximateEvolverConfiguration")
+        .def("set_step_size", &ApproximateConfiguration::set_step_size)
+        .def("step_size", &ApproximateConfiguration::step_size, pybind11::return_value_policy::copy)
+        .def("set_sampling_count", &ApproximateConfiguration::set_sampling_count)
+        .def("clear_sampling_counts", &ApproximateConfiguration::clear_sampling_counts)
+        .def("__repr__", &__cstr__<ApproximateConfiguration>);
+    pybind11::class_<ValidatedConfiguration>(module, "HybridContinuousTimeValidatedEvolverConfiguration")
+        .def("set_flow_accuracy", &ValidatedConfiguration::set_flow_accuracy)
+        .def("set_maximum_step_size", &ValidatedConfiguration::set_maximum_step_size)
+        .def("set_maximum_enclosure_radius", &ValidatedConfiguration::set_maximum_enclosure_radius)
+        .def("set_maximum_spacial_error", &ValidatedConfiguration::set_maximum_spacial_error)
+        .def("set_enable_reconditioning", &ValidatedConfiguration::set_enable_reconditioning)
+        .def("set_enable_subdivisions", &ValidatedConfiguration::set_enable_subdivisions)
+        .def("__repr__", &__cstr__<ValidatedConfiguration>);
+
+    // System's concrete automaton has no registered Python interface base.
+    // Accept the concrete model explicitly, retaining the native constructors.
+    pybind11::class_<Approximate>(module, "HybridContinuousTimeApproximateEvolver")
+        .def(pybind11::init<const Approximate::SystemType&>())
+        .def(pybind11::init<const ContinuousTimeHybridAutomaton&>())
+        .def(pybind11::init<const ContinuousTimeHybridAutomaton&, const RealValuation&>(),
+             pybind11::arg("system"), pybind11::arg("constant_parameters"))
+        .def(pybind11::init<const ContinuousTimeHybridAutomaton&, const InputSamplingPolicy&, const RealValuation&>(),
+             pybind11::arg("system"), pybind11::arg("input_sampling"), pybind11::arg("constant_parameters") = RealValuation{})
+        .def("configuration", pybind11::overload_cast<>(&Approximate::configuration), reference_internal)
+        .def("constant_parameters", &Approximate::constant_parameters, pybind11::return_value_policy::copy)
+        .def("orbit", pybind11::overload_cast<const HybridRealPoint&, const HybridTerminationCriterion&>(&Approximate::orbit, pybind11::const_))
+        .def("orbit", pybind11::overload_cast<const HybridApproximatePoint&, const HybridTerminationCriterion&>(&Approximate::orbit, pybind11::const_));
+
+    pybind11::class_<Validated>(module, "HybridContinuousTimeValidatedEvolver")
+        .def(pybind11::init<const ContinuousTimeHybridAutomaton&>())
+        .def("configuration", [](Validated& evolver) -> ValidatedConfiguration& { return evolver.configuration(); }, reference_internal)
+        .def("set_integrator", [](Validated& evolver, const IntegratorInterface& integrator) { evolver.set_integrator(integrator); })
+        .def("set_integrator", [](Validated& evolver, const IntegratorBase& integrator, const InputApproximation& reach, const InputApproximation& endpoint) {
+            evolver.set_integrator(integrator, reach, endpoint);
+        })
+        .def("set_integrator", [](Validated& evolver, const FirstOrderMultifunctionIntegrator& integrator) { evolver.set_integrator(integrator); })
+        .def("enclosure", [](const Validated& evolver, const HybridExactBox& initial) { return evolver.enclosure(initial); })
+        .def("orbit", [](const Validated& evolver, const HybridExactBox& initial, const HybridTerminationCriterion& termination, Semantics semantics) {
+            return evolver.orbit(initial, termination, semantics);
+        })
+        .def("orbit", [](const Validated& evolver, const HybridEnclosure& initial, const HybridTerminationCriterion& termination, Semantics semantics) {
+            return evolver.orbit(initial, termination, semantics);
+        });
+}
+
 Void evolution_submodule(pybind11::module& module) {
     export_labelled_drawable_2d_interface(module);
     pybind11::class_<ApproximateTag>(module, "ApproximateTag");
@@ -287,27 +426,14 @@ Void evolution_submodule(pybind11::module& module) {
     export_continuous_time_evolver_configuration(module);
     export_discrete_time_evolver_configuration(module);
 
-    // Hybrid evolution belongs here, not to a separate hybrid binding layer.
-    pybind11::class_<HybridTime>(module, "HybridTime")
-        .def(pybind11::init<Real, Integer>())
-        .def("continuous_time", &HybridTime::continuous_time)
-        .def("discrete_time", &HybridTime::discrete_time);
-    pybind11::class_<HybridEnclosure>(module, "HybridEnclosure")
-        .def("location", &HybridEnclosure::location)
-        .def("state_space", &HybridEnclosure::state_space);
-    pybind11::class_<HybridContinuousTimeEvolver<ApproximateTag>>(module, "HybridContinuousTimeApproximateEvolver")
-        .def(pybind11::init<const HybridContinuousTimeEvolver<ApproximateTag>::SystemType&>())
-        // ContinuousTimeHybridAutomaton is exported by System without a Python base-class
-        // declaration; provide the concrete model overload explicitly.
-        .def(pybind11::init([](const ContinuousTimeHybridAutomaton& automaton) {
-            return std::make_unique<HybridContinuousTimeEvolver<ApproximateTag>>(
-                static_cast<const ContinuousTimeHybridAutomatonInterface&>(automaton));
-        }));
+    export_hybrid_continuous_evolution(module);
+
     template_<ContinuousTimeEvolver> continuousTime_template(module, "ContinuousTimeEvolver");
     continuousTime_template.instantiate("ApproximateTag", "ContinuousTimeApproximateEvolver");
     continuousTime_template.instantiate("ValidatedTag", "ContinuousTimeValidatedEvolver");
     template_<HybridContinuousTimeEvolver> hybridContinuousTime_template(module, "HybridContinuousTimeEvolver");
     hybridContinuousTime_template.instantiate("ApproximateTag", "HybridContinuousTimeApproximateEvolver");
+    hybridContinuousTime_template.instantiate("ValidatedTag", "HybridContinuousTimeValidatedEvolver");
     template_<DiscreteTimeEvolver> discreteTime_template(module, "DiscreteTimeEvolver");
     discreteTime_template.instantiate("ApproximateTag", "DiscreteTimeApproximateEvolver");
     discreteTime_template.instantiate("ValidatedTag", "DiscreteTimeValidatedEvolver");

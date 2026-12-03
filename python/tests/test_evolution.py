@@ -200,6 +200,26 @@ def test_ordinary_approximate_evolution():
     assert len(chosen.orbit(initial, a.Real(1)/16)) == 1
 
 
+def test_hybrid_continuous_access():
+    x = a.RealVariable("x")
+    location = a.DiscreteLocation(1)
+    system = a.ContinuousTimeHybridAutomaton()
+    system.new_mode(location, [a.dot(x) << 1])
+    space = a.RealSpace([x])
+    termination = a.HybridTerminationCriterion(a.HybridTime(a.Real(1)/16, a.Integer(1)))
+
+    sampled = a.HybridContinuousTimeEvolver[a.ApproximateTag](system)
+    point = a.HybridRealPoint(location, space, a.Point[a.Real]([a.Real(0)]))
+    assert len(sampled.orbit(point, termination)) > 0
+
+    validated = a.HybridContinuousTimeEvolver[a.ValidatedTag](system)
+    validated.configuration().set_maximum_step_size(0.03125)
+    box = a.HybridExactBox(location, space, a.FloatDPExactBox([(a.FloatDP(0, a.dp), a.FloatDP(0, a.dp))]))
+    orbit = validated.orbit(box, termination, a.Semantics.UPPER)
+    assert len(orbit.final()) > 0
+    assert orbit.final()[0].location() == location
+
+
 if __name__ == "__main__":
     test_evolution_bindings()
     test_paradigm_contracts()
@@ -208,3 +228,4 @@ if __name__ == "__main__":
     test_ordinary_equation_consumers()
     test_common_inclusion_consumers()
     test_ordinary_approximate_evolution()
+    test_hybrid_continuous_access()

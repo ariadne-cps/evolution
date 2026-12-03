@@ -89,6 +89,12 @@ int main() {
     List<PrimedRealAssignment> updates;
     updates.append(next(x) = 0.5_dec * x);
     DifferenceAlgebraicEquation contraction(updates);
+    DiscreteTimeEvolver<ApproximateTag> sampled_discrete_equation(contraction);
+    const ExactBoxType equation_point({{1.0_x, 1.0_x}});
+    const auto sampled_equation_ticks = sampled_discrete_equation.orbit(equation_point, Integer(1));
+    std::cout << "Approximate discrete equation: " << sampled_equation_ticks.curves().size()
+              << " trajectory(s)\n";
+
     DiscreteTimeEvolver<ValidatedTag> validated_discrete_evolver(contraction);
     validated_discrete_evolver.configuration().set_maximum_enclosure_radius(1.0);
     auto discrete = validated_discrete_evolver.orbit(initial, DifferenceAlgebraicEquation::TimeType(1), Semantics::UPPER);
@@ -131,7 +137,7 @@ int main() {
     HybridContinuousTimeEvolver<ApproximateTag> approximate_hybrid_continuous_evolver(automaton);
     HybridTime budget(1.0_x, 2);
     std::cout << "Hybrid transition model: " << automaton.locations().size()
-              << " modes, budget " << budget << "\n";
+              << " modes, budget " << budget.continuous_time() << ", " << budget.discrete_time() << "\n";
     (void)approximate_hybrid_continuous_evolver;
 
     // A permissive discrete hybrid tick has both a map and a reset successor.
@@ -152,11 +158,7 @@ int main() {
 
     HybridDiscreteTimeEvolver<ValidatedTag> validated_tick_evolver(tick_automaton);
     const HybridEnclosure tick_initial_set(
-        HybridExactBox(idle, RealSpace({
-                                 x
-    }),
-                       ExactBoxType({{0.875_x, 1.125_x}})),
-        EnclosureConfiguration(validated_discrete_evolver.function_factory()));
+        idle, validated_discrete_evolver.enclosure(ExactBoxType({{0.875_x, 1.125_x}})));
     const auto validated_branches = validated_tick_evolver.orbit(
         tick_initial_set, HybridDiscreteTimeTerminationCriterion(Integer(0), Integer(1)),
         Semantics::UPPER);
@@ -176,13 +178,15 @@ int main() {
                                                   List<PrimedRealAssignment>{next(x) = x}));
     auxiliary_tick_automaton.new_permissive_transition(
         idle, activate, active, {next(x) = a + 3}, a >= 0, a <= 0);
+    HybridDiscreteTimeEvolver<ApproximateTag> sampled_auxiliary_ticks(
+        auxiliary_tick_automaton, MidpointInputSampling());
+    const auto sampled_auxiliary_orbit = sampled_auxiliary_ticks.orbit(tick_initial_point, Integer(1));
+    std::cout << "Approximate hybrid discrete inclusion: "
+              << sampled_auxiliary_orbit.number_of_trajectories() << " trajectory(s)\n";
+
     HybridDiscreteTimeEvolver<ValidatedTag> auxiliary_tick_evolver(auxiliary_tick_automaton);
     const HybridEnclosure auxiliary_tick_initial(
-        HybridExactBox(idle, RealSpace({
-                                 x
-    }),
-                       ExactBoxType({{0.0_x, 1.0_x}})),
-        EnclosureConfiguration(validated_discrete_evolver.function_factory()));
+        idle, validated_discrete_evolver.enclosure(ExactBoxType({{0.0_x, 1.0_x}})));
     const auto auxiliary_tick_orbit = auxiliary_tick_evolver.orbit(
         auxiliary_tick_initial,
         HybridDiscreteTimeTerminationCriterion(Integer(0), Integer(1)), Semantics::UPPER);
@@ -196,6 +200,14 @@ int main() {
     List<DottedRealAssignment> hybrid_dynamics;
     hybrid_dynamics.append(dot(x) = -x);
     flow_automaton.new_mode(idle, hybrid_dynamics);
+    const HybridApproximatePoint flow_point(idle, RealSpace({x}), FloatDPApproximationPoint({1.0_x}, dp));
+    const HybridTime flow_budget(Real(1 / 20_q), Integer(1));
+    HybridContinuousTimeEvolver<ApproximateTag> sampled_flow(flow_automaton);
+    sampled_flow.configuration().set_step_size(0.05);
+    const auto sampled_flow_orbit = sampled_flow.orbit(flow_point, flow_budget);
+    std::cout << "Approximate hybrid continuous equation: " << sampled_flow_orbit.size()
+              << " curve(s)\n";
+
     HybridContinuousTimeEvolver<ValidatedTag> validated_hybrid_continuous_evolver(flow_automaton);
     validated_hybrid_continuous_evolver.set_integrator(TaylorPicardIntegrator(StepMaximumError(1e-5)));
     validated_hybrid_continuous_evolver.configuration().set_maximum_step_size(0.05);
@@ -206,7 +218,7 @@ int main() {
                                   ExactBoxType{
                                       {0.875_x, 1.125_x}
     });
-    auto hybrid_orbit = validated_hybrid_continuous_evolver.orbit(hybrid_initial, HybridTime(Real(1 / 20_q), Integer(1)), Semantics::UPPER);
+    auto hybrid_orbit = validated_hybrid_continuous_evolver.orbit(hybrid_initial, flow_budget, Semantics::UPPER);
     std::cout << "Validated hybrid continuous equation: " << hybrid_orbit.final().size()
               << " final enclosure(s)\n";
 
@@ -214,10 +226,18 @@ int main() {
     // This mode has no outgoing events; its inputs may vary measurably in time.
     ContinuousTimeHybridAutomaton inclusion_automaton;
     inclusion_automaton.new_mode(idle, disturbed);
+    const HybridTime inclusion_budget(0.0625_x, 1);
+    HybridContinuousTimeEvolver<ApproximateTag> sampled_hybrid_inclusion(
+        inclusion_automaton, MidpointInputSampling());
+    sampled_hybrid_inclusion.configuration().set_step_size(0.03125);
+    const auto sampled_hybrid_inclusion_orbit = sampled_hybrid_inclusion.orbit(flow_point, inclusion_budget);
+    std::cout << "Approximate hybrid continuous inclusion: " << sampled_hybrid_inclusion_orbit.size()
+              << " curve(s)\n";
+
     HybridContinuousTimeEvolver<ValidatedTag> hybrid_inclusion(inclusion_automaton);
     hybrid_inclusion.set_integrator(integrator, ZeroApproximation(), ConstantApproximation());
     hybrid_inclusion.configuration().set_maximum_step_size(0.03125);
-    auto hybrid_included = hybrid_inclusion.orbit(hybrid_initial, HybridTime(0.0625_x, 1), Semantics::UPPER);
+    auto hybrid_included = hybrid_inclusion.orbit(hybrid_initial, inclusion_budget, Semantics::UPPER);
     std::cout << "Validated hybrid continuous inclusion: " << hybrid_included.final().size() << " final enclosure(s)\n";
 
     // First-order PDE: solve a small two-dimensional constant-coefficient

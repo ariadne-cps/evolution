@@ -1081,6 +1081,15 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         const auto orbit = evolver.orbit(seed, HybridTime(0.03125_x, 1), semantics);
                         bool found = false;
                         for (const auto& final: orbit.final()) {
+                            // On an arbitrary outer source the actual
+                            // witness may have x>0. Restricting to x<=0
+                            // cannot establish uninterrupted LOWER flow.
+                            // The certain immediate reset remains legal.
+                            if (semantics == Semantics::LOWER) {
+                                ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                                ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], jump);
+                            }
                             if (final.location() != target || final.previous_events().size() != 1u ||
                                 final.previous_events()[0u] != jump)
                                 continue;

@@ -32,8 +32,11 @@
 #include "evolution/continuous_time_evolver.hpp"
 #include "evolution/discrete_time_approximate_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
+#include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "evolution/enclosure_recombiner.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
+#include "evolution/hybrid_discrete_time_approximate_evolver.hpp"
+#include "evolution/hybrid_discrete_time_evolver.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/input_sampling.hpp"
@@ -41,6 +44,7 @@
 #include "pybind11.hpp"
 #include "system/continuous_time_hybrid_automaton.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
+#include "system/discrete_time_hybrid_automaton.hpp"
 
 #include "function-utilities.hpp"
 
@@ -204,6 +208,7 @@ Void export_discrete_time_approximate_evolver(pybind11::module& module) {
         .def("__repr__", &__cstr__<Configuration>);
     pybind11::class_<Evolver>(module, "DiscreteTimeApproximateEvolver")
         .def(pybind11::init<const DifferenceAlgebraicEquation&>())
+        .def(pybind11::init<const DifferenceAlgebraicInclusion&, const InputSamplingPolicy&>())
         .def("configuration", pybind11::overload_cast<>(&Evolver::configuration), pybind11::return_value_policy::reference_internal)
         // Resolve registered box types before probing the generic List caster.
         .def("orbit", pybind11::overload_cast<const ExactBoxType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_))
@@ -299,6 +304,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("point", [](const HybridRealPoint& point) { return point.point(); });
     pybind11::class_<HybridApproximatePoint>(module, "HybridApproximatePoint")
         .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const Point<FloatDPApproximation>&>())
+        .def(pybind11::init([](const HybridRealPoint& point) { return HybridApproximatePoint(point, dp); }))
         .def("location", [](const HybridApproximatePoint& point) { return point.location(); })
         .def("space", [](const HybridApproximatePoint& point) { return point.space(); })
         .def("point", [](const HybridApproximatePoint& point) { return point.point(); });
@@ -396,6 +402,54 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         });
 }
 
+Void export_hybrid_discrete_evolution(pybind11::module& module) {
+    using Approximate = HybridDiscreteTimeEvolver<ApproximateTag>;
+    using Validated = HybridDiscreteTimeEvolver<ValidatedTag>;
+    using ApproximateConfiguration = Approximate::ConfigurationType;
+    using ValidatedConfiguration = Validated::ConfigurationType;
+    const auto reference_internal = pybind11::return_value_policy::reference_internal;
+
+    pybind11::class_<HybridDiscreteTimeTerminationCriterion>(module, "HybridDiscreteTimeTerminationCriterion")
+        .def(pybind11::init<Integer, Integer>(), pybind11::arg("initial_index"), pybind11::arg("termination_index"))
+        .def("initial_index", &HybridDiscreteTimeTerminationCriterion::initial_index)
+        .def("termination_index", &HybridDiscreteTimeTerminationCriterion::termination_index);
+
+    pybind11::class_<HybridDiscreteTimeApproximatePath>(module, "HybridDiscreteTimeApproximatePath")
+        .def_readonly("initial_index", &HybridDiscreteTimeApproximatePath::initial_index)
+        .def_readonly("points", &HybridDiscreteTimeApproximatePath::points)
+        .def_readonly("events", &HybridDiscreteTimeApproximatePath::events)
+        .def_readonly("blocked", &HybridDiscreteTimeApproximatePath::blocked);
+    pybind11::class_<HybridDiscreteTimeApproximateOrbit>(module, "HybridDiscreteTimeApproximateOrbit")
+        .def("number_of_trajectories", &HybridDiscreteTimeApproximateOrbit::number_of_trajectories)
+        .def("__len__", &HybridDiscreteTimeApproximateOrbit::number_of_trajectories)
+        .def("trajectories", &HybridDiscreteTimeApproximateOrbit::trajectories, reference_internal)
+        .def("trajectory", &HybridDiscreteTimeApproximateOrbit::trajectory, reference_internal);
+
+    pybind11::class_<ApproximateConfiguration>(module, "HybridDiscreteTimeApproximateEvolverConfiguration")
+        .def("set_sampling_count", &ApproximateConfiguration::set_sampling_count)
+        .def("clear_sampling_counts", &ApproximateConfiguration::clear_sampling_counts)
+        .def("maximum_paths", &ApproximateConfiguration::maximum_paths)
+        .def("set_maximum_paths", &ApproximateConfiguration::set_maximum_paths)
+        .def("__repr__", &__cstr__<ApproximateConfiguration>);
+    pybind11::class_<ValidatedConfiguration>(module, "HybridDiscreteTimeValidatedEvolverConfiguration")
+        .def("maximum_nodes", &ValidatedConfiguration::maximum_nodes)
+        .def("set_maximum_nodes", &ValidatedConfiguration::set_maximum_nodes)
+        .def("__repr__", &__cstr__<ValidatedConfiguration>);
+
+    pybind11::class_<Approximate>(module, "HybridDiscreteTimeApproximateEvolver")
+        .def(pybind11::init<const DiscreteTimeHybridAutomaton&>())
+        .def(pybind11::init<const DiscreteTimeHybridAutomaton&, const InputSamplingPolicy&>())
+        .def("configuration", pybind11::overload_cast<>(&Approximate::configuration), reference_internal)
+        .def("orbit", pybind11::overload_cast<const HybridApproximatePoint&, const Integer&>(&Approximate::orbit, pybind11::const_))
+        .def("orbit", pybind11::overload_cast<const UpperBoxType&, DiscreteLocation, const Integer&>(&Approximate::orbit, pybind11::const_))
+        .def("orbit", pybind11::overload_cast<const Approximate::InitialListType&, const Integer&>(&Approximate::orbit, pybind11::const_));
+
+    pybind11::class_<Validated>(module, "HybridDiscreteTimeValidatedEvolver")
+        .def(pybind11::init<const DiscreteTimeHybridAutomaton&>())
+        .def("configuration", pybind11::overload_cast<>(&Validated::configuration), reference_internal)
+        .def("orbit", &Validated::orbit);
+}
+
 Void evolution_submodule(pybind11::module& module) {
     export_labelled_drawable_2d_interface(module);
     pybind11::class_<ApproximateTag>(module, "ApproximateTag");
@@ -413,11 +467,13 @@ Void evolution_submodule(pybind11::module& module) {
     export_discrete_time_approximate_evolver(module);
 
     export_evolver_interface<DiscreteTimeEvolver<ValidatedTag>::Interface>(module, "DiscreteTimeEvolverInterface");
+    export_evolver_interface<DiscreteTimeInclusionEvolver::Interface>(module, "DiscreteTimeInclusionEvolverInterface");
     export_evolver_interface<ContinuousTimeEvolver<ValidatedTag>::Interface>(module, "ContinuousTimeEvolverInterface");
 
     export_orbit<ContinuousTimeEvolver<ValidatedTag>::OrbitType>(module, "LabelledEnclosureOrbit");
 
     export_evolver<DiscreteTimeEvolver<ValidatedTag>, DifferenceAlgebraicEquation>(module, "DiscreteTimeValidatedEvolver");
+    export_evolver<DiscreteTimeInclusionEvolver, DifferenceAlgebraicInclusion>(module, "DiscreteTimeInclusionEvolver");
     auto continuous = export_evolver<ContinuousTimeEvolver<ValidatedTag>, OrdinaryDifferentialAlgebraicEquation, const IntegratorInterface&>(module, "ContinuousTimeValidatedEvolver");
     continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const IntegratorBase&,
                                   const InputApproximation&, const InputApproximation&>());
@@ -427,6 +483,7 @@ Void evolution_submodule(pybind11::module& module) {
     export_discrete_time_evolver_configuration(module);
 
     export_hybrid_continuous_evolution(module);
+    export_hybrid_discrete_evolution(module);
 
     template_<ContinuousTimeEvolver> continuousTime_template(module, "ContinuousTimeEvolver");
     continuousTime_template.instantiate("ApproximateTag", "ContinuousTimeApproximateEvolver");
@@ -437,4 +494,7 @@ Void evolution_submodule(pybind11::module& module) {
     template_<DiscreteTimeEvolver> discreteTime_template(module, "DiscreteTimeEvolver");
     discreteTime_template.instantiate("ApproximateTag", "DiscreteTimeApproximateEvolver");
     discreteTime_template.instantiate("ValidatedTag", "DiscreteTimeValidatedEvolver");
+    template_<HybridDiscreteTimeEvolver> hybridDiscreteTime_template(module, "HybridDiscreteTimeEvolver");
+    hybridDiscreteTime_template.instantiate("ApproximateTag", "HybridDiscreteTimeApproximateEvolver");
+    hybridDiscreteTime_template.instantiate("ValidatedTag", "HybridDiscreteTimeValidatedEvolver");
 }

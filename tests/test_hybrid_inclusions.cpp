@@ -1824,7 +1824,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     const auto mixed_state = state_seed(ExactIntervalType(-0.015625_x, 0.015625_x));
                     const auto ambiguous_lower = evolver.orbit(
                         mixed_state, HybridTime(0.03125_x, 1), Semantics::LOWER);
-                    ARIADNE_TESTING_PROVE(ambiguous_lower.final().empty());
+                    ARIADNE_TESTING_EXPECT_EQUAL(ambiguous_lower.final().size(), 0u);
                     const auto ambiguous_upper = evolver.orbit(
                         mixed_state, HybridTime(0.03125_x, 1), Semantics::UPPER);
                     bool found_flow = false, found_jump = false;

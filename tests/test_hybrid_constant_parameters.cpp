@@ -352,14 +352,14 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
         const DiscreteEvent first("first"), second("second");
         for (bool timed: {false, true})
             for (bool tree: {false, true})
-                for (Nat order: {0u, 1u, 2u, 3u}) {
+                for (Nat ordering_case: {0u, 1u, 2u, 3u}) {
                     // Unknown order, first strictly earlier, second
                     // strictly earlier, and certified exact equality.
-                    const Real lower = order == 1u ? Real(5 / 256_q)
-                                     : order == 3u ? Real(1 / 64_q)
+                    const Real lower = ordering_case == 1u ? Real(5 / 256_q)
+                                     : ordering_case == 3u ? Real(1 / 64_q)
                                                    : Real(1 / 128_q);
-                    const Real upper = order == 2u ? Real(3 / 256_q)
-                                     : order == 3u ? Real(1 / 64_q)
+                    const Real upper = ordering_case == 2u ? Real(3 / 256_q)
+                                     : ordering_case == 3u ? Real(1 / 64_q)
                                                    : Real(3 / 128_q);
                     const RealVariablesBox parameters({lower <= p <= upper});
                     ContinuousTimeHybridAutomaton system;
@@ -387,10 +387,10 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                     const auto seed = initial(evolver);
                     for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
                         const auto orbit = evolver.orbit(seed, HybridTime(0.125_x, 1), semantics);
-                        const bool expect_first = order == 1u || order == 3u ||
-                            (order == 0u && semantics == Semantics::UPPER);
-                        const bool expect_second = order == 2u || order == 3u ||
-                            (order == 0u && semantics == Semantics::UPPER);
+                        const bool expect_first = ordering_case == 1u || ordering_case == 3u ||
+                            (ordering_case == 0u && semantics == Semantics::UPPER);
+                        const bool expect_second = ordering_case == 2u || ordering_case == 3u ||
+                            (ordering_case == 0u && semantics == Semantics::UPPER);
                         bool found_first = false, found_second = false;
                         for (const auto& final: orbit.final()) {
                             const bool is_first = final.location() == target;

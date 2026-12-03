@@ -10,6 +10,8 @@ silently redefine these semantics.**
 
 **Binding scope limit — original numerical capability (user reaffirmed 3 December 2026).** Functional closure means parity with the cases actually handled by the original algorithms on `main`, generalized only as required for the declared time, constant-parameter and input representations. It does NOT mean solving every mathematical situation in this checklist. Before any production change or new capability regression, identify the exact original implementation path and the case it actually certifies under the relevant semantics. If the original method abstains for insufficient evidence, preserve that legitimate abstention; do not develop a stronger solver, new certificate, or additional case coverage to eliminate it. The situation matrix is a correctness checklist, not a feature-expansion backlog. If no corresponding original capability exists, stop work on that case unless the user explicitly expands scope. A demonstrated violation of the agreed mathematical contract (including possible masking of a LOWER transition; exact ties remain legal) may be corrected, but is not authorization to increase numerical power. Close families once parity, correctness and required CI are established; do not prolong the audit to pursue optional precision improvements.
 
+**Current acceptance (3 December 2026):** Approximate 8/8; validated UPPER 8/8; validated LOWER 6/8 (F1–F6 accepted, F7–F8 pending final original-capability audit). Functional baseline `d84ce19` passed 18/18 jobs. Earlier counts below are historical.
+
 ### Mathematical definitions (both are rigorous OUTER enclosures)
 
 Let `R` be the actual reachable set, `S_U` an admissible superset of
@@ -6774,3 +6776,57 @@ claim a general interior activation family or solve every unknown
 ordering/target-invariant case; no F7 code was changed. No local
 build, formatting or tests were executed. Exact-SHA CI is required,
 and capability counts remain unchanged.
+
+
+### Functional closure of F5 and F6 (3 December 2026)
+
+**Accepted functional baseline:** `d84ce19b570f3e559341ad03062311d3af84c8d6`.
+All 18 functional jobs passed in the five required workflows, including
+both Coverage jobs and both sanitizers. The external Codecov patch/project
+checks failed and are recorded separately. Comparison with `d8696c3`
+shows only documentation changes; no production or regression source
+differs from that tested baseline.
+
+Re-read the HD01–HD23 ledger, the existing planner, predicate evaluator,
+step image, traversal and public API contracts. The remaining entry-contract
+question in the earlier ledger was resolved by the subsequent
+HD03/HD14/HD15/HD16 joint-source audit and is implemented in
+`discrete_time_input_binding.hpp` and both public inclusion entry paths.
+The current public regression registers both
+`test_ordinary_and_hybrid_joint_input_resume` and
+`test_mixed_mode_dwell_time_and_prestate_index`; the functional baseline
+includes them and the earlier full-input, competing-branch, provenance,
+budget and malformed-model regressions.
+
+Final disposition of the earlier ledger:
+
+- HD01–HD08: original progression/reset images and shared three-valued
+  guard admission; UNKNOWN does not authorize a LOWER branch.
+- HD09–HD12: no event priority or independent outer-fiber selection.
+  At a discrete tick all independently certified resets occur at the
+  same sample; an uncertain guard is not a certified reset, and an
+  uncertain mandatory guard prevents certifying uninterrupted progression.
+  The caller's nonempty reached-subset premise is explicit in the API.
+- HD13–HD16: original pre-state reset, canonical destination order,
+  preserved current joint state/input condition and full independent
+  newly allocated inputs. No arbitrary source widening or resampling.
+- HD17–HD20: shared integer index, dwell/absolute-clock regressions,
+  parent/branch provenance, horizon-only final projection and explicit
+  UNCERTIFIED diagnostics. A stopped branch is not a horizon result.
+- HD21–HD22: not applicable to native discrete time; no real-time
+  crossing/impact algorithms or additional between-tick cases are needed.
+- HD23: original node budget and explicit invalid-model/representation
+  rejection. No new method to resolve an uncertified predicate is needed.
+
+This closes F5 (hybrid discrete equation) and F6 (hybrid discrete
+inclusion) for the existing declared numerical contracts. It does not
+claim a decision procedure for arbitrary predicates, an independently
+selected input witness, or an inner approximation. No code or test
+change is required for this acceptance. The F7/F8 continuous audit is
+still open; do not extend original numerical capability to close it.
+
+**Current accepted capability accounting:** Approximate 8/8,
+Validated UPPER 8/8, Validated LOWER 6/8 (F1–F6 complete; F7–F8 partial),
+total 22/24. Earlier capability counts in this journal are historical.
+The new documentation-only revision records acceptance of the exact
+tested functional baseline, not a new untested implementation.

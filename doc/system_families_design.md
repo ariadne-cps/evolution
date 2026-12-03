@@ -6867,3 +6867,43 @@ certified reset. The original reversible-order, strict-order and
 exact-tie controls use the same maps and reset/history checks.
 F5/F6 remain accepted. F7/F8 acceptance is pending this correction's
 functional CI; no local build or formatting was executed.
+
+
+### HC06/HC25: preserve the LOWER witness at initial flow admission (3 December 2026)
+
+This is a demonstrated correctness correction, not an extension of
+original numerical capability. Main's _process_starting_events
+constructs the continuous source by restricting each initially possible
+URGENT/PROGRESS guard to g<=0. The current native equation path retains
+that restriction and a not-definitely-empty test; the inclusion path
+already checks whole-source inactivity.
+
+Counterexample with the original dynamics x'=0 and the outer source
+x in [-1/8,1/8], URGENT x>=0: the actual incoming reached subset may
+consist only of x=1/8. The closed flowable slice x<=0 can be nonempty
+but cannot contain that witness. The source-wide initial reset test
+also cannot establish the uncertain guard. Publishing the flowable
+slice as a LOWER continuation would therefore violate provenance.
+An independently certain initial reset remains legal at time zero.
+
+Preserve the original closed restriction, and before admitting the
+continuous successor require its existing inequality g<=0 to hold
+on the invariant-valid unchanged source. When the activation is
+excluded the original loop does not restrict anything. For an
+uncertain restriction abstain; do not infer existence from a child
+of the outer source. This does not impose a new strict interior
+requirement on equation boundary contacts: g=0 still passes the
+closed check and is handed to the native crossing geometry. The
+existing stricter inclusion initial certificate and initial IMPACT
+policy are unchanged. UPPER keeps its original cuts and alternatives.
+The correction does not change physical flow, event rules, resets,
+solver, or numerical power.
+
+Strengthen the already registered initial-reset parity regression:
+the certainly enabled immediate reset survives beside a partially
+active URGENT, but LOWER must not also publish the uncertain reset
+or the independently sliced continuous alternative. Preserve the
+original positive control and both backends and all three producer
+layouts. This tests the same initial-event rule, not a new event
+case. Exact-SHA functional CI pending; no local build or formatting.
+No family promotion yet.

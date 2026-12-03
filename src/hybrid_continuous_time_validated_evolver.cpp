@@ -536,19 +536,26 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                         }
                     }
                 }
-                // Preserve the existing blocking restriction; refinement of
-                // a partition is not a substitute for universal activation.
+                // The original closed starting-flow restriction is
+                // g <= 0. For LOWER it must not select a possibly
+                // witness-free child of the source. Certify the same
+                // inequality on the unchanged source before keeping
+                // the continuous alternative. The closed boundary
+                // itself still goes to the native geometric handler.
                 if (policy.blocks_flow) {
+                    if (semantics == Semantics::LOWER &&
+                        !definitely(invariant_set.range_of(transition.guard_function,
+                                                           transition.source_arguments).upper_bound() <= hybrid_zero))
+                        safely_flowable = false;
                     flowable_set.new_invariant(event, transition.guard_function, transition.source_arguments);
                 }
             }
         }
     }
 
-    // Equations retain the native geometric starting-set policy, independent
-    // of their clock/parameter layout. The inclusion tube admission remains
-    // conservative until its numerical evidence is integrated.
-    if ((!inclusion_lower || safely_flowable) &&
+    // Immediate certified resets are independent alternatives. Only
+    // the continuous successor requires the starting-flow certificate.
+    if ((semantics != Semantics::LOWER || safely_flowable) &&
         !definitely(flowable_set.is_empty())) {
         result.continue_with(flowable_set);
     }

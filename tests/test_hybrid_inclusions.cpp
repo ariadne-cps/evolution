@@ -2754,25 +2754,69 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     ARIADNE_TESTING_PROVE(found_flow && found_jump);
                 }
             }
-            // A certain optional reset at the endpoint does not license
-            // flowing through an earlier blocking condition.
-            ContinuousTimeHybridAutomaton blocked;
-            blocked.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                         {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
-            blocked.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
-            blocked.new_guard(source, DiscreteEvent("progress"), x >= Real(0.015625_x), EventKind::PROGRESS);
-            blocked.new_transition(source, jump, target, {next(x) = x + 2},
-                                   x >= Real(0.0078125_x), EventKind::PERMISSIVE);
-            HybridContinuousTimeEvolver<ValidatedTag> evolver(blocked);
-            evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7), ConstantApproximation(), ConstantApproximation());
-            evolver.configuration().set_maximum_step_size(0.03125);
-            if (tree)
-                evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-            ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(HybridExactBox(source, RealSpace({
-                                                                                   x
-            }),
-                                                                       ExactBoxType({{0, 0}})),
-                                                        HybridTime(0.03125_x, 1), Semantics::LOWER)).final().size(), 0u);
+            // The complete numerical step passes both thresholds.
+            // A PERMISSIVE reset before a blocker is legal, but must
+            // not be published when an earlier blocker masks it.
+            // URGENT also retains its own independent reset if reached.
+            const DiscreteLocation mandatory_target(3);
+            const DiscreteEvent blocker("blocker");
+            for (bool boxes: {false, true})
+                for (auto blocker_kind: {EventKind::PROGRESS, EventKind::INVARIANT, EventKind::URGENT})
+                    for (bool optional_first: {false, true}) {
+                        const Real blocker_threshold = optional_first ? Real(1 / 64_q) : Real(1 / 256_q);
+                        ContinuousTimeHybridAutomaton blocked;
+                        blocked.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
+                            {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+                        blocked.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+                        blocked.new_mode(mandatory_target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+                        if (blocker_kind == EventKind::PROGRESS)
+                            blocked.new_guard(source, blocker, x >= blocker_threshold, blocker_kind);
+                        else if (blocker_kind == EventKind::INVARIANT)
+                            blocked.new_invariant(source, x <= blocker_threshold, blocker);
+                        else
+                            blocked.new_transition(source, blocker, mandatory_target,
+                                                   {next(x) = x + 4}, x >= blocker_threshold, blocker_kind);
+                        blocked.new_transition(source, jump, target, {next(x) = x + 2},
+                                               x >= Real(1 / 128_q), EventKind::PERMISSIVE);
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(blocked);
+                        if (boxes)
+                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        else
+                            evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
+                                                   ConstantApproximation(), ConstantApproximation());
+                        evolver.configuration().set_maximum_step_size(0.03125);
+                        evolver.configuration().set_enable_reconditioning(false);
+                        if (tree)
+                            evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                        const auto orbit = evolver.orbit(HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}})),
+                                                         HybridTime(0.03125_x, 1), Semantics::LOWER);
+                        const bool expect_mandatory = blocker_kind == EventKind::URGENT;
+                        const SizeType expected_count = (optional_first ? 1u : 0u) + (expect_mandatory ? 1u : 0u);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() == expected_count);
+                        bool found_optional = false, found_mandatory = false;
+                        for (const auto& final: orbit.final()) {
+                            ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                            const bool is_optional = final.location() == target;
+                            ARIADNE_TESTING_PROVE(is_optional || final.location() == mandatory_target);
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], is_optional ? jump : blocker);
+                            found_optional = found_optional || is_optional;
+                            found_mandatory = found_mandatory || !is_optional;
+                            // u=0 supplies an analytic legal first contact.
+                            const ExactIntervalType expected_state = is_optional
+                                ? ExactIntervalType(2.0078125_x, 2.0078125_x)
+                                : optional_first ? ExactIntervalType(4.015625_x, 4.015625_x)
+                                                 : ExactIntervalType(4.00390625_x, 4.00390625_x);
+                            const ExactIntervalType expected_time = is_optional
+                                ? ExactIntervalType(0.0078125_x, 0.0078125_x)
+                                : optional_first ? ExactIntervalType(0.015625_x, 0.015625_x)
+                                                 : ExactIntervalType(0.00390625_x, 0.00390625_x);
+                            ARIADNE_TESTING_PROVE(subset(expected_state, cast_exact_interval(final.state_bounding_box()[0u])));
+                            ARIADNE_TESTING_PROVE(subset(expected_time, cast_exact_interval(final.time_range())));
+                            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0, 0.03125_x)));
+                        }
+                        ARIADNE_TESTING_EXPECT_EQUAL(found_optional, optional_first);
+                        ARIADNE_TESTING_EXPECT_EQUAL(found_mandatory, expect_mandatory);
+                    }
         }
     }
 

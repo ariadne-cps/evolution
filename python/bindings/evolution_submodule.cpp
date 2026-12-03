@@ -30,11 +30,13 @@
 
 #include "evolution/continuous_time_approximate_evolver.hpp"
 #include "evolution/continuous_time_evolver.hpp"
+#include "evolution/discrete_time_approximate_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
 #include "evolution/enclosure_recombiner.hpp"
 #include "evolution/hybrid_continuous_time_approximate_evolver.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "evolution/hybrid_time.hpp"
+#include "evolution/input_sampling.hpp"
 #include "evolution/orbit.hpp"
 #include "pybind11.hpp"
 #include "system/continuous_time_hybrid_automaton.hpp"
@@ -119,7 +121,9 @@ Void export_list_set(pybind11::module& module, const char* name) {
 template<class ORB>
 Void export_orbit(pybind11::module& module, const char* name) {
     pybind11::class_<ORB, pybind11::bases<LabelledDrawable2dInterface>> orbit_class(module, name);
+    orbit_class.def("initial", &ORB::initial);
     orbit_class.def("reach", &ORB::reach);
+    orbit_class.def("intermediate", &ORB::intermediate);
     orbit_class.def("evolve", &ORB::final);
     orbit_class.def("final", &ORB::final);
     orbit_class.def("__str__", &__cstr__<ORB>);
@@ -141,21 +145,67 @@ Void export_approximate_evolver<ContinuousTimeEvolver<ApproximateTag>>(pybind11:
 
     pybind11::class_<OrbitType, pybind11::bases<LabelledDrawable2dInterface>> evolver_orbit_class(module, "ApproximatePointOrbit");
     evolver_orbit_class.def("curves", &OrbitType::curves);
+    evolver_orbit_class.def("__len__", [](OrbitType& orbit) { return orbit.curves().size(); });
 
     pybind11::class_<ContinuousTimeEvolver<ApproximateTag>> evolver_class(module, name);
     evolver_class.def(pybind11::init<const OrdinaryDifferentialAlgebraicEquation&>());
+    evolver_class.def(pybind11::init<const OrdinaryDifferentialAlgebraicEquation&, const RealValuation&>(),
+                      pybind11::arg("system"), pybind11::arg("constant_parameters"));
+    evolver_class.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const InputSamplingPolicy&, const RealValuation&>(),
+                      pybind11::arg("system"), pybind11::arg("input_sampling"), pybind11::arg("constant_parameters") = RealValuation{});
+    evolver_class.def("constant_parameters", &ContinuousTimeEvolver<ApproximateTag>::constant_parameters,
+                      pybind11::return_value_policy::copy);
     evolver_class.def("configuration", pybind11::overload_cast<>(&ContinuousTimeEvolver<ApproximateTag>::configuration), reference_internal);
-    evolver_class.def("orbit", (OrbitType (ContinuousTimeEvolver<ApproximateTag>::*)(const ApproximateListPointType&, const TerminationType&) const) & ContinuousTimeEvolver<ApproximateTag>::orbit);
     evolver_class.def("orbit", pybind11::overload_cast<const ApproximateListPointType&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
     evolver_class.def("orbit", pybind11::overload_cast<const RealExpressionBoundedConstraintSet&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
     evolver_class.def("orbit", pybind11::overload_cast<const RealBoxType&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
+    evolver_class.def("orbit", [](const ContinuousTimeEvolver<ApproximateTag>& evolver, UpperBoxType initial, const TerminationType& termination) {
+        return evolver.orbit(initial, termination);
+    });
 
     typedef typename ContinuousTimeEvolver<ApproximateTag>::ConfigurationType ConfigurationType;
     pybind11::class_<ConfigurationType> evolver_configuration_class(module, "ContinuousTimeApproximateEvolverConfiguration");
     evolver_configuration_class.def("set_step_size", &ConfigurationType::set_step_size);
+    evolver_configuration_class.def("step_size", &ConfigurationType::step_size, pybind11::return_value_policy::copy);
     evolver_configuration_class.def("set_sampling_count", &ConfigurationType::set_sampling_count);
     evolver_configuration_class.def("clear_sampling_counts", &ConfigurationType::clear_sampling_counts);
     evolver_configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
+}
+
+Void export_input_sampling(pybind11::module& module) {
+    pybind11::class_<InputSamplingContext>(module, "InputSamplingContext")
+        .def(pybind11::init([](SizeType trajectory, SizeType step, FloatDPApproximation time, FloatDPApproximation duration) {
+            return InputSamplingContext{trajectory, step, time, duration};
+        }))
+        .def_readonly("trajectory", &InputSamplingContext::trajectory)
+        .def_readonly("step", &InputSamplingContext::step)
+        .def_readonly("time", &InputSamplingContext::time)
+        .def_readonly("duration", &InputSamplingContext::duration);
+    pybind11::class_<InputSamplingPolicy>(module, "InputSamplingPolicy")
+        .def("clone", &InputSamplingPolicy::clone, pybind11::return_value_policy::take_ownership)
+        .def("sample", &InputSamplingPolicy::sample);
+    pybind11::class_<MidpointInputSampling, InputSamplingPolicy>(module, "MidpointInputSampling")
+        .def(pybind11::init<>());
+    pybind11::class_<UniformInputSampling, InputSamplingPolicy>(module, "UniformInputSampling")
+        .def(pybind11::init<std::uint64_t>(), pybind11::arg("seed") = 0u)
+        .def("seed", &UniformInputSampling::seed);
+}
+
+Void export_discrete_time_approximate_evolver(pybind11::module& module) {
+    using Evolver = DiscreteTimeEvolver<ApproximateTag>;
+    using Configuration = Evolver::ConfigurationType;
+    // Continuous and discrete approximate ordinary evolvers share the
+    // already registered Orbit<List<LabelledPoint<FloatDPApproximation>>>.
+    pybind11::class_<Configuration>(module, "DiscreteTimeApproximateEvolverConfiguration")
+        .def("set_sampling_count", &Configuration::set_sampling_count)
+        .def("clear_sampling_counts", &Configuration::clear_sampling_counts)
+        .def("__repr__", &__cstr__<Configuration>);
+    pybind11::class_<Evolver>(module, "DiscreteTimeApproximateEvolver")
+        .def(pybind11::init<const DifferenceAlgebraicEquation&>())
+        .def("configuration", pybind11::overload_cast<>(&Evolver::configuration), pybind11::return_value_policy::reference_internal)
+        .def("orbit", pybind11::overload_cast<const Evolver::InitialType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_))
+        .def("orbit", pybind11::overload_cast<const ExactBoxType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_))
+        .def("orbit", pybind11::overload_cast<const UpperBoxType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_));
 }
 
 template<class EV>
@@ -179,6 +229,7 @@ auto export_evolver(pybind11::module& module, const char* name) {
     evolver_class.def("orbit", (OrbitType (Evolver::*)(const EnclosureType&, const TerminationType&, Semantics) const) & Evolver::orbit);
     evolver_class.def("orbit", (OrbitType (Evolver::*)(const RealExpressionBoundedConstraintSet&, const TerminationType&, Semantics) const) & Evolver::orbit);
     evolver_class.def("configuration", (ConfigurationType & (Evolver::*)()) & Evolver::configuration, reference_internal);
+    evolver_class.def("enclosure", &Evolver::enclosure);
     return evolver_class;
 }
 
@@ -209,6 +260,7 @@ Void evolution_submodule(pybind11::module& module) {
     pybind11::class_<ValidatedTag>(module, "ValidatedTag");
 
     export_semantics(module);
+    export_input_sampling(module);
 
     export_enclosure(module);
     export_enclosure_recombiners(module);
@@ -216,6 +268,7 @@ Void evolution_submodule(pybind11::module& module) {
     export_list_set<LabelledEnclosure>(module, "LabelledEnclosureListSet");
 
     export_approximate_evolver<ContinuousTimeEvolver<ApproximateTag>>(module, "ContinuousTimeApproximateEvolver");
+    export_discrete_time_approximate_evolver(module);
 
     export_evolver_interface<DiscreteTimeEvolver<ValidatedTag>::Interface>(module, "DiscreteTimeEvolverInterface");
     export_evolver_interface<ContinuousTimeEvolver<ValidatedTag>::Interface>(module, "ContinuousTimeEvolverInterface");
@@ -253,5 +306,6 @@ Void evolution_submodule(pybind11::module& module) {
     template_<HybridContinuousTimeEvolver> hybridContinuousTime_template(module, "HybridContinuousTimeEvolver");
     hybridContinuousTime_template.instantiate("ApproximateTag", "HybridContinuousTimeApproximateEvolver");
     template_<DiscreteTimeEvolver> discreteTime_template(module, "DiscreteTimeEvolver");
+    discreteTime_template.instantiate("ApproximateTag", "DiscreteTimeApproximateEvolver");
     discreteTime_template.instantiate("ValidatedTag", "DiscreteTimeValidatedEvolver");
 }

@@ -25,8 +25,8 @@ def test_paradigm_contracts():
     assert a.DiscreteTimeEvolver[a.ValidatedTag] is a.DiscreteTimeValidatedEvolver
     assert a.HybridContinuousTimeEvolver[a.ApproximateTag] is a.HybridContinuousTimeApproximateEvolver
     case = unittest.TestCase()
-    with case.assertRaises(KeyError):
-        a.DiscreteTimeEvolver[a.ApproximateTag]
+    assert a.DiscreteTimeEvolver[a.ApproximateTag] is a.DiscreteTimeApproximateEvolver
+    assert a.DiscreteTimeEvolver[a.ApproximateTag] is not a.DiscreteTimeEvolver[a.ValidatedTag]
     x = a.RealVariable("x")
     equation = a.OrdinaryDifferentialAlgebraicEquation([a.dot(x) << x])
     initial = a.RealExpressionBoundedConstraintSet([(a.dec_(0.9) <= x) & (x <= a.dec_(1.1))], [])
@@ -157,6 +157,48 @@ def test_common_inclusion_consumers():
         assert held.final().size() == 1
 
 
+def test_ordinary_approximate_evolution():
+    import unittest
+
+    x, u, p = (a.RealVariable(name) for name in ("x", "u", "p"))
+    equation = a.DifferenceAlgebraicEquation([a.next(x) << x / 2])
+    sampled = a.DiscreteTimeEvolver[a.ApproximateTag](equation)
+    box = a.FloatDPExactBox([(a.FloatDP(1, a.dp), a.FloatDP(1, a.dp))])
+    assert len(sampled.orbit(box, a.Integer(2))) == 1
+    with unittest.TestCase().assertRaises(TypeError):
+        sampled.orbit(box, a.Integer(2), a.Semantics.UPPER)
+
+    validated = a.DiscreteTimeEvolver[a.ValidatedTag](equation)
+    seed = validated.enclosure(box)
+    for semantics in (a.Semantics.UPPER, a.Semantics.LOWER):
+        orbit = validated.orbit(seed, a.Integer(2), semantics)
+        assert len(orbit.final()) == 1
+        assert orbit.initial().state_set().dimension() == 1
+        assert len(orbit.intermediate()) >= 1
+
+    # Both input policies are explicit; no implicit selection of an input.
+    model = a.OrdinaryDifferentialAlgebraicInclusion(
+        [a.dot(x) << u], a.RealVariablesBox({u: (-1, 1)}))
+    initial = a.RealExpressionBoundedConstraintSet([(0 <= x) & (x <= 0)], [])
+    approximate = a.ContinuousTimeEvolver[a.ApproximateTag]
+    midpoint = a.MidpointInputSampling()
+    uniform = a.UniformInputSampling(17)
+    assert uniform.seed() == 17
+    assert isinstance(midpoint.clone(), a.MidpointInputSampling)
+    for policy in (midpoint, uniform):
+        evolver = approximate(model, policy)
+        evolver.configuration().set_step_size(0.03125)
+        assert len(evolver.orbit(initial, a.Real(1)/16)) == 1
+
+    parameterized = a.OrdinaryDifferentialAlgebraicEquation(
+        [a.dot(x) << p], a.RealVariablesBox({p: (0, 1)}))
+    parameters = a.RealValuation()
+    parameters.set(p, a.Real(1)/2)
+    chosen = approximate(parameterized, parameters)
+    assert len(chosen.constant_parameters()) == 1
+    assert len(chosen.orbit(initial, a.Real(1)/16)) == 1
+
+
 if __name__ == "__main__":
     test_evolution_bindings()
     test_paradigm_contracts()
@@ -164,3 +206,4 @@ if __name__ == "__main__":
     test_continuous_recombination()
     test_ordinary_equation_consumers()
     test_common_inclusion_consumers()
+    test_ordinary_approximate_evolution()

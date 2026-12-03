@@ -7181,3 +7181,13 @@ that exact dependency. System implementation is provisionally complete;
 final acceptance requires its exact-SHA CI and the installed Evolution
 PDE consumer. No numerical or binding source changes in Evolution and
 no apply-format or merge performed.
+
+### System merged into main (3 December 2026)
+
+The user merged System PR #26 into main at 16fdbe622080962abc971f58cacafb0b78a19ab5.
+Its tree is identical to the formatted newevolution commit 0a4f610
+(tree 1b61cdc9dbb518560481a734d6b15311279249eb). Update ss/sys to the
+merged main commit; this changes dependency provenance but not its
+contents. System main CI and Evolution PDE integration CI were still
+pending at inspection. No functional source changes, no apply-format
+and no Evolution merge performed.

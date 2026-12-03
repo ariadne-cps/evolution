@@ -91,7 +91,7 @@ int main() {
     DifferenceAlgebraicEquation contraction(updates);
     DiscreteTimeEvolver<ApproximateTag> sampled_discrete_equation(contraction);
     const ExactBoxType equation_point({{1.0_x, 1.0_x}});
-    const auto sampled_equation_ticks = sampled_discrete_equation.orbit(equation_point, Integer(1));
+    auto sampled_equation_ticks = sampled_discrete_equation.orbit(equation_point, Integer(1));
     std::cout << "Approximate discrete equation: " << sampled_equation_ticks.curves().size()
               << " trajectory(s)\n";
 

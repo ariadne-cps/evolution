@@ -54,7 +54,8 @@ Void publish_lower_permissive_endpoint_resets(
 /** @brief Publish certified LOWER first contacts for URGENT or IMPACT.
  *  Requires a complete rigorous reach tube, strictly negative whole
  *  source guard, nonnegative whole endpoint guard, a valid time horizon,
- *  and all competing blockers excluded throughout the tube.
+ *  and a legal prefix through contact, including simultaneous URGENT
+ *  alternatives when the numerical ordering certificate allows equality.
  *  Continuity then proves a first contact; IMPACT first entry has
  *  nonnegative incoming direction, including possible zero derivative.
  *  Neither arbitrary inputs nor numerical children are selected;
@@ -73,8 +74,8 @@ bool try_publish_lower_certified_crossings(
 HybridEvolutionStepResult publish_outer_step(const HybridEnclosure&, const AppliedIntegrationStep&,
                                              const Map<DiscreteEvent, TransitionData>&, const Real& final_time, double processed_time);
 
-/** @brief Reuse the certified LOWER event/flow/reset policy for clocked ODAE and ODAI.
- *  First publish a certified URGENT/IMPACT crossing, if available.
+/** @brief Apply the existing event policy to inclusion tube evidence.
+ *  First publish every certified URGENT/IMPACT crossing, if available.
  *  Otherwise certify the complete uninterrupted reach tube, publish
  *  that no-jump flow, and append only whole-endpoint PERMISSIVE resets.
  *  Return false exactly when the uninterrupted tube is uncertified

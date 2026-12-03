@@ -6659,3 +6659,39 @@ acceptance. F8 must reuse the original event policy with its distinct
 numerical evidence, not force arbitrary inclusion trajectories into an
 equation implicit-root representation. Capability counts are not
 promoted in this documentation-only checkpoint.
+
+
+### HC14/HC16: simultaneous URGENT inclusion contacts (3 December 2026)
+
+Exact functional baseline `26ff9de`: 18/18 successful jobs in all
+five workflows (Ubuntu, macOS, Windows, Coverage, Sanitizers).
+The equation dispatcher remains unified; F7 production code is unchanged.
+
+**Original algorithm and proof.** Main's geometric first-entry handler
+bounds a candidate by each competing event's closed crossing-time
+constraint and iterates all activating events; it does not demand
+strict precedence between simultaneous URGENT alternatives. For the
+same criterion, the inclusion producer supplies a validated tube
+covering every trajectory of the original x'=f(x,t,p,u(t)). Retain the
+existing negative source / nonnegative endpoint continuity proof for
+the selected guard g_a. If the tube certifies g_a-g_b>=0 for another
+URGENT guard g_b, then g_b<=g_a<0 throughout the prefix strictly
+before its first zero; at the first contact g_b<=0. The selected
+reset is admissible, including when both guards equal zero, without
+selecting any source subbox, time or input. Each admitted reset image
+encloses a nonempty continuation of the incoming reached subset.
+Apply the existing target invariant/reset checks independently.
+Enumerate every such certified contact, credit the numerical step once.
+Do not require an artificial total order or introduce a different
+event engine. The same validated difference expression is used as
+for closed invariant contact; no symbolic equality shortcut.
+
+Extend both existing simultaneous-event regressions (with and without
+a coincident invariant) to demand both legal resets also for structured
+and box inclusion evidence, in both backends. Preserve exact analytic
+reset values, event histories, contact-time enclosure and step horizon;
+the zero input trajectory supplies the known analytic contact time.
+Keep the earlier-blocker, unknown-order and uncertain-crossing tests
+unchanged. This does not resolve every IMPACT/PROGRESS equality or
+grazing case; those retain their current certificates. No new family
+promotion; exact-SHA functional CI required. No local build or format.

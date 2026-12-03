@@ -7128,3 +7128,22 @@ solver/result are not registered by Evolution. PDE parity remains open and
 must be completed with native owner-module bindings, not a duplicate model
 or a C++-only workaround. No local compilation, Python execution or
 apply-format; exact-SHA installed-consumer CI is required.
+
+### Approximate hybrid discrete inclusion: correlated input in events (3 December 2026)
+
+The installed C++ tutorial at 86ab66a compiles and links, then aborts
+immediately after the validated hybrid discrete equation example, before
+the approximate inclusion with auxiliary guard/reset prints its result.
+Static diagnosis: the approximate discrete hybrid evolver substitutes
+auxiliaries into predicates and resets built on the state space alone,
+although an inclusion auxiliary may depend on the sampled input. The
+symbolic lookup of that input then fails. The update and labelled output
+already use the canonical state/input argument layout. Use the same
+inclusion argument space and the same frontier input sample for guard,
+progression invariant and reset, preserving pre-state evaluation and
+existing equation behavior. No planner, validated algorithm or tutorial
+scenario change. Add a C++ regression with a=x+u and alternating and
+midpoint input policies: check both alternatives, guard exclusion,
+invariant exclusion, labelled auxiliaries, pre-state reset and next-tick
+input refresh. No duplicated Python numerical regression or apply-format.
+Exact-SHA CI remains required; no local build or execution was performed.

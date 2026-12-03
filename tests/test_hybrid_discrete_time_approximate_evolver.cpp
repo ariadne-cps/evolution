@@ -208,6 +208,66 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_EXPECT_EXCEPTION(missing_policy.orbit(point(source, 1.0), Integer(1)));
     }
 
+    Void test_inclusion_auxiliary_guard_invariant_and_reset_share_current_input() {
+        const RealVariable u("u"), a("a");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(source, DifferenceAlgebraicInclusion(
+                                    List<PrimedRealAssignment>{next(x) = x + u},
+                                    List<RealAssignment>{let(a) = x + u},
+                                    RealVariablesBox({-1 <= u <= 1})));
+        system.new_mode(first_target, hold());
+        system.new_permissive_transition(source, first, first_target,
+                                         {next(x) = a + 3}, a >= 3 / 2_q, a <= 5 / 2_q);
+
+        // At x=1, u[0]=+1 makes a=2: both reset and progression are enabled.
+        // On the progression branch x=2, u[1]=-1 makes a=1: only progression
+        // is enabled and x returns to 1. The reset branch instead holds x=5.
+        AlternatingInputSampling alternating;
+        Evolver evolver(system, alternating);
+        const auto paths = evolver.orbit(point(source, 1.0), Integer(2));
+        ARIADNE_TESTING_EXPECT_EQUAL(paths.number_of_trajectories(), 2u);
+        SizeType progressed = 0u, reset = 0u;
+        for (const auto& path: paths.trajectories()) {
+            ARIADNE_TESTING_EXPECT_EQUAL(path.points.size(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL(path.events.size(), 2u);
+            ARIADNE_TESTING_PROVE(!path.blocked);
+            ARIADNE_TESTING_EXPECT_WITHIN(path.points[0u].point()[path.points[0u].space()[a]].raw().get_d(), 2.0, 1e-14);
+            ARIADNE_TESTING_PROVE(!path.events[1u].has_value());
+            if (!path.events[0u].has_value()) {
+                ++progressed;
+                ARIADNE_TESTING_EXPECT_EQUAL(path.points[1u].location(), source);
+                ARIADNE_TESTING_EXPECT_WITHIN(path.points[1u].point()[0u].raw().get_d(), 2.0, 1e-14);
+                ARIADNE_TESTING_EXPECT_WITHIN(path.points[1u].point()[path.points[1u].space()[a]].raw().get_d(), 1.0, 1e-14);
+                ARIADNE_TESTING_EXPECT_WITHIN(path.points.back().point()[0u].raw().get_d(), 1.0, 1e-14);
+            } else {
+                ++reset;
+                ARIADNE_TESTING_EXPECT_EQUAL(*path.events[0u], first);
+                ARIADNE_TESTING_EXPECT_EQUAL(path.points[1u].location(), first_target);
+                ARIADNE_TESTING_EXPECT_WITHIN(path.points[1u].point()[0u].raw().get_d(), 5.0, 1e-14);
+                ARIADNE_TESTING_EXPECT_WITHIN(path.points.back().point()[0u].raw().get_d(), 5.0, 1e-14);
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(progressed, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(reset, 1u);
+
+        // With the midpoint policy the very same pre-state has a=1:
+        // the guard is false and progression leaves x unchanged.
+        Evolver midpoint(system, MidpointInputSampling());
+        const auto midpoint_paths = midpoint.orbit(point(source, 1.0), Integer(1));
+        ARIADNE_TESTING_EXPECT_EQUAL(midpoint_paths.number_of_trajectories(), 1u);
+        ARIADNE_TESTING_PROVE(!midpoint_paths.trajectory(0u).events[0u].has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(midpoint_paths.trajectory(0u).points.back().location(), source);
+        ARIADNE_TESTING_EXPECT_WITHIN(midpoint_paths.trajectory(0u).points.back().point()[0u].raw().get_d(), 1.0, 1e-14);
+
+        // At x=2, u[0]=+1 makes a=3: the invariant is false, so only
+        // the reset to x=6 survives, not the progression to x=3.
+        const auto reset_only = evolver.orbit(point(source, 2.0), Integer(1));
+        ARIADNE_TESTING_EXPECT_EQUAL(reset_only.number_of_trajectories(), 1u);
+        ARIADNE_TESTING_PROVE(reset_only.trajectory(0u).events[0u].has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(reset_only.trajectory(0u).points.back().location(), first_target);
+        ARIADNE_TESTING_EXPECT_WITHIN(reset_only.trajectory(0u).points.back().point()[0u].raw().get_d(), 6.0, 1e-14);
+    }
+
     Void test_blocked_paths_are_not_erased() {
         DiscreteTimeHybridAutomaton system;
         system.new_mode(source, increment());
@@ -231,6 +291,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_urgent_blocks_progression_and_takes_one_tick);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_initial_bisection_and_explicit_path_budget);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_inclusion_input_sampling_and_transition_from_prestate);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_inclusion_auxiliary_guard_invariant_and_reset_share_current_input);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_blocked_paths_are_not_erased);
     return Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

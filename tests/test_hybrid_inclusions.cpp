@@ -1796,6 +1796,47 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 }),
                                                                 ExactBoxType({{0, 0}})));
                 if (!inclusion) {
+                    // The same horizon ambiguity arises from uncertainty
+                    // in the source STATE at a fixed exact initial time.
+                    // x'=1, g=x-1/32, T=1/32:
+                    // x0=+1/64 jumps at 1/64; x0=-1/64 does not
+                    // jump before T. The outer source may represent
+                    // either actual incoming witness, not necessarily both.
+                    const auto state_seed = [&](ExactIntervalType interval) {
+                        return evolver.enclosure(HybridExactBox(source, RealSpace({x}),
+                                                               ExactBoxType({interval})));
+                    };
+                    const auto early_state = evolver.orbit(
+                        state_seed(ExactIntervalType(0.015625_x, 0.015625_x)),
+                        HybridTime(0.03125_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_REQUIRE(early_state.final().size() > 0u);
+                    for (const auto& final: early_state.final()) {
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], jump);
+                    }
+                    const auto late_state = evolver.orbit(
+                        state_seed(ExactIntervalType(-0.015625_x, -0.015625_x)),
+                        HybridTime(0.03125_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_REQUIRE(late_state.final().size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(late_state.final()[0u].location(), source);
+                    ARIADNE_TESTING_PROVE(late_state.final()[0u].previous_events().empty());
+                    const auto mixed_state = state_seed(ExactIntervalType(-0.015625_x, 0.015625_x));
+                    const auto ambiguous_lower = evolver.orbit(
+                        mixed_state, HybridTime(0.03125_x, 1), Semantics::LOWER);
+                    ARIADNE_TESTING_PROVE(ambiguous_lower.final().empty());
+                    const auto ambiguous_upper = evolver.orbit(
+                        mixed_state, HybridTime(0.03125_x, 1), Semantics::UPPER);
+                    bool found_flow = false, found_jump = false;
+                    for (const auto& final: ambiguous_upper.final()) {
+                        if (final.location() == source)
+                            found_flow = true;
+                        else if (final.location() == target && final.previous_events().size() == 1u &&
+                                 final.previous_events()[0u] == jump)
+                            found_jump = true;
+                    }
+                    ARIADNE_TESTING_PROVE(found_flow && found_jump);
+
                     // Either of these exact arrivals may be the only actual
                     // witness represented by the subsequent outer clock.
                     const auto early = evolver.orbit(initial, HybridTime(0.046875_x, 1), Semantics::LOWER);

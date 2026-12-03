@@ -1438,3 +1438,35 @@ Keep the earlier-blocker, unknown-order and uncertain-crossing tests
 unchanged. This does not resolve every IMPACT/PROGRESS equality or
 grazing case; those retain their current certificates. No new family
 promotion; exact-SHA functional CI required. No local build or format.
+
+
+### HC12/HC14: LOWER non-masking clarification (3 December 2026)
+
+The user explicitly confirms that a LOWER transition must not be taken
+if a competing event could mask it; exact simultaneous contacts are
+admissible alternatives. No priority is assigned. For implicit URGENT
+first-entry maps gamma_a, gamma_b, the original main restriction is
+gamma_a <= gamma_b. UPPER keeps the candidate with that constraint.
+LOWER must establish it for the incoming reached subset, not merely
+intersect the outer enclosure and assume a witness in the intersection.
+
+For the original equation flow (unchanged x'=f(x,t,p)), compose the
+existing first-entry maps on the same initial arguments and evaluate
+their difference on the original reduced parameter domain. A certified
+upper bound <= 0 suffices to transport every incoming witness through
+the ordering condition, including equality. An inconclusive or
+positive bound cannot authorize that reset. The original candidate,
+other blocking restrictions, horizon, reset and target checks remain;
+no new crossing solver or time-selection algorithm is introduced.
+This is the implicit URGENT-vs-URGENT case, not a general proof for
+non-implicit, grazing or other blocking geometry. Those cases retain
+their existing handling pending audit; do not promote F7 or F8 yet.
+
+Add a regression with x'=1, first contact 1/64 and second contact p:
+p spanning both orders, strictly earlier/later intervals and exact
+equality, with state and time guard layouts, both backends and both
+semantics. The UPPER result must retain both possible orders, the
+LOWER result must abstain for reversible order and retain the
+certified alternatives otherwise. Check event history, physical
+parameter binding, reset-state/time correlation and dwell clock.
+Existing tests are not modified. No local build or formatting.

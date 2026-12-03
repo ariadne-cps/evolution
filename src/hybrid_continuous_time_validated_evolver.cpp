@@ -1199,6 +1199,34 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
         if (horizon_uncertified_jumps.contains(event))
             continue;
 
+        // The native first-entry constraint is elapsed_a <= elapsed_b.
+        // For LOWER, applying that constraint to an outer source does
+        // not prove that the incoming reached subset satisfies it.
+        // When both URGENT contacts have implicit maps, certify their
+        // correlated ordering on the unchanged source domain first.
+        if (semantics == Semantics::LOWER &&
+            transitions[event].event_kind == EventKind::URGENT &&
+            crossings[event].crossing_time() != nullptr) {
+            const auto& arguments = chart ? chart->initial_arguments : starting_set.state_function();
+            const auto elapsed = unchecked_compose(crossings[event].crossing_time()->time(), arguments);
+            bool unmasked = true;
+            for (const auto& other: blocking_events) {
+                if (other == event || transitions[other].event_kind != EventKind::URGENT)
+                    continue;
+                const auto* entry = crossings[other].crossing_time();
+                if (entry == nullptr)
+                    continue; // Existing non-implicit geometry is audited separately.
+                const auto difference = elapsed - unchecked_compose(entry->time(), arguments);
+                const auto bounds = apply(difference, starting_set.continuous_set().reduced_domain());
+                if (!definitely(bounds.upper_bound() <= hybrid_zero)) {
+                    unmasked = false;
+                    break;
+                }
+            }
+            if (!unmasked)
+                continue;
+        }
+
         // Compute active set
         const EvolutionDetail::HybridGuardContext context{
             starting_set, flow, transitions[event], crossings[event], semantics, this->function_factory(), chart};

@@ -110,18 +110,27 @@ HybridApproximatePoint labelled_point(
     return HybridApproximatePoint(location, output_space, output);
 }
 
+// Equations use the state alone; inclusions use the same (state, input)
+// argument layout as their update and auxiliary functions.
+RealSpace source_argument_space(const DiscreteTimeHybridAutomatonInterface& system,
+                                DiscreteLocation location) {
+    return system.has_equation(location) ? system.state_space(location)
+                                         : system.inclusion(location).argument_space();
+}
+
 Evidence classify(const DiscreteTimeHybridAutomatonInterface& system,
-                  DiscreteLocation location, const State& state,
+                  DiscreteLocation location, const State& state, const Values& inputs,
                   const ContinuousPredicate& predicate) {
     const auto& auxiliaries = system.has_equation(location)
                                 ? system.equation(location).auxiliary_assignments()
                                 : system.inclusion(location).auxiliary_assignments();
-    const auto fn = make_constraint_function(system.state_space(location),
+    const auto fn = make_constraint_function(source_argument_space(system, location),
                                              algebraic_sort(auxiliaries),
                                              predicate, Sign::POSITIVE);
-    if (fn.argument_size() != state.dimension())
-        throw std::invalid_argument("Hybrid predicate depends on unsupported free input variables");
-    const double x = evaluate(fn, Values(state)).raw().get_d();
+    const Values source_arguments = arguments(state, inputs);
+    if (fn.argument_size() != source_arguments.size())
+        throw std::invalid_argument("Hybrid predicate argument dimension mismatch");
+    const double x = evaluate(fn, source_arguments).raw().get_d();
     if (!std::isfinite(x))
         throw std::invalid_argument("Hybrid predicate produced a nonfinite numerical value");
     if (x > 0.0)
@@ -153,15 +162,16 @@ List<PrimedRealAssignment> ordered_reset(
 }
 
 State apply_reset(const DiscreteTimeHybridAutomatonInterface& system,
-                  DiscreteLocation location, DiscreteEvent event, const State& state) {
+                  DiscreteLocation location, DiscreteEvent event, const State& state,
+                  const Values& inputs) {
     const auto destination = system.target(location, event);
     const auto aux_assignments = system.has_equation(location)
                                    ? system.equation(location).auxiliary_assignments()
                                    : system.inclusion(location).auxiliary_assignments();
-    const auto map = make_reset_function(system.state_space(location),
+    const auto map = make_reset_function(source_argument_space(system, location),
                                          algebraic_sort(aux_assignments),
                                          ordered_reset(system.reset_assignments(location, event), system.state_space(destination)));
-    return State(evaluate(map, Values(state)));
+    return State(evaluate(map, arguments(state, inputs)));
 }
 
 struct Frontier {
@@ -230,7 +240,7 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
             const DiscreteLocation location = entry.path.points.back().location();
             const auto evaluator = [&](DiscreteLocation, DiscreteEvent,
                                        DiscreteTimePredicateRole, const ContinuousPredicate& predicate) {
-                return classify(system(), location, entry.state, predicate);
+                return classify(system(), location, entry.state, entry.inputs, predicate);
             };
             const auto plan = HybridDiscreteTimeStepPlanner::plan(system(), location, index, evaluator);
             if (plan.branches.empty()) {
@@ -243,7 +253,7 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
                 if (successors.size() + result._paths.size() >= configuration().maximum_paths())
                     throw std::overflow_error("Hybrid approximate branch budget exceeded");
                 const State next_state = branch.kind == HybridDiscreteTimeBranchKind::TRANSITION
-                                           ? apply_reset(system(), location, *branch.event, entry.state)
+                                           ? apply_reset(system(), location, *branch.event, entry.state, entry.inputs)
                                            : State(evaluate(system().update_function(location),
                                                             arguments(entry.state, entry.inputs)));
                 const SizeType new_path_id = successors.size();

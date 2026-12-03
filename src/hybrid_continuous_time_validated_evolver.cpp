@@ -1202,16 +1202,17 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
         // The native first-entry constraint is elapsed_a <= elapsed_b.
         // For LOWER, applying that constraint to an outer source does
         // not prove that the incoming reached subset satisfies it.
-        // When both URGENT contacts have implicit maps, certify their
-        // correlated ordering on the unchanged source domain first.
+        // As in the original guard loop, all blocking events can
+        // constrain a mandatory contact. When both have implicit maps,
+        // certify their correlated ordering on the unchanged source.
         if (semantics == Semantics::LOWER &&
-            transitions[event].event_kind == EventKind::URGENT &&
+            EvolutionDetail::transition_policy(transitions[event].event_kind).blocks_flow &&
             crossings[event].crossing_time() != nullptr) {
             const auto& arguments = chart ? chart->initial_arguments : starting_set.state_function();
             const auto candidate_entry_time = unchecked_compose(crossings[event].crossing_time()->time(), arguments);
             bool unmasked = true;
             for (const auto& other: blocking_events) {
-                if (other == event || transitions[other].event_kind != EventKind::URGENT)
+                if (other == event)
                     continue;
                 const auto* entry = crossings[other].crossing_time();
                 if (entry == nullptr)

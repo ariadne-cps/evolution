@@ -346,69 +346,85 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
 
     void test_lower_urgent_order_must_be_certified() {
         // x'=1, gamma_first=1/64, gamma_second=p.
-        // If p straddles 1/64, either event can mask the other.
+        // If p straddles 1/64, the other blocker can mask the reset.
         // No independently restricted outer parameter slice proves
         // that a particular first reset contains the incoming witness.
+        // This is the original closed first-entry constraint for every
+        // blocking kind, not only competing URGENT transitions.
         const DiscreteEvent first("first"), second("second");
         for (bool timed: {false, true})
             for (bool tree: {false, true})
-                for (Nat ordering_case: {0u, 1u, 2u, 3u}) {
-                    // Unknown order, first strictly earlier, second
-                    // strictly earlier, and certified exact equality.
-                    const Real lower = ordering_case == 1u ? Real(5 / 256_q)
-                                     : ordering_case == 3u ? Real(1 / 64_q)
-                                                   : Real(1 / 128_q);
-                    const Real upper = ordering_case == 2u ? Real(3 / 256_q)
-                                     : ordering_case == 3u ? Real(1 / 64_q)
-                                                   : Real(3 / 128_q);
-                    const RealVariablesBox parameters({lower <= p <= upper});
-                    ContinuousTimeHybridAutomaton system;
-                    if (timed) {
-                        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, parameters, t));
-                        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters, t));
-                        system.new_mode(middle, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters, t));
-                        system.new_transition(source, first, target, {next(x) = x + 2},
-                                              t >= Real(1 / 64_q), EventKind::URGENT);
-                        system.new_transition(source, second, middle, {next(x) = x + 4},
-                                              t >= p, EventKind::URGENT);
-                    } else {
-                        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, parameters));
-                        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters));
-                        system.new_mode(middle, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters));
-                        system.new_transition(source, first, target, {next(x) = x + 2},
-                                              x >= Real(1 / 64_q), EventKind::URGENT);
-                        system.new_transition(source, second, middle, {next(x) = x + 4},
-                                              x >= p, EventKind::URGENT);
-                    }
-                    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-                    configure(evolver, tree);
-                    evolver.ALLOW_CREEP = false;
-                    evolver.configuration().set_enable_reconditioning(false);
-                    const auto seed = initial(evolver);
-                    for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-                        const auto orbit = evolver.orbit(seed, HybridTime(0.125_x, 1), semantics);
-                        const bool expect_first = ordering_case == 1u || ordering_case == 3u ||
-                            (ordering_case == 0u && semantics == Semantics::UPPER);
-                        const bool expect_second = ordering_case == 2u || ordering_case == 3u ||
-                            (ordering_case == 0u && semantics == Semantics::UPPER);
-                        bool found_first = false, found_second = false;
-                        for (const auto& final: orbit.final()) {
-                            const bool is_first = final.location() == target;
-                            ARIADNE_TESTING_PROVE(is_first || final.location() == middle);
-                            ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
-                            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], is_first ? first : second);
-                            found_first = found_first || is_first;
-                            found_second = found_second || !is_first;
-                            binding(final);
-                            zero(final.state_function()[0u] - final.time_function() - (is_first ? 2 : 4));
-                            zero(final.dwell_time_function());
+                for (auto competitor_kind: {EventKind::URGENT, EventKind::IMPACT,
+                                            EventKind::PROGRESS, EventKind::INVARIANT})
+                    for (Nat ordering_case: {0u, 1u, 2u, 3u}) {
+                        // Unknown order, first strictly earlier, second
+                        // strictly earlier, and certified exact equality.
+                        const Real lower = ordering_case == 1u ? Real(5 / 256_q)
+                                         : ordering_case == 3u ? Real(1 / 64_q)
+                                                       : Real(1 / 128_q);
+                        const Real upper = ordering_case == 2u ? Real(3 / 256_q)
+                                         : ordering_case == 3u ? Real(1 / 64_q)
+                                                       : Real(3 / 128_q);
+                        const RealVariablesBox parameters({lower <= p <= upper});
+                        ContinuousTimeHybridAutomaton system;
+                        if (timed) {
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, parameters, t));
+                            system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters, t));
+                            system.new_mode(middle, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters, t));
+                            system.new_transition(source, first, target, {next(x) = x + 2},
+                                                  t >= Real(1 / 64_q), EventKind::URGENT);
+                            if (competitor_kind == EventKind::INVARIANT)
+                                system.new_invariant(source, t <= p, second);
+                            else if (competitor_kind == EventKind::PROGRESS)
+                                system.new_guard(source, second, t >= p, competitor_kind);
+                            else
+                                system.new_transition(source, second, middle, {next(x) = x + 4},
+                                                      t >= p, competitor_kind);
+                        } else {
+                            system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, parameters));
+                            system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters));
+                            system.new_mode(middle, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters));
+                            system.new_transition(source, first, target, {next(x) = x + 2},
+                                                  x >= Real(1 / 64_q), EventKind::URGENT);
+                            if (competitor_kind == EventKind::INVARIANT)
+                                system.new_invariant(source, x <= p, second);
+                            else if (competitor_kind == EventKind::PROGRESS)
+                                system.new_guard(source, second, x >= p, competitor_kind);
+                            else
+                                system.new_transition(source, second, middle, {next(x) = x + 4},
+                                                      x >= p, competitor_kind);
                         }
-                        ARIADNE_TESTING_EXPECT_EQUAL(found_first, expect_first);
-                        ARIADNE_TESTING_EXPECT_EQUAL(found_second, expect_second);
-                        if (!expect_first && !expect_second)
-                            ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
+                        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                        configure(evolver, tree);
+                        evolver.ALLOW_CREEP = false;
+                        evolver.configuration().set_enable_reconditioning(false);
+                        const auto seed = initial(evolver);
+                        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                            const auto orbit = evolver.orbit(seed, HybridTime(0.125_x, 1), semantics);
+                            const bool expect_first = ordering_case == 1u || ordering_case == 3u ||
+                                (ordering_case == 0u && semantics == Semantics::UPPER);
+                            const bool expect_second =
+                                (competitor_kind == EventKind::URGENT || competitor_kind == EventKind::IMPACT) &&
+                                (ordering_case == 2u || ordering_case == 3u ||
+                                 (ordering_case == 0u && semantics == Semantics::UPPER));
+                            bool found_first = false, found_second = false;
+                            for (const auto& final: orbit.final()) {
+                                const bool is_first = final.location() == target;
+                                ARIADNE_TESTING_PROVE(is_first || final.location() == middle);
+                                ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                                ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], is_first ? first : second);
+                                found_first = found_first || is_first;
+                                found_second = found_second || !is_first;
+                                binding(final);
+                                zero(final.state_function()[0u] - final.time_function() - (is_first ? 2 : 4));
+                                zero(final.dwell_time_function());
+                            }
+                            ARIADNE_TESTING_EXPECT_EQUAL(found_first, expect_first);
+                            ARIADNE_TESTING_EXPECT_EQUAL(found_second, expect_second);
+                            if (!expect_first && !expect_second)
+                                ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
+                        }
                     }
-                }
     }
 
     void test_lower_joint_clock_parameter_guard() {

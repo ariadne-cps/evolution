@@ -6830,3 +6830,40 @@ Validated UPPER 8/8, Validated LOWER 6/8 (F1–F6 complete; F7–F8 partial),
 total 22/24. Earlier capability counts in this journal are historical.
 The new documentation-only revision records acceptance of the exact
 tested functional baseline, not a new untested implementation.
+
+
+### HC12/HC14/HC15/HC16: apply the existing implicit non-masking check to all blockers (3 December 2026)
+
+The binding scope is original numerical capability, not a feature-expansion
+backlog. Main at a32d9be uses _apply_guard for **every** other member of
+blocking_events before each reset (hybrid_evolver.cpp:1552–1566). Its
+TRANSVERSE handler uses the closed elapsed <= crossing_time constraint
+(1008–1042) independently of the blocking event kind. The LOWER
+non-masking correction in 201c254 instead checked only URGENT against
+URGENT, leaving the same source-selection defect for other implicit
+blocking predicates. In x'=1 with first contact 1/64 and competing
+threshold p straddling 1/64, an earlier PROGRESS, INVARIANT boundary or
+IMPACT may prevent the selected first reset on the actual incoming
+subset just as an earlier URGENT can. Restricting the outer candidate
+does not certify a witness.
+
+Generalize only the existing correlated implicit time difference check:
+for a mandatory reset with an existing first-entry map, require its
+elapsed map <= every competing blocking first-entry map on the unchanged
+reduced source domain. This preserves the original closed contact
+criterion (exact equality is permitted), and prevents the same
+non-masking defect independently of event kind. An IMPACT still uses
+the original direction handler. PERMISSIVE tube construction, other
+geometry, numerical solvers, time propagation and UPPER are unchanged.
+No new certificate or stronger numerical method is introduced. An
+unavailable implicit map remains an existing geometry case, not a
+requirement to compute one.
+
+Extend the existing analytic implicit-order regression to the original
+four blocking event kinds, preserving every old URGENT case, both
+semantics, clock layouts and backends. PROGRESS and INVARIANT block
+without providing a reset; URGENT and IMPACT can provide their own
+certified reset. The original reversible-order, strict-order and
+exact-tie controls use the same maps and reset/history checks.
+F5/F6 remain accepted. F7/F8 acceptance is pending this correction's
+functional CI; no local build or formatting was executed.

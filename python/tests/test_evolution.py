@@ -165,6 +165,7 @@ def test_ordinary_approximate_evolution():
     sampled = a.DiscreteTimeEvolver[a.ApproximateTag](equation)
     box = a.FloatDPExactBox([(a.FloatDP(1, a.dp), a.FloatDP(1, a.dp))])
     assert len(sampled.orbit(box, a.Integer(2))) == 1
+    assert len(sampled.orbit(a.FloatDPUpperBox(box), a.Integer(2))) == 1
     with unittest.TestCase().assertRaises(TypeError):
         sampled.orbit(box, a.Integer(2), a.Semantics.UPPER)
 

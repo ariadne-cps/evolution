@@ -156,12 +156,14 @@ Void export_approximate_evolver<ContinuousTimeEvolver<ApproximateTag>>(pybind11:
     evolver_class.def("constant_parameters", &ContinuousTimeEvolver<ApproximateTag>::constant_parameters,
                       pybind11::return_value_policy::copy);
     evolver_class.def("configuration", pybind11::overload_cast<>(&ContinuousTimeEvolver<ApproximateTag>::configuration), reference_internal);
-    evolver_class.def("orbit", pybind11::overload_cast<const ApproximateListPointType&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
     evolver_class.def("orbit", pybind11::overload_cast<const RealExpressionBoundedConstraintSet&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
     evolver_class.def("orbit", pybind11::overload_cast<const RealBoxType&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
     evolver_class.def("orbit", [](const ContinuousTimeEvolver<ApproximateTag>& evolver, UpperBoxType initial, const TerminationType& termination) {
         return evolver.orbit(initial, termination);
     });
+    // The List caster probes sequence length. Give the registered set
+    // and box overloads precedence over that generic conversion.
+    evolver_class.def("orbit", pybind11::overload_cast<const ApproximateListPointType&, const TerminationType&>(&ContinuousTimeEvolver<ApproximateTag>::orbit, pybind11::const_));
 
     typedef typename ContinuousTimeEvolver<ApproximateTag>::ConfigurationType ConfigurationType;
     pybind11::class_<ConfigurationType> evolver_configuration_class(module, "ContinuousTimeApproximateEvolverConfiguration");
@@ -203,9 +205,10 @@ Void export_discrete_time_approximate_evolver(pybind11::module& module) {
     pybind11::class_<Evolver>(module, "DiscreteTimeApproximateEvolver")
         .def(pybind11::init<const DifferenceAlgebraicEquation&>())
         .def("configuration", pybind11::overload_cast<>(&Evolver::configuration), pybind11::return_value_policy::reference_internal)
-        .def("orbit", pybind11::overload_cast<const Evolver::InitialType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_))
+        // Resolve registered box types before probing the generic List caster.
         .def("orbit", pybind11::overload_cast<const ExactBoxType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_))
-        .def("orbit", pybind11::overload_cast<const UpperBoxType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_));
+        .def("orbit", pybind11::overload_cast<const UpperBoxType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_))
+        .def("orbit", pybind11::overload_cast<const Evolver::InitialType&, const Evolver::TerminationType&>(&Evolver::orbit, pybind11::const_));
 }
 
 template<class EV>

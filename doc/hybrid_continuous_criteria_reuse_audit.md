@@ -12,7 +12,7 @@
 
 **Binding scope limit — original numerical capability (user reaffirmed 3 December 2026).** Functional closure means parity with the cases actually handled by the original algorithms on `main`, generalized only as required for the declared time, constant-parameter and input representations. It does NOT mean solving every mathematical situation in this checklist. Before any production change or new capability regression, identify the exact original implementation path and the case it actually certifies under the relevant semantics. If the original method abstains for insufficient evidence, preserve that legitimate abstention; do not develop a stronger solver, new certificate, or additional case coverage to eliminate it. The situation matrix is a correctness checklist, not a feature-expansion backlog. If no corresponding original capability exists, stop work on that case unless the user explicitly expands scope. A demonstrated violation of the agreed mathematical contract (including possible masking of a LOWER transition; exact ties remain legal) may be corrected, but is not authorization to increase numerical power. Close families once parity, correctness and required CI are established; do not prolong the audit to pursue optional precision improvements.
 
-**Current acceptance (3 December 2026):** Approximate 8/8; validated UPPER 8/8; validated LOWER 6/8 (F1–F6 accepted, F7–F8 pending final original-capability audit). Functional baseline `d84ce19` passed 18/18 jobs. Earlier counts below are historical.
+**Current acceptance (3 December 2026):** Approximate 8/8; validated UPPER 8/8; validated LOWER 8/8 (all eight native families accepted within the binding original-capability scope), total 24/24. Functional baseline `3ce99917b9a344d208aa34d6110d6e0e4d0ffa91` passed 18/18 functional jobs. External Codecov patch/project checks failed separately. The user subsequently ran apply-format (`3a855f6`); post-format CI is pending. Earlier counts and implementation tasks below are historical. The remaining project work is Python binding/tutorial parity and final formatting/integration, not additional numerical capabilities.
 
 ## 1. Executive conclusion
 
@@ -1753,3 +1753,67 @@ and both backends. Preserve every uncertain-arrival and inclusion
 case. Do not require resolving non-implicit geometries or extend
 the solver. No local build or formatting; exact-SHA functional CI
 pending. F1–F6 remain accepted, F7/F8 not promoted here.
+
+
+### Functional closure of F7 and F8 (3 December 2026)
+
+**Accepted functional baseline:** `3ce99917b9a344d208aa34d6110d6e0e4d0ffa91`.
+The user confirmed the correction is in order. All 18 functional jobs
+passed on that exact SHA, across the five workflows (Ubuntu, macOS,
+Windows, sanitizers and coverage). Both external Codecov checks failed;
+both Coverage jobs themselves passed. The preceding failure in
+db195d0 was a test compilation error: ListSet<HybridEnclosure> did
+not expose empty(); the size()==0 assertion in 3ce9991 retains the
+same mathematical expectation.
+
+Acceptance is relative to the binding original numerical capability
+scope, not an assertion of a complete decision procedure for all hybrid
+reachability problems. The original reference a32d9be contains 32
+named test methods in test_hybrid_evolver.cpp; all 32 are retained in
+test_hybrid_continuous_time_evolver.cpp, including its five LOWER
+uses. The earlier algorithm-lineage map, the recovery of the original
+equation route for both semantics, and the subsequent analytic positive
+and negative regressions are the acceptance evidence. The test-name
+comparison alone is not a proof of assertion equivalence.
+
+Final disposition of the continuous ledger under the agreed scope:
+
+| Cases | Accepted existing behavior and scope |
+| --- | --- |
+| HC01–HC05 | Existing validated flow, inactive blockers, source invariant admission. Full-tube evidence for inclusions; no independent arbitrary input or source selection. |
+| HC06–HC09 | Shared initial reset admission and original equation first-entry/contact handlers; inclusion first contact when its existing evidence suffices. Initial IMPACT limitations retained; no new solver. |
+| HC10–HC11 | Native equation curvature, maximum and grazing handlers retained. Unresolved geometry retains conservative fallback/abstention. No demand to solve arbitrary inclusion tangency or transfer equation-only analytic certificates without evidence. |
+| HC12–HC14 | Existing implicit order check on correlated source maps for all blocking kinds; exact ties allowed. Inclusion whole-tube first-contact ordering evidence retained. Numerically unproved order does not itself justify extending numerical capability. |
+| HC15–HC17 | Existing invariant and prefix restrictions, including certified closed source boundary contact; unresolved prefixes need not be solved. |
+| HC18–HC21 | Original equation PERMISSIVE tube activation and existing inclusion endpoint/earlier optional contact certificates; independent admissible alternatives retained. No requirement to enumerate every optional switching time under LOWER. |
+| HC22 | Existing correlated horizon check applies irrespective of source arrival-time width; exact-state/uncertain-state and uncertain-arrival controls, with UPPER alternatives retained. |
+| HC23 | Original reset and target layout; whole-image target invariant admission in LOWER; no new reset solver. |
+| HC24–HC26 | Existing termination, backend/provenance, unresolved fallbacks and numerical adapters for time, parameters and inputs; no new physical event policy. |
+
+The initial flow admission, implicit non-masking and horizon corrections
+are CI-qualified at this baseline. Existing non-implicit geometry
+handlers and their numerical limitations are retained, not an outstanding
+feature-expansion task. Acceptance is an engineering decision based on
+the audited original case coverage and regression evidence; it does not
+constitute an exhaustive mathematical proof of every conceivable
+constrained source or every arbitrary measurable-input event problem.
+Any subsequently demonstrated correctness defect or regression remains
+eligible for a targeted fix, but a speculative stronger certificate,
+arbitrary tangency resolution, or optional precision improvement does
+not reopen the families.
+
+**Accepted capability accounting:** Approximate 8/8, Validated UPPER 8/8,
+Validated LOWER 8/8, total 24/24. F1–F6 remain accepted. F7 and F8
+are closed within the declared supported numerical contracts on the
+accepted functional baseline.
+
+The user then ran apply-format and pushed `3a855f6606d8e650d1bb23c5049cac7721b635e7`,
+a direct child of the accepted baseline; the comparison reports 34
+modified C++ files. All 18 post-format functional jobs were queued or
+running when inspected. This documentation revision preserves that
+commit and does not change any code or tests. It records acceptance
+of the pre-format tested baseline, not a claim that the formatted
+revision has already passed CI. No local build or formatting performed.
+The next project phase is Python binding and tutorial parity, followed
+by final formatting as needed (performed by the user), validation and
+integration. Do not start new numerical feature work as a prerequisite.

@@ -7147,3 +7147,24 @@ midpoint input policies: check both alternatives, guard exclusion,
 invariant exclusion, labelled auxiliaries, pre-state reset and next-tick
 input refresh. No duplicated Python numerical regression or apply-format.
 Exact-SHA CI remains required; no local build or execution was performed.
+
+### First-order PDE Python tutorial parity (3 December 2026)
+
+Evolution 632e59f passed Ubuntu, macOS, Windows, Coverage and Sanitizers;
+the eight dynamical-family tutorials are validated, including the F6
+approximate event correction and the explicit Python exact-box endpoints.
+Format remains deferred to user apply-format. The remaining tutorial gap
+was the first-order PDE. Pin System newevolution at d444a71f30a9e46b30b55456cb40311d661f8adb, which
+exposes the native FirstOrderPDE model, its constructors, directions,
+validation and accessors. Use the already registered RealVector for
+characteristic diagonal entries, converting at the System API boundary
+rather than registering an Algebra type in the wrong module.
+Expose both existing DP and MP solver overloads and their solution types
+in Evolution, with read-only h, tau, error and grid access (shape, size,
+checked tuple indexing returning the native bounds vector). Mirror the
+existing C++ PDE example in Python without changing its mathematical
+model or the native solver. The Python smoke test checks API presence;
+the installed tutorial exercises the solver. No duplicated numerical
+regression, no C++ algorithm change, no local build or apply-format.
+Exact-SHA System and Evolution CI must validate these changes; the new
+System binding also needs formatting before final acceptance.

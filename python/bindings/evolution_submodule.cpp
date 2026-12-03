@@ -26,6 +26,7 @@
  *  @brief Register evolution interfaces with the Python extension.
  */
 
+#include <tuple>
 #include <vector>
 
 #include "evolution/continuous_time_approximate_evolver.hpp"
@@ -34,6 +35,7 @@
 #include "evolution/discrete_time_evolver.hpp"
 #include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "evolution/enclosure_recombiner.hpp"
+#include "evolution/first_order_pde.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_discrete_time_approximate_evolver.hpp"
 #include "evolution/hybrid_discrete_time_evolver.hpp"
@@ -450,7 +452,39 @@ Void export_hybrid_discrete_evolution(pybind11::module& module) {
         .def("orbit", &Validated::orbit);
 }
 
+template<class PR>
+Void export_first_order_pde_solution(pybind11::module& module, const char* solution_name, const char* grid_name) {
+    using Solution = FirstOrderPDESolution<PR>;
+    using Grid = Tensor<3, Vector<FloatBounds<PR>>>;
+    pybind11::class_<Grid>(module, grid_name)
+        .def("size", [](const Grid& grid, SizeType axis) {
+            if (axis >= 3u)
+                throw pybind11::index_error("PDE grid axis out of range");
+            return grid.size(axis);
+        })
+        .def_property_readonly("shape", [](const Grid& grid) {
+            return pybind11::make_tuple(grid.size(0), grid.size(1), grid.size(2));
+        })
+        .def("__getitem__", [](const Grid& grid, const std::tuple<SizeType, SizeType, SizeType>& index) {
+            const auto [i, j, k] = index;
+            if (i >= grid.size(0) || j >= grid.size(1) || k >= grid.size(2))
+                throw pybind11::index_error("PDE grid index out of range");
+            return Vector<FloatBounds<PR>>(grid[Array<SizeType>{i, j, k}]);
+        });
+    pybind11::class_<Solution>(module, solution_name)
+        .def_readonly("h", &Solution::h)
+        .def_readonly("tau", &Solution::tau)
+        .def_readonly("error", &Solution::error)
+        .def_property_readonly("uts", [](const Solution& solution) -> const Grid& {
+            return solution.uts;
+        }, pybind11::return_value_policy::reference_internal);
+    module.def("first_order_pde", &first_order_pde<PR>,
+               pybind11::arg("pde"), pybind11::arg("initial_profile"), pybind11::arg("precision"));
+}
+
 Void evolution_submodule(pybind11::module& module) {
+    export_first_order_pde_solution<DoublePrecision>(module, "FirstOrderPDESolutionDP", "FirstOrderPDEGridDP");
+    export_first_order_pde_solution<MultiplePrecision>(module, "FirstOrderPDESolutionMP", "FirstOrderPDEGridMP");
     export_labelled_drawable_2d_interface(module);
     pybind11::class_<ApproximateTag>(module, "ApproximateTag");
     pybind11::class_<ValidatedTag>(module, "ValidatedTag");

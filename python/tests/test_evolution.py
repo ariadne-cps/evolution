@@ -242,7 +242,18 @@ def test_discrete_inclusion_and_hybrid_access():
     assert len(hybrid_validated.orbit(initial, termination, a.Semantics.UPPER).final()) > 0
 
 
+def test_first_order_pde_binding_access():
+    # The installed tutorial exercises the solver; do not duplicate
+    # the numerical PDE regression in Python.
+    for name in ("FirstOrderPDE", "FirstOrderPDESolutionDP",
+                 "FirstOrderPDESolutionMP", "FirstOrderPDEGridDP",
+                 "FirstOrderPDEGridMP", "first_order_pde"):
+        assert hasattr(a, name), f"Missing PDE binding: {name}"
+    assert callable(a.first_order_pde)
+
+
 if __name__ == "__main__":
+    test_first_order_pde_binding_access()
     test_evolution_bindings()
     test_paradigm_contracts()
     test_difference_algebraic_equation_configuration()

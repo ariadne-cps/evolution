@@ -8,6 +8,8 @@ capability matrix. It overrides every inconsistent proposal, interpretation,
 or incomplete experiment recorded in this version history. No evolver may
 silently redefine these semantics.**
 
+**Binding scope limit — original numerical capability (user reaffirmed 3 December 2026).** Functional closure means parity with the cases actually handled by the original algorithms on `main`, generalized only as required for the declared time, constant-parameter and input representations. It does NOT mean solving every mathematical situation in this checklist. Before any production change or new capability regression, identify the exact original implementation path and the case it actually certifies under the relevant semantics. If the original method abstains for insufficient evidence, preserve that legitimate abstention; do not develop a stronger solver, new certificate, or additional case coverage to eliminate it. The situation matrix is a correctness checklist, not a feature-expansion backlog. If no corresponding original capability exists, stop work on that case unless the user explicitly expands scope. A demonstrated violation of the agreed mathematical contract (including possible masking of a LOWER transition; exact ties remain legal) may be corrected, but is not authorization to increase numerical power. Close families once parity, correctness and required CI are established; do not prolong the audit to pursue optional precision improvements.
+
 ### Mathematical definitions (both are rigorous OUTER enclosures)
 
 Let `R` be the actual reachable set, `S_U` an admissible superset of

@@ -54,11 +54,23 @@ class ListSet;
 template<class X>
 class Point;
 
+/** @brief Grid represents discrete and continuous orbit collections for hybrid systems. */
+class Grid;
+/** @brief GridCell represents discrete and continuous orbit collections for hybrid systems. */
+class GridCell;
+/** @brief BinaryTreePaving represents discrete and continuous orbit collections for hybrid systems. */
+class BinaryTreePaving;
+/** @brief HybridGrid represents discrete and continuous orbit collections for hybrid systems. */
+class HybridGrid;
+/** @brief HybridGridCell represents discrete and continuous orbit collections for hybrid systems. */
+class HybridGridCell;
+/** @brief HybridPaving represents discrete and continuous orbit collections for hybrid systems. */
+class HybridPaving;
 /** @brief HybridTime represents discrete and continuous orbit collections for hybrid systems. */
 class HybridTime;
 
-/** @brief HybridAutomatonInterface represents discrete and continuous orbit collections for hybrid systems. */
-class HybridAutomatonInterface;
+/** @brief ContinuousTimeHybridAutomatonInterface represents discrete and continuous orbit collections for hybrid systems. */
+class ContinuousTimeHybridAutomatonInterface;
 
 /** @brief DiscreteLocation represents discrete and continuous orbit collections for hybrid systems. */
 class DiscreteLocation;
@@ -116,7 +128,7 @@ class Orbit<Vector<HybridApproximatePoint>>
 };
 
 /** @brief Perform the specified evolution operation. */
-Orbit<HybridApproximatePoint> extend_auxiliary(const Orbit<HybridApproximatePoint>& horb, const HybridAutomatonInterface& ha);
+Orbit<HybridApproximatePoint> extend_auxiliary(const Orbit<HybridApproximatePoint>& horb, const ContinuousTimeHybridAutomatonInterface& ha);
 
 template<>
 OutputStream&

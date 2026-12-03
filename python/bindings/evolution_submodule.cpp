@@ -281,11 +281,12 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def(pybind11::init<const HybridTime&>())
         .def(pybind11::init<Real, Integer>())
         .def(pybind11::init([](Real maximum_time, Integer maximum_steps, const std::vector<DiscreteEvent>& events) {
-            Set<DiscreteEvent> terminating_events;
-            for (const auto& event: events)
-                terminating_events.insert(event);
-            return HybridTerminationCriterion(maximum_time, maximum_steps, terminating_events);
-        }), pybind11::arg("maximum_time"), pybind11::arg("maximum_steps"), pybind11::arg("terminating_events"))
+                 Set<DiscreteEvent> terminating_events;
+                 for (const auto& event: events)
+                     terminating_events.insert(event);
+                 return HybridTerminationCriterion(maximum_time, maximum_steps, terminating_events);
+             }),
+             pybind11::arg("maximum_time"), pybind11::arg("maximum_steps"), pybind11::arg("terminating_events"))
         .def("maximum_time", &HybridTerminationCriterion::maximum_time)
         .def("maximum_steps", &HybridTerminationCriterion::maximum_steps)
         .def("terminating_events", [](const HybridTerminationCriterion& criterion) {
@@ -331,11 +332,8 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("__getitem__", [](const HybridEnclosureList& enclosures, SizeType index) -> const HybridEnclosure& {
             if (index >= enclosures.size())
                 throw pybind11::index_error();
-            return enclosures[index];
-        }, reference_internal)
-        .def("__iter__", [](const HybridEnclosureList& enclosures) {
-            return pybind11::make_iterator(enclosures.begin(), enclosures.end());
-        }, pybind11::keep_alive<0, 1>());
+            return enclosures[index]; }, reference_internal)
+        .def("__iter__", [](const HybridEnclosureList& enclosures) { return pybind11::make_iterator(enclosures.begin(), enclosures.end()); }, pybind11::keep_alive<0, 1>());
     pybind11::class_<ValidatedOrbit>(module, "HybridEnclosureOrbit")
         .def("initial", &ValidatedOrbit::initial, reference_internal)
         .def("reach", &ValidatedOrbit::reach, reference_internal)
@@ -346,9 +344,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
     pybind11::class_<HybridInterpolatedCurve>(module, "HybridInterpolatedCurve")
         .def("location", [](const HybridInterpolatedCurve& curve) { return curve.location(); })
         .def("space", [](const HybridInterpolatedCurve& curve) { return curve.space(); })
-        .def("euclidean_set", [](const HybridInterpolatedCurve& curve) -> const InterpolatedCurve& {
-            return curve.euclidean_set();
-        }, reference_internal);
+        .def("euclidean_set", [](const HybridInterpolatedCurve& curve) -> const InterpolatedCurve& { return curve.euclidean_set(); }, reference_internal);
     pybind11::class_<ApproximateOrbit>(module, "HybridApproximatePointOrbit")
         .def("size", &ApproximateOrbit::size)
         .def("__len__", &ApproximateOrbit::size)
@@ -391,17 +387,11 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def(pybind11::init<const ContinuousTimeHybridAutomaton&>())
         .def("configuration", [](Validated& evolver) -> ValidatedConfiguration& { return evolver.configuration(); }, reference_internal)
         .def("set_integrator", [](Validated& evolver, const IntegratorInterface& integrator) { evolver.set_integrator(integrator); })
-        .def("set_integrator", [](Validated& evolver, const IntegratorBase& integrator, const InputApproximation& reach, const InputApproximation& endpoint) {
-            evolver.set_integrator(integrator, reach, endpoint);
-        })
+        .def("set_integrator", [](Validated& evolver, const IntegratorBase& integrator, const InputApproximation& reach, const InputApproximation& endpoint) { evolver.set_integrator(integrator, reach, endpoint); })
         .def("set_integrator", [](Validated& evolver, const FirstOrderMultifunctionIntegrator& integrator) { evolver.set_integrator(integrator); })
         .def("enclosure", [](const Validated& evolver, const HybridExactBox& initial) { return evolver.enclosure(initial); })
-        .def("orbit", [](const Validated& evolver, const HybridExactBox& initial, const HybridTerminationCriterion& termination, Semantics semantics) {
-            return evolver.orbit(initial, termination, semantics);
-        })
-        .def("orbit", [](const Validated& evolver, const HybridEnclosure& initial, const HybridTerminationCriterion& termination, Semantics semantics) {
-            return evolver.orbit(initial, termination, semantics);
-        });
+        .def("orbit", [](const Validated& evolver, const HybridExactBox& initial, const HybridTerminationCriterion& termination, Semantics semantics) { return evolver.orbit(initial, termination, semantics); })
+        .def("orbit", [](const Validated& evolver, const HybridEnclosure& initial, const HybridTerminationCriterion& termination, Semantics semantics) { return evolver.orbit(initial, termination, semantics); });
 }
 
 Void export_hybrid_discrete_evolution(pybind11::module& module) {
@@ -475,9 +465,7 @@ Void export_first_order_pde_solution(pybind11::module& module, const char* solut
         .def_readonly("h", &Solution::h)
         .def_readonly("tau", &Solution::tau)
         .def_readonly("error", &Solution::error)
-        .def_property_readonly("uts", [](const Solution& solution) -> const Grid& {
-            return solution.uts;
-        }, pybind11::return_value_policy::reference_internal);
+        .def_property_readonly("uts", [](const Solution& solution) -> const Grid& { return solution.uts; }, pybind11::return_value_policy::reference_internal);
     module.def("first_order_pde", &first_order_pde<PR>,
                pybind11::arg("pde"), pybind11::arg("initial_profile"), pybind11::arg("precision"));
 }

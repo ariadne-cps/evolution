@@ -344,6 +344,73 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
         }
     }
 
+    void test_lower_urgent_order_must_be_certified() {
+        // x'=1, gamma_first=1/64, gamma_second=p.
+        // If p straddles 1/64, either event can mask the other.
+        // No independently restricted outer parameter slice proves
+        // that a particular first reset contains the incoming witness.
+        const DiscreteEvent first("first"), second("second");
+        for (bool timed: {false, true})
+            for (bool tree: {false, true})
+                for (Nat order: {0u, 1u, 2u, 3u}) {
+                    // Unknown order, first strictly earlier, second
+                    // strictly earlier, and certified exact equality.
+                    const Real lower = order == 1u ? Real(5 / 256_q)
+                                     : order == 3u ? Real(1 / 64_q)
+                                                   : Real(1 / 128_q);
+                    const Real upper = order == 2u ? Real(3 / 256_q)
+                                     : order == 3u ? Real(1 / 64_q)
+                                                   : Real(3 / 128_q);
+                    const RealVariablesBox parameters({lower <= p <= upper});
+                    ContinuousTimeHybridAutomaton system;
+                    if (timed) {
+                        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, parameters, t));
+                        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters, t));
+                        system.new_mode(middle, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters, t));
+                        system.new_transition(source, first, target, {next(x) = x + 2},
+                                              t >= Real(1 / 64_q), EventKind::URGENT);
+                        system.new_transition(source, second, middle, {next(x) = x + 4},
+                                              t >= p, EventKind::URGENT);
+                    } else {
+                        system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 1}, parameters));
+                        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters));
+                        system.new_mode(middle, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}, parameters));
+                        system.new_transition(source, first, target, {next(x) = x + 2},
+                                              x >= Real(1 / 64_q), EventKind::URGENT);
+                        system.new_transition(source, second, middle, {next(x) = x + 4},
+                                              x >= p, EventKind::URGENT);
+                    }
+                    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+                    configure(evolver, tree);
+                    evolver.ALLOW_CREEP = false;
+                    evolver.configuration().set_enable_reconditioning(false);
+                    const auto seed = initial(evolver);
+                    for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        const auto orbit = evolver.orbit(seed, HybridTime(0.125_x, 1), semantics);
+                        const bool expect_first = order == 1u || order == 3u ||
+                            (order == 0u && semantics == Semantics::UPPER);
+                        const bool expect_second = order == 2u || order == 3u ||
+                            (order == 0u && semantics == Semantics::UPPER);
+                        bool found_first = false, found_second = false;
+                        for (const auto& final: orbit.final()) {
+                            const bool is_first = final.location() == target;
+                            ARIADNE_TESTING_PROVE(is_first || final.location() == middle);
+                            ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], is_first ? first : second);
+                            found_first = found_first || is_first;
+                            found_second = found_second || !is_first;
+                            binding(final);
+                            zero(final.state_function()[0u] - final.time_function() - (is_first ? 2 : 4));
+                            zero(final.dwell_time_function());
+                        }
+                        ARIADNE_TESTING_EXPECT_EQUAL(found_first, expect_first);
+                        ARIADNE_TESTING_EXPECT_EQUAL(found_second, expect_second);
+                        if (!expect_first && !expect_second)
+                            ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 0u);
+                    }
+                }
+    }
+
     void test_lower_joint_clock_parameter_guard() {
         // Both the external clock and fixed physical parameters occur in
         // the same flow. The guard and reset must preserve the time-state
@@ -858,6 +925,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_inactive_clocked_events_preserve_correlated_flow);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_certified_crossing_during_clocked_step);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_crossing_with_competing_urgent_guard);
+    ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_urgent_order_must_be_certified);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_joint_clock_parameter_guard);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_guard_depending_on_clock_and_parameter);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_urgent_at_closed_step_endpoint);

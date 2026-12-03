@@ -31,11 +31,11 @@
 #include <stdexcept>
 
 #include "continuous_integration.hpp"
-#include "function/function.hpp"
-#include "set/function_set.hpp"
 #include "evolution/hybrid_set.hpp"
-#include "logging/logging.hpp"
+#include "function/function.hpp"
 #include "hybrid_transition_handlers.hpp"
+#include "logging/logging.hpp"
+#include "set/function_set.hpp"
 
 #include "equation-solving/equation_solver.hpp"
 
@@ -52,7 +52,7 @@ ValidatedVectorMultivariateFunctionPatch chart_at(
     const ValidatedScalarMultivariateFunctionPatch& elapsed) {
     return compose(flow, join(initial_arguments, elapsed));
 }
-}
+} // namespace
 
 EffectiveVectorMultivariateFunction clocked_crossing_field(
     const EffectiveVectorMultivariateFunction& field,
@@ -366,7 +366,7 @@ bool certify_tube_first_contact(
                 crossing.guard_function - other.guard_function,
                 crossing.source_arguments);
             const bool closed_contact = other.event_kind == EventKind::INVARIANT ||
-                (crossing.event_kind == EventKind::URGENT && other.event_kind == EventKind::URGENT);
+                                        (crossing.event_kind == EventKind::URGENT && other.event_kind == EventKind::URGENT);
             safe = closed_contact
                      ? definitely(separation.lower_bound() >= 0)
                      : definitely(separation.lower_bound() > 0);

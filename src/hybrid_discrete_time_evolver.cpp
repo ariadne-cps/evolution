@@ -71,7 +71,6 @@ List<HybridDiscreteTimePlannedBranch> certified_lower_branches(
     return certified;
 }
 
-
 } // namespace
 
 HybridDiscreteTimeTerminationCriterion::HybridDiscreteTimeTerminationCriterion(

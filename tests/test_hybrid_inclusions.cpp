@@ -543,7 +543,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(box_final.location() == q);
         ARIADNE_TESTING_PROVE(box_final.previous_events().empty());
         ARIADNE_TESTING_PROVE(subset(
-            ExactBoxType({{-0.25_x, 0.25_x}}),
+            ExactBoxType({
+                {-0.25_x, 0.25_x}
+        }),
             cast_exact_box(box_final.state_bounding_box())));
         ARIADNE_TESTING_PROVE(subset(
             cast_exact_interval(box_final.time_range()),
@@ -762,7 +764,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
             // A source strictly below the guard does NOT prove that
             // the complete following tube stays below it.
             ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(near_crossing,
-                                                        HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
+                                                        HybridTime(0.125_x, 1), Semantics::LOWER))
+                                             .final()
+                                             .size(),
+                                         0u);
             // An initial slice at t=0 requires no flow certificate.
             // Active blockers still prevent uncertified positive-time flow.
             const auto active_zero = evolver.orbit(
@@ -839,7 +844,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
         }),
             ExactBoxType({{0, 0}}));
         ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, HybridTime(0.125_x, 2),
-                                                    Semantics::LOWER)).final().size(), 0u);
+                                                    Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
 
         // An IMPACT guard being true is not a direction witness.
         // Reuse the same full-source initial state, but no fabricated
@@ -854,7 +862,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
         impact_evolver.set_integrator(
             base, ZeroApproximation(), ConstantApproximation());
         ARIADNE_TESTING_EXPECT_EQUAL((impact_evolver.orbit(initial, HybridTime(0.125_x, 2),
-                                                           Semantics::LOWER)).final().size(), 0u);
+                                                           Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
     }
 
     Void test_lower_inclusion_certified_reset_beside_uncertain_progress() {
@@ -1028,7 +1039,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(final.time_range().lower_bound().raw().get_d(), 0.0);
                 ARIADNE_TESTING_EXPECT_EQUAL(final.time_range().upper_bound().raw().get_d(), 0.0);
                 ARIADNE_TESTING_PROVE(subset(ExactIntervalType(1.875_x, 2.125_x),
-                                              cast_exact_interval(final.state_bounding_box()[0u])));
+                                             cast_exact_interval(final.state_bounding_box()[0u])));
                 const auto upper = evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::UPPER);
                 bool has_optional = false, has_urgent = false;
                 for (const auto& candidate: upper.final()) {
@@ -1047,7 +1058,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
         const RealVariable x("x"), u("u");
         const TimeVariable t;
         const DiscreteEvent jump("jump"), blocker("blocker");
-        const auto initial = HybridExactBox(source, RealSpace({x}),
+        const auto initial = HybridExactBox(source, RealSpace({
+                                                        x
+        }),
                                             ExactBoxType({{-0.125_x, 0.125_x}}));
         TaylorPicardIntegrator base(step_maximum_error = 1e-6);
         for (Nat producer: {0u, 1u, 2u})
@@ -1058,10 +1071,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
                     else if (producer == 1u)
                         system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                            {dot(x) = 0}, RealVariablesBox(), t));
+                                                    {dot(x) = 0}, RealVariablesBox(), t));
                     else
                         system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                            {dot(x) = u}, RealVariablesBox({0 <= u <= 0})));
+                                                    {dot(x) = u}, RealVariablesBox({0 <= u <= 0})));
                     system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
                     system.new_mode(competitor, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
                     system.new_transition(source, jump, target, {next(x) = x + 2}, x + 1 >= 0, kind);
@@ -1098,7 +1111,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                 continue;
                             found = true;
                             ARIADNE_TESTING_PROVE(subset(ExactIntervalType(1.875_x, 2.125_x),
-                                                          cast_exact_interval(final.state_bounding_box()[0u])));
+                                                         cast_exact_interval(final.state_bounding_box()[0u])));
                             ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), seed.parameter_domain());
                         }
                         ARIADNE_TESTING_PROVE(found);
@@ -1196,18 +1209,19 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 for (bool tree: {false, true}) {
                     ContinuousTimeHybridAutomaton system;
                     const RealVariablesBox parameters = timed
-                      ? RealVariablesBox({1 <= p <= 2}) : RealVariablesBox();
+                                                          ? RealVariablesBox({1 <= p <= 2})
+                                                          : RealVariablesBox();
                     if (timed)
                         system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                            {dot(x) = p + u + t}, inputs, parameters, t));
+                                                    {dot(x) = p + u + t}, inputs, parameters, t));
                     else
                         system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                            {dot(x) = 1 + u}, inputs));
+                                                    {dot(x) = 1 + u}, inputs));
                     system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                        {dot(x) = 0}, parameters,
-                        timed ? std::optional<RealVariable>(t) : std::nullopt));
+                                                {dot(x) = 0}, parameters,
+                                                timed ? std::optional<RealVariable>(t) : std::nullopt));
                     system.new_transition(source, event, target,
-                        {next(x) = x + 2}, x >= Real(0.015625_x), EventKind::IMPACT);
+                                          {next(x) = x + 2}, x >= Real(0.015625_x), EventKind::IMPACT);
 
                     HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                     if (boxes)
@@ -1222,7 +1236,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
 
                     const auto initial = evolver.enclosure(HybridExactBox(
-                        source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                        source, RealSpace({
+                                    x
+                    }),
+                        ExactBoxType({{0, 0}})));
                     const auto orbit = evolver.orbit(
                         initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
@@ -1244,7 +1261,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ARIADNE_TESTING_PROVE(subset(
                             ExactIntervalType(1, 2),
                             cast_exact_interval(continuous.constant_parameter_function(1u)
-                                                    .get(0u).range())));
+                                                    .get(0u)
+                                                    .range())));
                     }
                     // A structured method retains INPUT axes, whereas a
                     // rigorous box integrator may use independent ERROR
@@ -1270,15 +1288,21 @@ class TestHybridInclusions : public Testing::ContextFixture {
         // certified, even though an UPPER IMPACT candidate may exist.
         ContinuousTimeHybridAutomaton undecidable;
         undecidable.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-            {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+                                         {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
         undecidable.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
         undecidable.new_transition(source, event, target,
-            {next(x) = x + 2}, x >= 0, EventKind::IMPACT);
+                                   {next(x) = x + 2}, x >= 0, EventKind::IMPACT);
         HybridContinuousTimeEvolver<ValidatedTag> rejected(undecidable);
         rejected.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
                                 ZeroApproximation(), ConstantApproximation());
-        ARIADNE_TESTING_EXPECT_EQUAL((rejected.orbit(HybridExactBox(source, RealSpace({x}),
-                ExactBoxType({{0, 0}})), HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL((rejected.orbit(HybridExactBox(source, RealSpace({
+                                                                                x
+        }),
+                                                                    ExactBoxType({{0, 0}})),
+                                                     HybridTime(0.125_x, 1), Semantics::LOWER))
+                                         .final()
+                                         .size(),
+                                     0u);
     }
 
     Void test_lower_certified_first_contact_precedes_later_blockers() {
@@ -1300,15 +1324,15 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ContinuousTimeHybridAutomaton system;
                         if (inclusion)
                             system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                                RealVariablesBox(), t));
+                                                        {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                        RealVariablesBox(), t));
                         else
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 1}, RealVariablesBox(), t));
+                                                        {dot(x) = 1}, RealVariablesBox(), t));
                         system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                            {dot(x) = 0}, RealVariablesBox(), t));
+                                                    {dot(x) = 0}, RealVariablesBox(), t));
                         system.new_mode(late_target, OrdinaryDifferentialAlgebraicEquation(
-                            {dot(x) = 0}, RealVariablesBox(), t));
+                                                         {dot(x) = 0}, RealVariablesBox(), t));
                         system.new_transition(source, first, target, {next(x) = x + 2},
                                               x >= Real(0.015625_x), first_kind);
                         if (later_kind == EventKind::PROGRESS)
@@ -1331,7 +1355,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         if (tree)
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                         const auto initial = evolver.enclosure(HybridExactBox(
-                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                            source, RealSpace({
+                                        x
+                        }),
+                            ExactBoxType({{0, 0}})));
                         const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
                         const auto& final = orbit.final()[0u];
@@ -1356,15 +1383,15 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 ContinuousTimeHybridAutomaton simultaneous;
                 if (inclusion)
                     simultaneous.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                        {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                        RealVariablesBox(), t));
+                                                      {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                      RealVariablesBox(), t));
                 else
                     simultaneous.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                        {dot(x) = 1}, RealVariablesBox(), t));
+                                                      {dot(x) = 1}, RealVariablesBox(), t));
                 simultaneous.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                    {dot(x) = 0}, RealVariablesBox(), t));
+                                                  {dot(x) = 0}, RealVariablesBox(), t));
                 simultaneous.new_mode(late_target, OrdinaryDifferentialAlgebraicEquation(
-                    {dot(x) = 0}, RealVariablesBox(), t));
+                                                       {dot(x) = 0}, RealVariablesBox(), t));
                 simultaneous.new_transition(source, first, target, {next(x) = x + 2},
                                             x >= Real(0.015625_x), EventKind::URGENT);
                 simultaneous.new_transition(source, later, late_target, {next(x) = x + 4},
@@ -1380,7 +1407,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 evolver.configuration().set_maximum_step_size(0.03125);
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-                const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
+                const auto initial = HybridExactBox(source, RealSpace({
+                                                                x
+                }),
+                                                    ExactBoxType({{0, 0}}));
                 {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
@@ -1393,13 +1423,13 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         found_first = found_first || first_branch;
                         found_other = found_other || !first_branch;
                         const ExactIntervalType expected = first_branch
-                            ? ExactIntervalType(2.015625_x, 2.015625_x)
-                            : ExactIntervalType(4.015625_x, 4.015625_x);
+                                                             ? ExactIntervalType(2.015625_x, 2.015625_x)
+                                                             : ExactIntervalType(4.015625_x, 4.015625_x);
                         ARIADNE_TESTING_PROVE(subset(expected, cast_exact_interval(final.state_bounding_box()[0u])));
                         ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.015625_x, 0.015625_x),
-                                                   cast_exact_interval(final.time_range())));
+                                                     cast_exact_interval(final.time_range())));
                         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
-                                                   ExactIntervalType(0, 0.03125_x)));
+                                                     ExactIntervalType(0, 0.03125_x)));
                     }
                     ARIADNE_TESTING_PROVE(found_first && found_other);
                 }
@@ -1423,24 +1453,27 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         const bool inclusion = form != 0u;
                         const bool boxes = form == 2u;
                         const RealVariablesBox physical = parameters
-                            ? RealVariablesBox({2 <= p <= 3}) : RealVariablesBox();
+                                                            ? RealVariablesBox({2 <= p <= 3})
+                                                            : RealVariablesBox();
                         const RealExpression drift = parameters ? RealExpression(p + t) : RealExpression(1);
                         const RealExpression boundary = parameters
-                            ? RealExpression(t + p / 256) : RealExpression(1 / 64_q);
+                                                          ? RealExpression(t + p / 256)
+                                                          : RealExpression(1 / 64_q);
                         const RealExpression reset_value = parameters
-                            ? RealExpression(x - t - p / 256 + 2) : RealExpression(x + 2);
+                                                             ? RealExpression(x - t - p / 256 + 2)
+                                                             : RealExpression(x + 2);
 
                         ContinuousTimeHybridAutomaton system;
                         if (inclusion)
                             system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                {dot(x) = drift + u},
-                                RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                                physical, t));
+                                                        {dot(x) = drift + u},
+                                                        RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                        physical, t));
                         else
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = drift}, physical, t));
+                                                        {dot(x) = drift}, physical, t));
                         system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                            {dot(x) = 0}, physical, t));
+                                                    {dot(x) = 0}, physical, t));
                         system.new_invariant(source, x <= boundary, invariant);
                         system.new_transition(source, first, target,
                                               {next(x) = reset_value}, x >= boundary, kind);
@@ -1459,7 +1492,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
 
                         const auto initial = evolver.enclosure(HybridExactBox(
-                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                            source, RealSpace({
+                                        x
+                        }),
+                            ExactBoxType({{0, 0}})));
                         const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                         // Numerical enclosure bounds may fail to prove
                         // nonstrict guard/invariant separation at a coincident
@@ -1478,8 +1514,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
                         ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first);
                         const ExactIntervalType expected = parameters
-                            ? ExactIntervalType(2, 2)
-                            : ExactIntervalType(2.015625_x, 2.015625_x);
+                                                             ? ExactIntervalType(2, 2)
+                                                             : ExactIntervalType(2.015625_x, 2.015625_x);
                         ARIADNE_TESTING_PROVE(subset(
                             expected, cast_exact_interval(final.state_bounding_box()[0u])));
                         ARIADNE_TESTING_PROVE(subset(
@@ -1490,7 +1526,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             ARIADNE_TESTING_PROVE(subset(
                                 ExactIntervalType(2, 3),
                                 cast_exact_interval(final.continuous_set()
-                                    .constant_parameter_function(1u).get(0u).range())));
+                                                        .constant_parameter_function(1u)
+                                                        .get(0u)
+                                                        .range())));
                         }
                         ARIADNE_TESTING_PROVE(initial.previous_events().empty());
                     }
@@ -1505,15 +1543,15 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 ContinuousTimeHybridAutomaton system;
                 if (inclusion)
                     system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                        {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                        RealVariablesBox(), t));
+                                                {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                RealVariablesBox(), t));
                 else
                     system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                        {dot(x) = 1}, RealVariablesBox(), t));
+                                                {dot(x) = 1}, RealVariablesBox(), t));
                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                    {dot(x) = 0}, RealVariablesBox(), t));
+                                            {dot(x) = 0}, RealVariablesBox(), t));
                 system.new_mode(competitor_target, OrdinaryDifferentialAlgebraicEquation(
-                    {dot(x) = 0}, RealVariablesBox(), t));
+                                                       {dot(x) = 0}, RealVariablesBox(), t));
                 system.new_invariant(source, x <= Real(1 / 64_q), invariant);
                 system.new_transition(source, first, target, {next(x) = x + 2},
                                       x >= Real(1 / 64_q), EventKind::URGENT);
@@ -1531,7 +1569,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 evolver.configuration().set_maximum_step_size(0.03125);
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-                const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
+                const auto initial = HybridExactBox(source, RealSpace({
+                                                                x
+                }),
+                                                    ExactBoxType({{0, 0}}));
                 {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                     ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
@@ -1544,13 +1585,13 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         found_first = found_first || first_branch;
                         found_other = found_other || !first_branch;
                         const ExactIntervalType expected = first_branch
-                            ? ExactIntervalType(2.015625_x, 2.015625_x)
-                            : ExactIntervalType(4.015625_x, 4.015625_x);
+                                                             ? ExactIntervalType(2.015625_x, 2.015625_x)
+                                                             : ExactIntervalType(4.015625_x, 4.015625_x);
                         ARIADNE_TESTING_PROVE(subset(expected, cast_exact_interval(final.state_bounding_box()[0u])));
                         ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.015625_x, 0.015625_x),
-                                                   cast_exact_interval(final.time_range())));
+                                                     cast_exact_interval(final.time_range())));
                         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
-                                                   ExactIntervalType(0, 0.03125_x)));
+                                                     ExactIntervalType(0, 0.03125_x)));
                     }
                     ARIADNE_TESTING_PROVE(found_first && found_other);
                 }
@@ -1574,25 +1615,29 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         const bool inclusion = form != 0u;
                         const bool boxes = form == 2u;
                         const RealVariablesBox physical = parameters
-                            ? RealVariablesBox({2 <= p <= 3}) : RealVariablesBox();
+                                                            ? RealVariablesBox({2 <= p <= 3})
+                                                            : RealVariablesBox();
                         const RealExpression drift = parameters ? RealExpression(p + t) : RealExpression(1);
                         const RealExpression first_boundary = parameters
-                            ? RealExpression(t + p / 256) : RealExpression(1 / 64_q);
+                                                                ? RealExpression(t + p / 256)
+                                                                : RealExpression(1 / 64_q);
                         const RealExpression later_boundary = parameters
-                            ? RealExpression(t + p / 128) : RealExpression(3 / 128_q);
+                                                                ? RealExpression(t + p / 128)
+                                                                : RealExpression(3 / 128_q);
                         const RealExpression reset_value = parameters
-                            ? RealExpression(x - t - p / 256 + 2) : RealExpression(x + 2);
+                                                             ? RealExpression(x - t - p / 256 + 2)
+                                                             : RealExpression(x + 2);
                         ContinuousTimeHybridAutomaton system;
                         if (inclusion)
                             system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                {dot(x) = drift + u},
-                                RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                                physical, t));
+                                                        {dot(x) = drift + u},
+                                                        RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                        physical, t));
                         else
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = drift}, physical, t));
+                                                        {dot(x) = drift}, physical, t));
                         system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                            {dot(x) = 0}, physical, t));
+                                                    {dot(x) = 0}, physical, t));
                         system.new_invariant(source, x <= later_boundary, invariant);
                         system.new_transition(source, first, target,
                                               {next(x) = reset_value},
@@ -1612,7 +1657,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
 
                         const auto initial = evolver.enclosure(HybridExactBox(
-                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                            source, RealSpace({
+                                        x
+                        }),
+                            ExactBoxType({{0, 0}})));
                         const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER);
                         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
                         const auto& final = orbit.final()[0u];
@@ -1620,8 +1668,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
                         ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], first);
                         const ExactIntervalType expected = parameters
-                            ? ExactIntervalType(2, 2)
-                            : ExactIntervalType(2.015625_x, 2.015625_x);
+                                                             ? ExactIntervalType(2, 2)
+                                                             : ExactIntervalType(2.015625_x, 2.015625_x);
                         ARIADNE_TESTING_PROVE(subset(
                             expected, cast_exact_interval(final.state_bounding_box()[0u])));
                         ARIADNE_TESTING_PROVE(subset(
@@ -1632,7 +1680,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             ARIADNE_TESTING_PROVE(subset(
                                 ExactIntervalType(2, 3),
                                 cast_exact_interval(final.continuous_set()
-                                    .constant_parameter_function(1u).get(0u).range())));
+                                                        .constant_parameter_function(1u)
+                                                        .get(0u)
+                                                        .range())));
                         }
                         ARIADNE_TESTING_PROVE(initial.previous_events().empty());
                     }
@@ -1649,14 +1699,14 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 ContinuousTimeHybridAutomaton system;
                 if (inclusion)
                     system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                        {dot(x) = p + t + u},
-                        RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                        physical, t));
+                                                {dot(x) = p + t + u},
+                                                RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                physical, t));
                 else
                     system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                        {dot(x) = p + t}, physical, t));
+                                                {dot(x) = p + t}, physical, t));
                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                    {dot(x) = 0}, physical, t));
+                                            {dot(x) = 0}, physical, t));
                 system.new_invariant(source, x <= t + p / 512, invariant);
                 system.new_transition(source, first, target,
                                       {next(x) = x - t - p / 256 + 2},
@@ -1672,7 +1722,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 evolver.configuration().set_maximum_step_size(0.03125);
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-                const auto initial = HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}}));
+                const auto initial = HybridExactBox(source, RealSpace({
+                                                                x
+                }),
+                                                    ExactBoxType({{0, 0}}));
                 if (inclusion)
                     ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                 else {
@@ -1750,7 +1803,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                                                                    x
             }),
                                                                        ExactBoxType({{0, 0}})),
-                                                        HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
+                                                        HybridTime(0.125_x, 1), Semantics::LOWER))
+                                             .final()
+                                             .size(),
+                                         0u);
         }
     }
 
@@ -1804,7 +1860,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     // either actual incoming witness, not necessarily both.
                     const auto state_seed = [&](ExactIntervalType interval) {
                         return evolver.enclosure(HybridExactBox(source, RealSpace({x}),
-                                                               ExactBoxType({interval})));
+                                                                ExactBoxType({interval})));
                     };
                     const auto early_state = evolver.orbit(
                         state_seed(ExactIntervalType(0.015625_x, 0.015625_x)),
@@ -1877,7 +1933,6 @@ class TestHybridInclusions : public Testing::ContextFixture {
             }
     }
 
-
     Void test_native_and_clocked_first_contact_prefix_parity() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), u("u");
@@ -1898,24 +1953,24 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             const RealVariablesBox singleton({0 <= u <= 0});
                             if (clocked)
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + u}, singleton, RealVariablesBox(), t));
+                                                            {dot(x) = 1 + u}, singleton, RealVariablesBox(), t));
                             else
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + u}, singleton));
+                                                            {dot(x) = 1 + u}, singleton));
                         } else if (clocked) {
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 1}, RealVariablesBox(), t));
+                                                        {dot(x) = 1}, RealVariablesBox(), t));
                         } else {
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 1}));
+                                                        {dot(x) = 1}));
                         }
                         if (crossing) {
                             if (clocked)
                                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 0}, RealVariablesBox(), t));
+                                                            {dot(x) = 0}, RealVariablesBox(), t));
                             else
                                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 0}));
+                                                            {dot(x) = 0}));
                             system.new_transition(source, event, target, {next(x) = x + 2},
                                                   x >= Real(0.015625_x), EventKind::URGENT);
                         } else {
@@ -1933,10 +1988,13 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         if (tree)
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                         const auto initial = evolver.enclosure(HybridExactBox(
-                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                            source, RealSpace({
+                                        x
+                        }),
+                            ExactBoxType({{0, 0}})));
                         const auto orbit = evolver.orbit(initial,
-                            HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
-                            semantics);
+                                                         HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
+                                                         semantics);
 
                         // Strong positive witnessed result on both algorithms:
                         // a failed certificate is not silently hidden by
@@ -2003,7 +2061,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 if (tree)
                     evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                 const auto initial = evolver.enclosure(HybridExactBox(
-                    source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                    source, RealSpace({
+                                x
+                }),
+                    ExactBoxType({{0, 0}})));
                 for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
                     const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 1), semantics);
                     bool has_first_entry = false;
@@ -2022,9 +2083,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         const auto time_error = final.time_function() - parameter;
                         const auto state_error = final.state_function()[0u] - parameter - 2;
                         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(time_error.range()),
-                            ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                                                     ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
                         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(state_error.range()),
-                            ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                                                     ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
                         has_first_entry = true;
                     }
                     ARIADNE_TESTING_PROVE(has_first_entry);
@@ -2052,7 +2113,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
             if (tree)
                 evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
             const auto initial = evolver.enclosure(HybridExactBox(
-                source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                source, RealSpace({
+                            x
+            }),
+                ExactBoxType({{0, 0}})));
             const auto orbit = evolver.orbit(initial, HybridTime(0.125_x, 2), Semantics::UPPER);
             bool reached = false;
             for (const auto& final: orbit.final()) {
@@ -2064,9 +2128,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 const auto parameter = final.continuous_set().constant_parameter_function(1u).get(0u);
                 const auto residual = final.state_function()[0u] - parameter - 6;
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
-                    ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
+                                             ExactIntervalType(-0x1p-20_x, 0x1p-20_x)));
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
-                    ExactIntervalType(0x1.fffep-5_x, 0x1.0001p-4_x)));
+                                             ExactIntervalType(0x1.fffep-5_x, 0x1.0001p-4_x)));
                 reached = true;
             }
             ARIADNE_TESTING_PROVE(reached);
@@ -2095,33 +2159,33 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         if (autonomous) {
                             if (inclusion)
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + z + u, dot(z) = 1},
-                                    RealVariablesBox({0 <= u <= 0})));
+                                                            {dot(x) = 1 + z + u, dot(z) = 1},
+                                                            RealVariablesBox({0 <= u <= 0})));
                             else
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 1 + z, dot(z) = 1}));
+                                                            {dot(x) = 1 + z, dot(z) = 1}));
                         } else {
                             if (inclusion)
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + t + u}, RealVariablesBox({0 <= u <= 0}),
-                                    RealVariablesBox(), t));
+                                                            {dot(x) = 1 + t + u}, RealVariablesBox({0 <= u <= 0}),
+                                                            RealVariablesBox(), t));
                             else
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 1 + t}, RealVariablesBox(), t));
+                                                            {dot(x) = 1 + t}, RealVariablesBox(), t));
                         }
                         if (crossing) {
                             if (autonomous) {
                                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 0, dot(z) = 1}));
+                                                            {dot(x) = 0, dot(z) = 1}));
                                 system.new_transition(source, event, target,
-                                    {next(x) = x + 2, next(z) = z},
-                                    z >= Real(0.015625_x), EventKind::URGENT);
+                                                      {next(x) = x + 2, next(z) = z},
+                                                      z >= Real(0.015625_x), EventKind::URGENT);
                             } else {
                                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 0}, RealVariablesBox(), t));
+                                                            {dot(x) = 0}, RealVariablesBox(), t));
                                 system.new_transition(source, event, target,
-                                    {next(x) = x + 2},
-                                    t >= Real(0.015625_x), EventKind::URGENT);
+                                                      {next(x) = x + 2},
+                                                      t >= Real(0.015625_x), EventKind::URGENT);
                             }
                         } else {
                             system.new_invariant(source, x <= Real(0.125_x), event);
@@ -2139,14 +2203,16 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             evolver.set_evolution_backend_factory(
                                 TreeHybridEvolutionBackendFactory());
                         const auto initial = autonomous
-                            ? evolver.enclosure(HybridExactBox(
-                                  source, RealSpace({x, z}),
-                                  ExactBoxType({{0, 0}, {0, 0}})))
-                            : evolver.enclosure(HybridExactBox(
-                                  source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                                               ? evolver.enclosure(HybridExactBox(
+                                                     source, RealSpace({
+                                                                 x, z
+                        }),
+                                                     ExactBoxType({{0, 0}, {0, 0}})))
+                                               : evolver.enclosure(HybridExactBox(
+                                                     source, RealSpace({x}), ExactBoxType({{0, 0}})));
                         const auto orbit = evolver.orbit(initial,
-                            HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
-                            semantics);
+                                                         HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
+                                                         semantics);
                         ARIADNE_TESTING_REQUIRE(orbit.final().size() >= 1u);
                         bool witnessed = false;
                         for (const auto& final: orbit.final()) {
@@ -2204,15 +2270,15 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ContinuousTimeHybridAutomaton system;
                         if (inclusion)
                             system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                {dot(x) = 1 + u},
-                                RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                                RealVariablesBox(), t));
+                                                        {dot(x) = 1 + u},
+                                                        RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                        RealVariablesBox(), t));
                         else
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 1}, RealVariablesBox(), t));
+                                                        {dot(x) = 1}, RealVariablesBox(), t));
                         if (crossing) {
                             system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 0}, RealVariablesBox(), t));
+                                                        {dot(x) = 0}, RealVariablesBox(), t));
                             system.new_transition(source, event, target, {next(x) = x + 2},
                                                   x >= Real(0.015625_x), kind);
                         } else if (kind == EventKind::INVARIANT) {
@@ -2235,10 +2301,13 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
 
                         const auto initial = evolver.enclosure(HybridExactBox(
-                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                            source, RealSpace({
+                                        x
+                        }),
+                            ExactBoxType({{0, 0}})));
                         const auto orbit = evolver.orbit(initial,
-                            HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
-                            semantics);
+                                                         HybridTime(crossing ? Real(0.125_x) : Real(0.03125_x), 1),
+                                                         semantics);
                         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
                         const auto& final = orbit.final()[0u];
                         ARIADNE_TESTING_EXPECT_EQUAL(final.location(), crossing ? target : source);
@@ -2262,7 +2331,6 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     }
     }
 
-
     Void test_lower_certified_contact_requires_whole_reset_target_invariant() {
         const DiscreteLocation source(1), target(2);
         const RealVariable x("x"), u("u");
@@ -2282,14 +2350,14 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         ContinuousTimeHybridAutomaton system;
                         if (inclusion)
                             system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                {dot(x) = 1 + u},
-                                RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                                RealVariablesBox(), t));
+                                                        {dot(x) = 1 + u},
+                                                        RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                                        RealVariablesBox(), t));
                         else
                             system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 1}, RealVariablesBox(), t));
+                                                        {dot(x) = 1}, RealVariablesBox(), t));
                         system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                            {dot(x) = 0}, RealVariablesBox(), t));
+                                                    {dot(x) = 0}, RealVariablesBox(), t));
                         system.new_transition(source, event, target, {next(x) = x + 2},
                                               x >= Real(0.015625_x), kind);
                         system.new_invariant(target, x <= (target_valid ? Real(3) : Real(2)), target_bound);
@@ -2308,7 +2376,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
 
                         const auto initial = evolver.enclosure(HybridExactBox(
-                            source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                            source, RealSpace({
+                                        x
+                        }),
+                            ExactBoxType({{0, 0}})));
                         if (!target_valid && inclusion) {
                             ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(initial, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
                             continue;
@@ -2352,31 +2423,31 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         if (autonomous) {
                             if (inclusion)
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + z + u, dot(z) = 1}, RealVariablesBox({0 <= u <= 0})));
+                                                            {dot(x) = 1 + z + u, dot(z) = 1}, RealVariablesBox({0 <= u <= 0})));
                             else
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 1 + z, dot(z) = 1}));
+                                                            {dot(x) = 1 + z, dot(z) = 1}));
                             system.new_invariant(source, x <= 1 + z, bound);
                             if (jump) {
                                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 0, dot(z) = 1}));
+                                                            {dot(x) = 0, dot(z) = 1}));
                                 system.new_transition(source, reset, target,
-                                    {next(x) = 4, next(z) = z}, z >= -1, EventKind::URGENT);
+                                                      {next(x) = 4, next(z) = z}, z >= -1, EventKind::URGENT);
                             }
                         } else {
                             if (inclusion)
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + t + u}, RealVariablesBox({0 <= u <= 0}),
-                                    RealVariablesBox(), t));
+                                                            {dot(x) = 1 + t + u}, RealVariablesBox({0 <= u <= 0}),
+                                                            RealVariablesBox(), t));
                             else
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 1 + t}, RealVariablesBox(), t));
+                                                            {dot(x) = 1 + t}, RealVariablesBox(), t));
                             system.new_invariant(source, x <= 1 + t, bound);
                             if (jump) {
                                 system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 0}, RealVariablesBox(), t));
+                                                            {dot(x) = 0}, RealVariablesBox(), t));
                                 system.new_transition(source, reset, target,
-                                    {next(x) = 4}, t >= -1, EventKind::URGENT);
+                                                      {next(x) = 4}, t >= -1, EventKind::URGENT);
                             }
                         }
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
@@ -2391,14 +2462,17 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                         const auto x0 = valid_source ? 0.0_x : 2.0_x;
                         const auto initial = autonomous
-                            ? evolver.enclosure(HybridExactBox(
-                                  source, RealSpace({x, z}), ExactBoxType({{x0, x0}, {0, 0}})))
-                            : evolver.enclosure(HybridExactBox(
-                                  source, RealSpace({x}), ExactBoxType({{x0, x0}})));
+                                               ? evolver.enclosure(HybridExactBox(
+                                                     source, RealSpace({
+                                                                 x, z
+                        }),
+                                                     ExactBoxType({{x0, x0}, {0, 0}})))
+                                               : evolver.enclosure(HybridExactBox(
+                                                     source, RealSpace({x}), ExactBoxType({{x0, x0}})));
                         const auto orbit = evolver.orbit(initial,
-                            HybridTime(termination == 0u ? Real(0) : Real(0.03125_x),
-                                       termination == 1u ? 0 : 1),
-                            Semantics::LOWER);
+                                                         HybridTime(termination == 0u ? Real(0) : Real(0.03125_x),
+                                                                    termination == 1u ? 0 : 1),
+                                                         Semantics::LOWER);
                         if (!valid_source) {
                             // Even a zero jump budget cannot make an
                             // invariant-invalid mode admissible.
@@ -2415,8 +2489,8 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         if (reset_taken) {
                             ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], reset);
                         }
-                        const auto value = reset_taken ? 4.0_x :
-                                           termination == 3u ? 0.03173828125_x : 0.0_x;
+                        const auto value = reset_taken ? 4.0_x : termination == 3u ? 0.03173828125_x
+                                                                                   : 0.0_x;
                         const auto time = termination == 3u ? 0.03125_x : 0.0_x;
                         ARIADNE_TESTING_PROVE(subset(
                             ExactIntervalType(value, value),
@@ -2450,27 +2524,27 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         if (autonomous) {
                             if (inclusion)
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + z + u, dot(z) = 1}, RealVariablesBox({0 <= u <= 0})));
+                                                            {dot(x) = 1 + z + u, dot(z) = 1}, RealVariablesBox({0 <= u <= 0})));
                             else
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 1 + z, dot(z) = 1}));
+                                                            {dot(x) = 1 + z, dot(z) = 1}));
                             system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 0, dot(z) = 1}));
+                                                        {dot(x) = 0, dot(z) = 1}));
                             system.new_transition(source, event, target,
-                                {next(x) = 2, next(z) = z}, z >= threshold, kind);
+                                                  {next(x) = 2, next(z) = z}, z >= threshold, kind);
                             system.new_invariant(target, x <= limit + z, bound);
                         } else {
                             if (inclusion)
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                    {dot(x) = 1 + t + u}, RealVariablesBox({0 <= u <= 0}),
-                                    RealVariablesBox(), t));
+                                                            {dot(x) = 1 + t + u}, RealVariablesBox({0 <= u <= 0}),
+                                                            RealVariablesBox(), t));
                             else
                                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                                    {dot(x) = 1 + t}, RealVariablesBox(), t));
+                                                            {dot(x) = 1 + t}, RealVariablesBox(), t));
                             system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                                {dot(x) = 0}, RealVariablesBox(), t));
+                                                        {dot(x) = 0}, RealVariablesBox(), t));
                             system.new_transition(source, event, target,
-                                {next(x) = 2}, t >= threshold, kind);
+                                                  {next(x) = 2}, t >= threshold, kind);
                             system.new_invariant(target, x <= limit + t, bound);
                         }
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
@@ -2484,10 +2558,13 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         if (tree)
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
                         const auto initial = autonomous
-                            ? evolver.enclosure(HybridExactBox(
-                                  source, RealSpace({x, z}), ExactBoxType({{0, 0}, {0, 0}})))
-                            : evolver.enclosure(HybridExactBox(
-                                  source, RealSpace({x}), ExactBoxType({{0, 0}})));
+                                               ? evolver.enclosure(HybridExactBox(
+                                                     source, RealSpace({
+                                                                 x, z
+                        }),
+                                                     ExactBoxType({{0, 0}, {0, 0}})))
+                                               : evolver.enclosure(HybridExactBox(
+                                                     source, RealSpace({x}), ExactBoxType({{0, 0}})));
                         const auto orbit = evolver.orbit(initial, HybridTime(0.03125_x, 1), Semantics::LOWER);
                         // A reset to x=2 violates x<=1+t throughout this
                         // horizon. No target reach/intermediate/final may
@@ -2538,14 +2615,14 @@ class TestHybridInclusions : public Testing::ContextFixture {
             ContinuousTimeHybridAutomaton system;
             if (inclusion)
                 system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                    {dot(x) = 1 + u},
-                    RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
-                    RealVariablesBox(), time));
+                                            {dot(x) = 1 + u},
+                                            RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+                                            RealVariablesBox(), time));
             else
                 system.new_mode(source, OrdinaryDifferentialAlgebraicEquation(
-                    {dot(x) = 1}, RealVariablesBox(), time));
+                                            {dot(x) = 1}, RealVariablesBox(), time));
             system.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-                {dot(x) = 0}, RealVariablesBox(), time));
+                                        {dot(x) = 0}, RealVariablesBox(), time));
             system.new_transition(source, event, target, {next(x) = x + 2},
                                   x >= Real(0.015625_x), EventKind::PERMISSIVE);
 
@@ -2571,7 +2648,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                 TreeHybridEvolutionBackendFactory());
 
                         const auto initial = HybridExactBox(
-                            source, RealSpace({x}), ExactBoxType({{0, 0}}));
+                            source, RealSpace({
+                                        x
+                        }),
+                            ExactBoxType({{0, 0}}));
                         const auto orbit = evolver.orbit(
                             initial, HybridTime(0.03125_x, 1), semantics);
                         bool saw_no_jump = false, saw_reset = false;
@@ -2697,7 +2777,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         // independent no-jump endpoint parameter domain.
                         const auto elapsed = final.time_function();
                         const auto residual = final.state_function()[0u] - physical * elapsed -
-                            (timed ? elapsed * elapsed / 2 : 0 * elapsed) - (first_branch ? 2 : 4);
+                                              (timed ? elapsed * elapsed / 2 : 0 * elapsed) - (first_branch ? 2 : 4);
                         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()), ExactIntervalType(-0.00390625_x, 0.00390625_x)));
                     }
                     const auto auxiliary_residual = final.auxiliary_function()[0u] - final.state_function()[0u] - physical -
@@ -2789,16 +2869,16 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             found_flow = true;
                             ARIADNE_TESTING_PROVE(final.previous_events().empty());
                             ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.046875_x, 0.046875_x),
-                                                       cast_exact_interval(final.time_range())));
+                                                         cast_exact_interval(final.time_range())));
                         } else {
                             found_jump = true;
                             ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
                             ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
                             ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events()[0u], jump);
                             ARIADNE_TESTING_PROVE(subset(ExactIntervalType(2.015625_x, 2.015625_x),
-                                                       cast_exact_interval(final.state_bounding_box()[0u])));
+                                                         cast_exact_interval(final.state_bounding_box()[0u])));
                             ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.046875_x, 0.046875_x),
-                                                       cast_exact_interval(final.time_range())));
+                                                         cast_exact_interval(final.time_range())));
                         }
                     }
                     ARIADNE_TESTING_PROVE(found_flow && found_jump);
@@ -2816,7 +2896,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         const Real blocker_threshold = optional_first ? Real(1 / 64_q) : Real(1 / 256_q);
                         ContinuousTimeHybridAutomaton blocked;
                         blocked.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                            {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+                                                     {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
                         blocked.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
                         blocked.new_mode(mandatory_target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
                         if (blocker_kind == EventKind::PROGRESS)
@@ -2838,7 +2918,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         evolver.configuration().set_enable_reconditioning(false);
                         if (tree)
                             evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
-                        const auto orbit = evolver.orbit(HybridExactBox(source, RealSpace({x}), ExactBoxType({{0, 0}})),
+                        const auto orbit = evolver.orbit(HybridExactBox(source, RealSpace({
+                                                                                    x
+                        }),
+                                                                        ExactBoxType({{0, 0}})),
                                                          HybridTime(0.03125_x, 1), Semantics::LOWER);
                         const bool expect_mandatory = blocker_kind == EventKind::URGENT;
                         const SizeType expected_count = (optional_first ? 1u : 0u) + (expect_mandatory ? 1u : 0u);
@@ -2853,13 +2936,13 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             found_mandatory = found_mandatory || !is_optional;
                             // u=0 supplies an analytic legal first contact.
                             const ExactIntervalType expected_state = is_optional
-                                ? ExactIntervalType(2.0078125_x, 2.0078125_x)
-                                : optional_first ? ExactIntervalType(4.015625_x, 4.015625_x)
-                                                 : ExactIntervalType(4.00390625_x, 4.00390625_x);
+                                                                       ? ExactIntervalType(2.0078125_x, 2.0078125_x)
+                                                                   : optional_first ? ExactIntervalType(4.015625_x, 4.015625_x)
+                                                                                    : ExactIntervalType(4.00390625_x, 4.00390625_x);
                             const ExactIntervalType expected_time = is_optional
-                                ? ExactIntervalType(0.0078125_x, 0.0078125_x)
-                                : optional_first ? ExactIntervalType(0.015625_x, 0.015625_x)
-                                                 : ExactIntervalType(0.00390625_x, 0.00390625_x);
+                                                                      ? ExactIntervalType(0.0078125_x, 0.0078125_x)
+                                                                  : optional_first ? ExactIntervalType(0.015625_x, 0.015625_x)
+                                                                                   : ExactIntervalType(0.00390625_x, 0.00390625_x);
                             ARIADNE_TESTING_PROVE(subset(expected_state, cast_exact_interval(final.state_bounding_box()[0u])));
                             ARIADNE_TESTING_PROVE(subset(expected_time, cast_exact_interval(final.time_range())));
                             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0, 0.03125_x)));
@@ -3082,18 +3165,26 @@ class TestHybridInclusions : public Testing::ContextFixture {
         // A rigorously outer box tube is universally invariant-valid:
         // every original solution from x=-1 is still inside the result.
         const auto safe = HybridExactBox(
-            source, RealSpace({x}), ExactBoxType({{-1.0_x, -1.0_x}}));
+            source, RealSpace({
+                        x
+        }),
+            ExactBoxType({{-1.0_x, -1.0_x}}));
         const auto lower = evolver.orbit(safe, HybridTime(0.125_x, 1), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
         ARIADNE_TESTING_PROVE(lower.final()[0u].location() == source);
         ARIADNE_TESTING_PROVE(subset(
-            ExactBoxType({{-1.125_x, -0.875_x}}),
+            ExactBoxType({
+                {-1.125_x, -0.875_x}
+        }),
             cast_exact_box(lower.final()[0u].state_bounding_box())));
 
         // x=0 is not an admissible universal tube certificate for x<=0
         // with independent inputs [-1,1]. Do not select an input to pass.
         const auto boundary = HybridExactBox(
-            source, RealSpace({x}), ExactBoxType({{0.0_x, 0.0_x}}));
+            source, RealSpace({
+                        x
+        }),
+            ExactBoxType({{0.0_x, 0.0_x}}));
         ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(boundary, HybridTime(0.125_x, 1), Semantics::LOWER)).final().size(), 0u);
 
         // A PERMISSIVE event with a universally true guard and valid
@@ -3109,7 +3200,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
         both.set_integrator(FirstOrderMultifunctionIntegrator());
         both.configuration().set_maximum_step_size(0.03125);
         const auto both_orbit = both.orbit(
-            HybridExactBox(source, RealSpace({x}),
+            HybridExactBox(source, RealSpace({
+                                       x
+        }),
                            ExactBoxType({{1.0_x, 1.0_x}})),
             HybridTime(0.125_x, 2), Semantics::LOWER);
         bool saw_flow = false;
@@ -3119,7 +3212,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 saw_flow = true;
                 ARIADNE_TESTING_PROVE(final.previous_events().empty());
                 ARIADNE_TESTING_PROVE(subset(
-                    ExactBoxType({{0.875_x, 1.125_x}}),
+                    ExactBoxType({
+                        {0.875_x, 1.125_x}
+                }),
                     cast_exact_box(final.state_bounding_box())));
             } else if (final.location() == destination) {
                 saw_jump = true;
@@ -3140,7 +3235,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ContinuousTimeHybridAutomaton system;
         system.new_mode(entry, OrdinaryDifferentialAlgebraicEquation({dot(s) = 0}));
         system.new_mode(inclusion, OrdinaryDifferentialAlgebraicInclusion(
-            {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+                                       {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
         system.new_transition(entry, enter, inclusion, {next(x) = 1},
                               s >= 0, EventKind::URGENT);
         // Upon entry x=1, this PROGRESS guard is active. A subsequent
@@ -3161,7 +3256,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     evolver.set_evolution_backend_factory(
                         TreeHybridEvolutionBackendFactory());
                 const auto initial = HybridExactBox(
-                    entry, RealSpace({s}), ExactBoxType({{1, 1}}));
+                    entry, RealSpace({
+                               s
+                }),
+                    ExactBoxType({{1, 1}}));
 
                 // The first real URGENT reset is at t=0 and already
                 // consumes the sole permitted event. The returned
@@ -3175,7 +3273,9 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
                 ARIADNE_TESTING_PROVE(final.previous_events()[0u] == enter);
                 ARIADNE_TESTING_PROVE(subset(
-                    ExactBoxType({{1, 1}}),
+                    ExactBoxType({
+                        {1, 1}
+                }),
                     cast_exact_box(final.state_bounding_box())));
                 ARIADNE_TESTING_PROVE(subset(
                     cast_exact_interval(final.time_range()), ExactIntervalType(0, 0)));
@@ -3185,8 +3285,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 Set<DiscreteEvent> terminating_events;
                 terminating_events.insert(enter);
                 const auto by_event = evolver.orbit(
-                    initial, HybridTerminationCriterion(
-                                 Real(0.125_x), Integer(3), terminating_events),
+                    initial, HybridTerminationCriterion(Real(0.125_x), Integer(3), terminating_events),
                     Semantics::LOWER);
                 ARIADNE_TESTING_REQUIRE(by_event.final().size() == 1u);
                 ARIADNE_TESTING_PROVE(by_event.final()[0u].location() == inclusion);
@@ -3199,7 +3298,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 // same target must still refuse the uncertified blocker;
                 // the reordering does not invent a flow witness.
                 ARIADNE_TESTING_EXPECT_EQUAL((evolver.orbit(
-                        initial, HybridTime(0.125_x, 2), Semantics::LOWER)).final().size(), 0u);
+                                                  initial, HybridTime(0.125_x, 2), Semantics::LOWER))
+                                                 .final()
+                                                 .size(),
+                                             0u);
             }
     }
 
@@ -3209,16 +3311,19 @@ class TestHybridInclusions : public Testing::ContextFixture {
         const DiscreteEvent event("undecidable_on_outer_box");
         ContinuousTimeHybridAutomaton system;
         system.new_mode(source, OrdinaryDifferentialAlgebraicInclusion(
-                                         {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
+                                    {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
         system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
         system.new_transition(source, event, target, {next(x) = x},
                               x >= 1 / 2_q, EventKind::URGENT);
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
         evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-6),
-                              ZeroApproximation(), ConstantApproximation());
+                               ZeroApproximation(), ConstantApproximation());
 
         auto impossible = evolver.enclosure(HybridExactBox(
-            source, RealSpace({x}), ExactBoxType({{0.0_x, 1.0_x}})));
+            source, RealSpace({
+                        x
+        }),
+            ExactBoxType({{0.0_x, 1.0_x}})));
         Enclosure constrained = impossible.continuous_set();
         const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
         constrained.new_positive_state_constraint(coordinate - Real(2));

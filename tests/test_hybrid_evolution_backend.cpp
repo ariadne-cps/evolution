@@ -572,7 +572,9 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
             // Positive control: an entirely inactive guard must permit
             // uninterrupted flow under LOWER, including for URGENT.
             const auto inactive = probe.enclosure(
-                HybridExactBox(source, space, ExactBoxType({{-0.5_x, -0.25_x}})));
+                HybridExactBox(source, space, ExactBoxType({
+                                                  {-0.5_x, -0.25_x}
+            })));
             const auto inactive_lower = probe._process_working_set(
                 {inactive, HybridEvolutionPhase::PROCESS_STARTING_EVENTS},
                 horizon, Semantics::LOWER, {});

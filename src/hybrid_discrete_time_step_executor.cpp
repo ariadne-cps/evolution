@@ -57,10 +57,9 @@ HybridDiscreteTimeStepExecution execute_impl(
         // Every successor independently images the same original source,
         // restricted only by its own necessary pre-state predicates.
         // A failure aborts the entire operation; there is no partial UPPER.
-        result.successors.push_back({
-            branch, restrict_prestate
-                        ? HybridDiscreteTimeStepImage::apply_restricted(automaton, source, branch)
-                        : HybridDiscreteTimeStepImage::apply(automaton, source, branch)});
+        result.successors.push_back({branch, restrict_prestate
+                                                 ? HybridDiscreteTimeStepImage::apply_restricted(automaton, source, branch)
+                                                 : HybridDiscreteTimeStepImage::apply(automaton, source, branch)});
     }
     return result;
 }

@@ -36,11 +36,11 @@
 
 #include "algebra/declarations.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/hybrid_graphics_interface.hpp"
 #include "function/declarations.hpp"
 #include "geometry/box.hpp"
 #include "geometry/declarations.hpp"
 #include "hybrid/discrete_location.hpp"
-#include "evolution/hybrid_graphics_interface.hpp"
 #include "hybrid/hybrid_set.decl.hpp"
 #include "logging/logging.hpp"
 #include "numeric/declarations.hpp"

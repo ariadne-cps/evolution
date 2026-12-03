@@ -109,7 +109,7 @@ class TestHybridDiscreteTimeStepPlanner : public Ariadne::Testing::ContextFixtur
             if (guard != Evidence::UNKNOWN) {
                 ARIADNE_TESTING_PROVE(lower.branches.front().certain);
                 ARIADNE_TESTING_PROVE(lower.branches.front().kind ==
-                    (guard == Evidence::TRUE ? Kind::TRANSITION : Kind::PROGRESSION));
+                                      (guard == Evidence::TRUE ? Kind::TRANSITION : Kind::PROGRESSION));
             }
         }
     }

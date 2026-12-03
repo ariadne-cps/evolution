@@ -34,8 +34,8 @@
 #include "algebra/polynomial.hpp"
 #include "algebra/vector.hpp"
 #include "continuous_integration.hpp"
-#include "evolution/hybrid_continuous_time_validated_evolver.hpp"
 #include "evolution/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_continuous_time_validated_evolver.hpp"
 #include "evolution/hybrid_expression_set.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/orbit.hpp"
@@ -545,7 +545,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                 if (policy.blocks_flow) {
                     if (semantics == Semantics::LOWER &&
                         !definitely(invariant_set.range_of(transition.guard_function,
-                                                           transition.source_arguments).upper_bound() <= hybrid_zero))
+                                                           transition.source_arguments)
+                                        .upper_bound() <= hybrid_zero))
                         safely_flowable = false;
                     flowable_set.new_invariant(event, transition.guard_function, transition.source_arguments);
                 }
@@ -608,7 +609,7 @@ Set<DiscreteEvent> HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_activ
                                        : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
         auto continuous = starting_set.continuous_set();
         const auto duration = this->function_factory().create_constant(
-            starting_set.parameter_domain(), flow.domain()[flow.argument_size()-1u].upper_bound());
+            starting_set.parameter_domain(), flow.domain()[flow.argument_size() - 1u].upper_bound());
         continuous.apply_parameter_reach_step(chart->physical_flow, duration, chart->initial_arguments);
         reach_set.replace_continuous_set(continuous);
     } else {
@@ -622,10 +623,10 @@ Set<DiscreteEvent> HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_activ
         LOGGING_PRINTLN_AT(1, "event=" << event << ", guard=" << guard_function << ", flow_derivative=" << flow_derivative);
         // First try a simple test based on the bounding box
         UpperIntervalType guard_range = chart ? reach_set.range_of(guard_function, layout)
-                                             : apply(guard_function, reach_set.state_bounding_box());
+                                              : apply(guard_function, reach_set.state_bounding_box());
         // For IMPACT events, also look at flow direction
         UpperIntervalType flow_derivative_range = chart ? reach_set.range_of(flow_derivative, layout)
-                                                       : apply(flow_derivative, reach_set.state_bounding_box());
+                                                        : apply(flow_derivative, reach_set.state_bounding_box());
         LOGGING_PRINTLN_AT(1, "guard_range=" << guard_range << ", flow_derivative_range=" << flow_derivative_range);
         if (possibly(guard_range.upper_bound() >= hybrid_zero)) {
             // Now make a set containing the complement of the constraint,
@@ -708,7 +709,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         // A state already beyond the requested horizon requires no step.
         // This is a normal terminal condition, not an evolution warning.
         LOGGING_PRINTLN_AT(1, "Jumped set beyond horizon: time=" << time_range
-                             << ", final_time=" << final_time);
+                                                                 << ", final_time=" << final_time);
         result.stop_reason = HybridEvolutionStopReason::PAST_HORIZON;
         return;
     }
@@ -833,7 +834,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         // Equality at the closed horizon is normal, as is stopping a
         // branch already past it. Do not report either as a numerical error.
         LOGGING_PRINTLN_AT(1, "No continuous step at horizon: time="
-                             << starting_set.time_range() << ", final_time=" << final_time);
+                                  << starting_set.time_range() << ", final_time=" << final_time);
         result.stop_reason = HybridEvolutionStopReason::PAST_HORIZON;
         return;
     }
@@ -929,23 +930,23 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     const auto physical = EvolutionDetail::local_equation_reach(
         starting_set.continuous_set(), step, numerical.arguments, maximum_step);
     const FlowFunctionModel flow_model(clocked
-        ? EvolutionDetail::clocked_crossing_flow(physical, this->function_factory(), parameter_count)
-        : physical);
+                                           ? EvolutionDetail::clocked_crossing_flow(physical, this->function_factory(), parameter_count)
+                                           : physical);
     if (!clocked && (!subset(integration_domain, flow_model.space_domain()) ||
                      !subset(integration_domain, step.evolve_model().domain())))
         throw std::invalid_argument("Hybrid equation maps do not cover the autonomous integration domain");
     const EvolutionDetail::HybridEquationGuardChart chart{physical, numerical.arguments};
     const auto dynamic = clocked
-        ? EvolutionDetail::clocked_crossing_field(field, dimension, timed, parameter_count)
-        : field;
+                           ? EvolutionDetail::clocked_crossing_field(field, dimension, timed, parameter_count)
+                           : field;
     Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guard_functions;
     for (const auto& entry: transitions) {
         const auto& transition = entry.second;
         guard_functions.insert(entry.first, clocked
-            ? EvolutionDetail::clocked_crossing_guard(
-                transition.guard_function, dimension,
-                enclosure_has_time_argument(transition.source_arguments), parameter_count)
-            : transition.guard_function);
+                                                ? EvolutionDetail::clocked_crossing_guard(
+                                                      transition.guard_function, dimension,
+                                                      enclosure_has_time_argument(transition.source_arguments), parameter_count)
+                                                : transition.guard_function);
     }
     LOGGING_PRINTLN_AT(1, "guards=" << guard_functions);
 
@@ -953,8 +954,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
 
     // Compute possibly active events
     Set<DiscreteEvent> active_events = clocked
-        ? this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set, &chart)
-        : this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set);
+                                         ? this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set, &chart)
+                                         : this->_compute_active_events(dynamic, guard_functions, flow_model, starting_set);
     if (!active_events.empty()) {
         Map<DiscreteEvent, EventKind> active_events_log_data;
         for (Set<DiscreteEvent>::ConstIterator event_iter = active_events.begin(); event_iter != active_events.end(); ++event_iter) {
@@ -965,9 +966,9 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
 
     // Compute the kind of crossing (increasing, convex, etc);
     Map<DiscreteEvent, CrossingData> crossings = clocked
-        ? EvolutionDetail::analyze_crossings(active_events, dynamic, guard_functions, flow_model,
-                                             starting_set, numerical.arguments, *this->_solver_ptr)
-        : this->_compute_crossings(active_events, dynamic, guard_functions, flow_model, starting_set);
+                                                   ? EvolutionDetail::analyze_crossings(active_events, dynamic, guard_functions, flow_model,
+                                                                                        starting_set, numerical.arguments, *this->_solver_ptr)
+                                                   : this->_compute_crossings(active_events, dynamic, guard_functions, flow_model, starting_set);
     // Crossing computation is read-only; prune conservative candidates here,
     // after iteration has finished, using the events that can actually cross.
     active_events = crossings.keys();
@@ -975,11 +976,11 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
 
     // Compute end conditions for flow
     TimingData timing_data = clocked
-        ? EvolutionDetail::estimate_hybrid_timing(
-            Real(final_time), flow_model, crossings, transitions, starting_set, physical,
-            numerical.arguments, dynamic, guard_functions, this->function_factory(), *this->_solver_ptr,
-            ALLOW_CREEP, ALLOW_UNWIND)
-        : this->_estimate_timing(active_events, Real(final_time), flow_model, crossings, transitions, starting_set);
+                               ? EvolutionDetail::estimate_hybrid_timing(
+                                     Real(final_time), flow_model, crossings, transitions, starting_set, physical,
+                                     numerical.arguments, dynamic, guard_functions, this->function_factory(), *this->_solver_ptr,
+                                     ALLOW_CREEP, ALLOW_UNWIND)
+                               : this->_estimate_timing(active_events, Real(final_time), flow_model, crossings, transitions, starting_set);
     LOGGING_PRINTLN_AT(1, "timing_data: " << timing_data);
 
     // Apply the time step
@@ -1029,10 +1030,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     // whether that subset can be published as a legal hybrid continuation.
     const auto representation =
         this->_box_integrator_ptr
-          ? (semantics == Semantics::LOWER
-               ? EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES
-               : EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES)
-          : EvolutionDetail::IntegrationStepRepresentation::REQUIRE_STRUCTURED;
+            ? (semantics == Semantics::LOWER
+                   ? EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES
+                   : EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES)
+            : EvolutionDetail::IntegrationStepRepresentation::REQUIRE_STRUCTURED;
     const auto applied = EvolutionDetail::apply_integration_step(
         source, step, numerical.arguments, semantics, representation);
     const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
@@ -1124,10 +1125,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
         // endpoint transports the clocked LOWER witness without filtering.
         // Preserve hybrid labels and history.
         const auto applied = chart
-            ? EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
-                                                       chart->initial_arguments, semantics)
-            : EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
-                                                       EvolutionDetail::IntegrationStepCoordinates::STATE, semantics);
+                               ? EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
+                                                                         chart->initial_arguments, semantics)
+                               : EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
+                                                                         EvolutionDetail::IntegrationStepCoordinates::STATE, semantics);
         reach_sets.front().replace_continuous_set(applied.reach.front());
         evolve_sets.front().replace_continuous_set(applied.evolved);
         if (timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME) {
@@ -1139,7 +1140,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
         if (chart) {
             auto continuous = starting_set.continuous_set();
             continuous.apply_parameter_reach_step(chart->physical_flow,
-                timing_data.parameter_dependent_evolution_time, chart->initial_arguments);
+                                                  timing_data.parameter_dependent_evolution_time, chart->initial_arguments);
             reach_sets.front().replace_continuous_set(continuous);
             _apply_evolve_step(evolve_sets.front(), chart->physical_flow, timing_data, chart->initial_arguments);
         } else {

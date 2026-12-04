@@ -89,3 +89,9 @@ into its own public header/source. Both continuous SystemType aliases use this
 owning ODAE/ODAI view; numerical kernels and policies stay in the evolvers. The
 original declarations are retained. Existing Python ODAE construction is ported
 to the explicit equation overload; new sampling bindings remain deferred.
+
+For state-only downstream paving representations, `ContinuousDynamics` exposes
+`StateSpaceType` and `state_auxiliary_mapping()`. The latter returns the exact
+auxiliary function of an autonomous, unparameterised equation (or an empty
+mapping for an inclusion) and rejects models with time or parameter arguments.
+It does not project away arguments or change the evolution algorithms.

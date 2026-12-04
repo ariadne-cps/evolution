@@ -60,6 +60,14 @@ class TestOrdinaryDynamicsContract : public Ariadne::Testing::ContextFixture {
         const OrdinaryDifferentialAlgebraicEquation timed({dot(x) = t - x}, RealVariablesBox{}, t);
         const OrdinaryDifferentialAlgebraicEquation parameterised({dot(x) = p - x}, RealVariablesBox({0 <= p <= 1}));
         TaylorPicardIntegrator integrator(step_maximum_error = 1e-5);
+        const RealVariable state_output("state_output");
+        const ContinuousDynamics metadata(OrdinaryDifferentialAlgebraicEquation(
+            List<DottedRealAssignment>{dot(x) = -x}, List<RealAssignment>{let(state_output) = 2 * x}));
+        ARIADNE_TESTING_EXPECT_EQUAL(metadata.state_auxiliary_mapping().argument_size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(metadata.state_auxiliary_mapping().result_size(), 1u);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)ContinuousDynamics(parameterised).state_auxiliary_mapping());
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)ContinuousDynamics(timed).state_auxiliary_mapping());
+
         // Both explicit time and trajectory-constant parameters are supported.
         ARIADNE_TESTING_EXPECT_EQUAL(timed.dimension(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(timed.function().argument_size(), 2u);

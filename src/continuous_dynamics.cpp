@@ -28,6 +28,8 @@
 
 #include "evolution/continuous_dynamics.hpp"
 
+#include <stdexcept>
+
 namespace Ariadne {
 ContinuousDynamics::ContinuousDynamics(const OrdinaryDifferentialAlgebraicEquation& system)
     : _declaration(SharedPointer<const OrdinaryDifferentialAlgebraicEquation>(system.clone())) {}
@@ -47,6 +49,14 @@ RealSpace ContinuousDynamics::auxiliary_space() const {
 RealSpace ContinuousDynamics::state_auxiliary_space() const {
     const auto* value = equation();
     return value != nullptr ? value->state_auxiliary_space() : state_space();
+}
+EffectiveVectorMultivariateFunction ContinuousDynamics::state_auxiliary_mapping() const {
+    if (has_explicit_time() || parameter_space().dimension() != 0u)
+        throw std::invalid_argument("State-only auxiliary mapping requires autonomous, unparameterised dynamics");
+    const auto* value = equation();
+    if (value != nullptr)
+        return value->auxiliary_function();
+    return EffectiveVectorMultivariateFunction::zeros(0u, dimension());
 }
 const RealSpace& ContinuousDynamics::parameter_space() const {
     return std::visit([](const auto& system) -> const RealSpace& { return system->parameter_space(); }, _declaration);

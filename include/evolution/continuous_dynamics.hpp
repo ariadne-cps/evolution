@@ -41,6 +41,7 @@ namespace Ariadne {
 class ContinuousDynamics {
   public:
     using TimeType = Real;
+    using StateSpaceType = OrdinaryDifferentialAlgebraicEquation::StateSpaceType;
     explicit ContinuousDynamics(const OrdinaryDifferentialAlgebraicEquation&);
     explicit ContinuousDynamics(const OrdinaryDifferentialAlgebraicInclusion&);
     ContinuousDynamics* clone() const;
@@ -48,6 +49,10 @@ class ContinuousDynamics {
     RealSpace state_space() const;
     RealSpace auxiliary_space() const;
     RealSpace state_auxiliary_space() const;
+    /** @brief State-only auxiliary mapping for autonomous, unparameterised models.
+     *  Reject additional time/parameter arguments rather than discarding them.
+     */
+    EffectiveVectorMultivariateFunction state_auxiliary_mapping() const;
     const RealSpace& parameter_space() const;
     const BoxDomainType& constant_parameter_domain() const;
     bool has_explicit_time() const;

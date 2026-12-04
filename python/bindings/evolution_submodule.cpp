@@ -36,6 +36,7 @@
 #include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "evolution/enclosure_recombiner.hpp"
 #include "evolution/first_order_pde.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_discrete_time_approximate_evolver.hpp"
 #include "evolution/hybrid_discrete_time_evolver.hpp"
@@ -295,6 +296,12 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         });
     pybind11::implicitly_convertible<HybridTime, HybridTerminationCriterion>();
 
+    pybind11::class_<HybridBoundedConstraintSet>(module, "HybridBoundedConstraintSet")
+        .def(pybind11::init<const DiscreteLocation&, const RealExpressionBoundedConstraintSet&>())
+        .def("adjoin", &HybridBoundedConstraintSet::adjoin, reference_internal)
+        .def("location", &HybridBoundedConstraintSet::location)
+        .def("__str__", &__cstr__<HybridBoundedConstraintSet>);
+
     pybind11::class_<HybridExactBox>(module, "HybridExactBox")
         .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const ExactBoxType&>())
         .def("location", [](const HybridExactBox& box) { return box.location(); })
@@ -390,6 +397,8 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("set_integrator", [](Validated& evolver, const IntegratorBase& integrator, const InputApproximation& reach, const InputApproximation& endpoint) { evolver.set_integrator(integrator, reach, endpoint); })
         .def("set_integrator", [](Validated& evolver, const FirstOrderMultifunctionIntegrator& integrator) { evolver.set_integrator(integrator); })
         .def("enclosure", [](const Validated& evolver, const HybridExactBox& initial) { return evolver.enclosure(initial); })
+        .def("enclosure", [](const Validated& evolver, const HybridBoundedConstraintSet& initial) { return evolver.enclosure(initial); })
+        .def("orbit", [](const Validated& evolver, const HybridBoundedConstraintSet& initial, const HybridTerminationCriterion& termination, Semantics semantics) { return evolver.orbit(initial, termination, semantics); })
         .def("orbit", [](const Validated& evolver, const HybridExactBox& initial, const HybridTerminationCriterion& termination, Semantics semantics) { return evolver.orbit(initial, termination, semantics); })
         .def("orbit", [](const Validated& evolver, const HybridEnclosure& initial, const HybridTerminationCriterion& termination, Semantics semantics) { return evolver.orbit(initial, termination, semantics); });
 }

@@ -4,7 +4,7 @@ def test_evolution_bindings():
     names = ("Semantics", "Enclosure", "ContinuousTimeEvolver", "ApproximateTag", "ValidatedTag",
              "OrdinaryDifferentialAlgebraicEquation", "OrdinaryDifferentialAlgebraicInclusion",
              "DiscreteTimeEvolver", "DiscreteTimeValidatedEvolverConfiguration", "HybridTime",
-             "HybridEnclosure", "HybridContinuousTimeEvolver", "recombine",
+             "HybridEnclosure", "HybridBoundedConstraintSet", "HybridContinuousTimeEvolver", "recombine",
              "EnclosureRecombinerInterface", "EnclosureRecombiner",
              "ReferenceEnclosureRecombiner", "EnclosureRecombinationContext",
              "EnclosureRecombinationResult", "EnclosureRecombinationOutput")
@@ -218,6 +218,14 @@ def test_hybrid_continuous_access():
     orbit = validated.orbit(box, termination, a.Semantics.UPPER)
     assert len(orbit.final()) > 0
     assert orbit.final()[0].location() == location
+
+    constraints = a.RealExpressionBoundedConstraintSet([(0 <= x) & (x <= 0)], [])
+    bounded = a.HybridBoundedConstraintSet(location, constraints)
+    assert bounded.location() == location
+    assert validated.enclosure(bounded).location() == location
+    bounded_orbit = validated.orbit(bounded, termination, a.Semantics.UPPER)
+    assert len(bounded_orbit.final()) > 0
+    assert bounded_orbit.final()[0].location() == location
 
 
 def test_discrete_inclusion_and_hybrid_access():

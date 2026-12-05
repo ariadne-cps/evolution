@@ -139,6 +139,7 @@ def test_ordinary_equation_consumers():
 
 
 def test_common_inclusion_consumers():
+    import unittest
     x, t, p, u = (a.RealVariable(name) for name in ("x", "t", "p", "u"))
     system = a.OrdinaryDifferentialAlgebraicInclusion(
         [a.dot(x) << (t + p + u)], a.RealVariablesBox({u: (-1, 1)}),
@@ -148,6 +149,13 @@ def test_common_inclusion_consumers():
         system, integrator, a.InputApproximation(a.ZeroApproximation()),
         a.InputApproximation(a.ConstantApproximation()))
     boxes = a.ContinuousTimeEvolver[a.ValidatedTag](system, a.FirstOrderMultifunctionIntegrator())
+    # Native equation solvers without the single-flow capability cannot be
+    # selected as the backend of the high-order inclusion algorithm.
+    for native in (a.ExponentialSeriesIntegrator(), a.PosteriorTaylorIntegrator()):
+        with unittest.TestCase().assertRaises(TypeError):
+            a.ContinuousTimeEvolver[a.ValidatedTag](
+                system, native, a.InputApproximation(a.ZeroApproximation()),
+                a.InputApproximation(a.ConstantApproximation()))
     initial = a.RealExpressionBoundedConstraintSet([(0 <= x) & (x <= 0)], [])
     for evolver in (selected, boxes):
         evolver.configuration().set_maximum_step_size(0.03125)

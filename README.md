@@ -27,9 +27,11 @@ by continuous validated evolution and hybrid modes where certificates agree.
 Ordinary and hybrid flows call `IntegratorInterface::step` with a
 `ValidatedIntegrationRequest` and consume `ValidatedIntegrationStep` directly.
 Continuous equation evolvers accept native Taylor, Exponential Series and
-Posterior Taylor solvers. A Taylor integrator's configured function factory
-is retained where available; other numerical solvers use the evolver's default
-DP Taylor enclosure factory (threshold 1e-10). The continuous enclosure bridge applies
+Posterior Taylor solvers. Continuous evolvers use the configured solver's
+function factory through the common interface, including box-only inclusion
+solvers. High-order inclusion construction requires a `SingleFlowIntegratorBase`
+backend. Hybrid evolvers retain their independently configurable enclosure
+factory. The continuous enclosure bridge applies
 the reach and endpoint certificates independently, preserving constraints,
 auxiliary outputs, existing parameter coordinates, absolute time and dwell time.
 The preconditioned solver retains its carried state and separately computed

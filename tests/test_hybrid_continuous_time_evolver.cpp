@@ -150,7 +150,7 @@ class OvershootingIntegrator : public GradedTaylorSeriesIntegrator {
     using GradedTaylorSeriesIntegrator::flow_step;
     FlowStepModelType flow_step(const ValidatedVectorMultivariateFunction& field,
                                 const ExactBoxType& domain, const Suggestion<StepSizeType>& hint) const override {
-        // Suggestions need not be upper bounds in IntegratorInterface.
+        // Single-flow suggestions may overshoot; the common step contract caps them.
         return GradedTaylorSeriesIntegrator::flow_step(field, domain, suggest(2 * static_cast<const StepSizeType&>(hint)));
     }
 };

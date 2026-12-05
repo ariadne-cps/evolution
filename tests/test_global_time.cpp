@@ -50,7 +50,7 @@ class TestGlobalTime : public Testing::ContextFixture {
     const RealVariable x{"x"}, a{"a"}, u{"u"};
     const TimeVariable t;
 
-    void check_clock_conditioning_retains_correlated_arrival_and_auxiliary(const IntegratorBase& integrator) {
+    void check_clock_conditioning_retains_correlated_arrival_and_auxiliary(const IntegratorInterface& integrator) {
         const auto factory = integrator.function_factory();
         Enclosure initial(ExactBoxType({
                               {-0.0625_x, 0.0625_x}

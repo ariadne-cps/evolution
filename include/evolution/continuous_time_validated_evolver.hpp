@@ -138,8 +138,7 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! reconditioning. Parameterised evolution currently supports UPPER only.
     //! Auxiliary outputs may depend on state, explicit time and fixed parameters.
     //! The solver must provide structured reach and endpoint certificates.
-    //! A configured Taylor integrator factory is retained where available;
-    //! otherwise the evolver uses its default DP Taylor enclosure factory.
+    //! The enclosure factory is obtained from the common solver interface.
     ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicEquation&, const IntegratorInterface&);
 
     //! \brief Construct an ODAI evolver with one explicitly selected reach and evolve method.
@@ -150,7 +149,7 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! This is NOT an INNER approximation and not an input sampling policy.
     //! The high-order method requires free numerical inputs and rejects
     //! unsupported preconditioning or a reach approximation without tube rigor.
-    ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion&, const IntegratorBase&,
+    ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion&, const SingleFlowIntegratorBase&,
                           const InputApproximation& reach, const InputApproximation& evolve);
     //! \brief Select the first-order box integrator explicitly for an ODAI.
     //! Its rigorous correlation-free outer boxes support both semantics.

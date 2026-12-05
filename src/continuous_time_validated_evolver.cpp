@@ -62,15 +62,6 @@ inline PositiveValidatedUpperNumber abs(PositiveValidatedUpperNumber y) { return
 
 namespace {
 
-//! Preserve the configured Taylor factory where available; the common numerical
-//! contract does not require the solver to own an enclosure factory.
-ValidatedFunctionPatchFactory evolution_function_factory(const IntegratorInterface& integrator) {
-    if (const auto* base = dynamic_cast<const IntegratorBase*>(&integrator)) {
-        return base->function_factory();
-    }
-    return ValidatedFunctionPatchFactory(new TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-10)));
-}
-
 template<class ES>
 List<ES> subdivide(const ES& enclosure) {
     List<ES> result;
@@ -162,11 +153,11 @@ Dyadic limit_step_to_remaining_time(const Dyadic& configured, const Dyadic& rema
 
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicEquation& system, const IntegratorInterface& i)
     : _system(new SystemType(system)), _integrator(i.clone()),
-      _function_factory(evolution_function_factory(i)), _configuration(new ConfigurationType()) {
+      _function_factory(i.function_factory()), _configuration(new ConfigurationType()) {
 }
 
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion& system,
-                                                           const IntegratorBase& integrator,
+                                                           const SingleFlowIntegratorBase& integrator,
                                                            const InputApproximation& reach, const InputApproximation& evolve)
     : _system(new SystemType(system)),
       _inclusion_integrator(new SelectedParametricMultifunctionIntegrator(integrator, reach, evolve)),
@@ -182,7 +173,7 @@ ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDiffere
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion& system,
                                                            const FirstOrderMultifunctionIntegrator& integrator)
     : _system(new SystemType(system)), _box_integrator(new FirstOrderMultifunctionIntegrator(integrator)),
-      _function_factory(new TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-10))),
+      _function_factory(integrator.function_factory()),
       _configuration(new ConfigurationType()) {}
 
 ValidatedIntegrationStep ContinuousTimeEvolver<ValidatedTag>::_inclusion_step(

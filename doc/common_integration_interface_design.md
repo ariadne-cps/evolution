@@ -27,3 +27,15 @@ UPPER and LOWER, analytic enclosure and correlated endpoint/time maps.
 Python smoke tests exercise construction, orbit and auxiliary output.
 Existing bridge and hybrid regressions retain their assertions. Functional
 CI and formatting verification remain pending.
+
+## 2026-12-05 — Consume the common integrator hierarchy
+
+Update Integration to 9c7cb1c. Use IntegratorInterface::function_factory()
+for continuous equation and box-only inclusion constructors. Remove the
+transitional runtime downcast and fallback factory. Restrict high-order
+inclusion construction and hybrid backend selection to SingleFlowIntegratorBase
+in C++ and Python, as required by the underlying inclusion algorithm. Keep the
+hybrid evolver's independently configured enclosure factory and existing
+carried-preconditioning and certification policies. No numerical changes.
+Exercise custom factory propagation for the native equation solvers and
+Python rejection of inappropriate high-order inclusion backends.

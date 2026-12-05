@@ -187,12 +187,16 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
     Void test_common_native_solver_orbits() {
         RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
-        const ExponentialSeriesIntegrator exponential(StepMaximumError(1e-8), SpacialOrder(4u),
+        ExponentialSeriesIntegrator exponential(StepMaximumError(1e-8), SpacialOrder(4u),
             TemporalOrder(8u), 4096u, DEFAULT_MINIMUM_STEP_SIZE, TemporalOrder(1u), 1u);
-        const PosteriorTaylorIntegrator posterior(StepMaximumError(1e-8), SpacialOrder(2u), TemporalOrder(2u));
+        PosteriorTaylorIntegrator posterior(StepMaximumError(1e-8), SpacialOrder(2u), TemporalOrder(2u));
+        const ValidatedFunctionPatchFactory factory(new TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-12)));
+        exponential.set_function_factory(factory);
+        posterior.set_function_factory(factory);
         for (const IntegratorInterface* solver: {static_cast<const IntegratorInterface*>(&exponential),
                                                  static_cast<const IntegratorInterface*>(&posterior)}) {
             ContinuousTimeEvolver<ValidatedTag> evolver(equation, *solver);
+            ARIADNE_TESTING_PROVE(evolver.function_factory().managed_pointer() == factory.managed_pointer());
             evolver.configuration().set_enable_reconditioning(false);
             evolver.configuration().set_maximum_step_size(0.0625);
             for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {

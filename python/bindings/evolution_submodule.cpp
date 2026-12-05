@@ -394,7 +394,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def(pybind11::init<const ContinuousTimeHybridAutomaton&>())
         .def("configuration", [](Validated& evolver) -> ValidatedConfiguration& { return evolver.configuration(); }, reference_internal)
         .def("set_integrator", [](Validated& evolver, const IntegratorInterface& integrator) { evolver.set_integrator(integrator); })
-        .def("set_integrator", [](Validated& evolver, const IntegratorBase& integrator, const InputApproximation& reach, const InputApproximation& endpoint) { evolver.set_integrator(integrator, reach, endpoint); })
+        .def("set_integrator", [](Validated& evolver, const SingleFlowIntegratorBase& integrator, const InputApproximation& reach, const InputApproximation& endpoint) { evolver.set_integrator(integrator, reach, endpoint); })
         .def("set_integrator", [](Validated& evolver, const FirstOrderMultifunctionIntegrator& integrator) { evolver.set_integrator(integrator); })
         .def("enclosure", [](const Validated& evolver, const HybridExactBox& initial) { return evolver.enclosure(initial); })
         .def("enclosure", [](const Validated& evolver, const HybridBoundedConstraintSet& initial) { return evolver.enclosure(initial); })
@@ -506,7 +506,7 @@ Void evolution_submodule(pybind11::module& module) {
     export_evolver<DiscreteTimeEvolver<ValidatedTag>, DifferenceAlgebraicEquation>(module, "DiscreteTimeValidatedEvolver");
     export_evolver<DiscreteTimeInclusionEvolver, DifferenceAlgebraicInclusion>(module, "DiscreteTimeInclusionEvolver");
     auto continuous = export_evolver<ContinuousTimeEvolver<ValidatedTag>, OrdinaryDifferentialAlgebraicEquation, const IntegratorInterface&>(module, "ContinuousTimeValidatedEvolver");
-    continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const IntegratorBase&,
+    continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const SingleFlowIntegratorBase&,
                                   const InputApproximation&, const InputApproximation&>());
     continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const FirstOrderMultifunctionIntegrator&>());
 

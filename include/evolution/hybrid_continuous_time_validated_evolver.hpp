@@ -59,7 +59,7 @@ using LockGuard = std::lock_guard<T>;
 /** @brief IntegratorInterface represents hybrid evolution strategies, transitions and timing. */
 class IntegratorInterface;
 class ValidatedIntegrationStep;
-class IntegratorBase;
+class SingleFlowIntegratorBase;
 class InputApproximation;
 class FirstOrderMultifunctionIntegrator;
 class SelectedParametricMultifunctionIntegrator;
@@ -165,7 +165,7 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     //! \brief Set the class which integrates the continuous dynamics.
     Void set_integrator(const IntegratorInterface& integrator);
     //! \brief Select one reach and one endpoint method for inclusion modes.
-    Void set_integrator(const IntegratorBase&, const InputApproximation& reach, const InputApproximation& evolve);
+    Void set_integrator(const SingleFlowIntegratorBase&, const InputApproximation& reach, const InputApproximation& evolve);
     //! \brief Select rigorous outer box certificates for inclusion modes.
     //! \details Both UPPER and LOWER use the same physical integration.
     //! In LOWER, a box encloses the continuation of a reached subset and

@@ -309,7 +309,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const Integra
     this->_box_integrator_ptr.reset();
 }
 
-Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const IntegratorBase& base, const InputApproximation& reach,
+Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const SingleFlowIntegratorBase& base, const InputApproximation& reach,
                                                                    const InputApproximation& evolve) {
     if (dynamic_cast<const PreconditionedGradedTaylorSeriesIntegrator*>(&base) != nullptr)
         throw std::invalid_argument("Hybrid inclusion input approximations do not support preconditioning");

@@ -52,8 +52,8 @@ enum class HybridEvolutionPhase : std::uint8_t {
 
 /** @brief One computational checkpoint; it is not an intermediate Orbit contribution. */
 struct HybridEvolutionWorkItem {
-    HybridEnclosure enclosure;  //!< Enclosure to process, retaining its numerical enclosure configuration.
-    HybridEvolutionPhase phase; //!< Entry-processing phase.
+    HybridEnclosure enclosure;                                       //!< Enclosure to process, retaining its numerical enclosure configuration.
+    HybridEvolutionPhase phase;                                      //!< Entry-processing phase.
     std::optional<AdaptiveStepProposal> step_history = std::nullopt; //!< Value-owned numerical proposal history, absent on fresh/reset work.
 };
 

@@ -43,8 +43,8 @@
 #include "geometry/box.hpp"
 #include "integration/exponential_series_integrator.hpp"
 #include "integration/integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
 #include "integration/posterior_taylor_integrator.hpp"
+#include "integration/validated_step_integrator.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/logging.hpp"
 #include "logging/test_runner.hpp"
@@ -97,7 +97,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ValidatedIntegrationStep step(const ValidatedIntegrationRequest& request) const override {
                 proposals->push_back(request.time_step());
                 const auto cap = request.time_step() < StepSizeType(0.125_x)
-                                     ? request.time_step() : StepSizeType(0.125_x);
+                                   ? request.time_step()
+                                   : StepSizeType(0.125_x);
                 const auto* field = request.field_as<ValidatedVectorMultivariateFunction>();
                 return GradedTaylorSeriesIntegrator::step(
                     ValidatedIntegrationRequest(*field, request.initial(), suggest(cap), request.initial_time()));

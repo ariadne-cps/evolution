@@ -134,7 +134,10 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         StepProbe probe(system);
         probe.configuration().set_maximum_step_size(0.5);
         probe.configuration().set_enable_reconditioning(false);
-        const auto initial = probe.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{0, 0}})));
+        const auto initial = probe.enclosure(HybridExactBox(q, RealSpace({
+                                                                   x
+        }),
+                                                            ExactBoxType({{0, 0}})));
         AdaptiveStepProposal history(StepSizeType(0.5_x));
         history.accept(StepSizeType(0.5_x), StepSizeType(0.125_x));
         const HybridEvolutionWorkItem checkpoint{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history};
@@ -146,7 +149,10 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         // A subdivision creates a smaller numerical domain and must
         // schedule fresh proposals rather than copying the old restriction.
         probe.configuration().set_maximum_enclosure_radius(0.25);
-        const auto wide = probe.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{-1, 1}})));
+        const auto wide = probe.enclosure(HybridExactBox(q, RealSpace({
+                                                                x
+        }),
+                                                         ExactBoxType({{-1, 1}})));
         const auto split = probe._process_working_set(
             {wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history}, HybridTime(2, 1), Semantics::UPPER, {});
         ARIADNE_TESTING_PROVE(split.successors.size() > 1u);

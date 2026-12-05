@@ -1102,22 +1102,32 @@ Void TestHybridEvolver::test_straddling_initial_times() {
     // x(t0)=t0+1/8, hence x(1/4)=3/8 even when the initial
     // time range extends past the horizon for part of the parameter domain.
     ARIADNE_TESTING_PROVE(orbit.final().size() > 0u);
+    auto near_zero = [](const UpperIntervalType& range) {
+        return range.lower_bound().raw().get_d() > -1e-10 && range.upper_bound().raw().get_d() < 1e-10;
+    };
+    // The full reach chart must still preserve the original map identity,
+    // before the final clock is normalized on the constrained slice.
+    ARIADNE_TESTING_PROVE(orbit.reach().size() > 0u);
+    for (const auto& reach: orbit.reach()) {
+        ARIADNE_TESTING_PROVE(near_zero((reach.state_function()[0] - reach.time_function() - Dyadic(1 / 8_q)).range()));
+    }
     for (const auto& final: orbit.final()) {
         ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 0u);
-        // A constrained slice can retain a non-point clock range. Check the
-        // final-time equality and the conserved relation x-t=1/8 numerically.
-        auto near_zero = [](const UpperIntervalType& range) {
-            return range.lower_bound().raw().get_d() > -1e-10 && range.upper_bound().raw().get_d() < 1e-10;
-        };
-        auto clock_residual = final.time_function() - Dyadic(1 / 4_q);
-        Bool sliced = near_zero(clock_residual.range());
+        // Final publication exposes the exact horizon but retains the
+        // original clock equality as a constraint. Prove the conserved
+        // relation on the represented set, not at infeasible chart points.
+        const auto clock_residual = final.time_function() - Dyadic(1 / 4_q);
+        ARIADNE_TESTING_PROVE(near_zero(clock_residual.range()));
+        const auto invariant_residual = final.state_function()[0] - final.time_function() - Dyadic(1 / 8_q);
+        Bool invariant_certified = near_zero(invariant_residual.range());
         for (const auto& constraint: final.continuous_set().constraint_models()) {
             if (definitely(constraint.lower_bound() == 0) && definitely(constraint.upper_bound() == 0)) {
-                sliced = sliced || near_zero((constraint.function() - clock_residual).range()) || near_zero((constraint.function() + clock_residual).range());
+                invariant_certified = invariant_certified ||
+                                      near_zero((invariant_residual - constraint.function()).range()) ||
+                                      near_zero((invariant_residual + constraint.function()).range());
             }
         }
-        ARIADNE_TESTING_PROVE(sliced);
-        ARIADNE_TESTING_PROVE(near_zero((final.state_function()[0] - final.time_function() - Dyadic(1 / 8_q)).range()));
+        ARIADNE_TESTING_PROVE(invariant_certified);
         auto point = final.continuous_set().reduced_domain().midpoint();
         auto state = final.state_function()(Vector<FloatDPApproximation>(point, dp));
         auto clock = final.time_function()(Vector<FloatDPApproximation>(point, dp));

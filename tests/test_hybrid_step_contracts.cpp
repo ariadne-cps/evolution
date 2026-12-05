@@ -1308,7 +1308,9 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(-0.25_x, dp), final.state_function()(witness)[0u]));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), final.dwell_time_function()(witness)));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.75_x, dp), final.time_function()(witness)));
-        const auto& equality = final.constraints().back();
+        const auto& equality = final.continuous_set().constraint_models().back();
+        ARIADNE_TESTING_PROVE(definitely(equality.lower_bound() == 0));
+        ARIADNE_TESTING_PROVE(definitely(equality.upper_bound() == 0));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0, dp), equality.function()(witness)));
         ARIADNE_TESTING_PROVE(equality.function()(off_slice).upper_raw() < FloatDP(0, dp));
     }

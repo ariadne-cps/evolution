@@ -56,3 +56,14 @@ clock by the horizon constant; retain state, dwell, inputs, guards, and
 parameter maps. Do not normalize discrete-limit or terminating-event results
 or ordinary reach/continuation charts. Preserve the existing exact-horizon
 assertions and add a correlated-arrival regression with an off-slice point.
+
+## 2026-12-05 — Regression checks for final-slice representation
+
+The correlated-arrival regression must borrow its equality from the stable
+constraint_models() list, not from constraints(), which returns a temporary.
+The straddling-initial-times scenario must verify the unconditional x-t=1/8
+identity on the original reach charts and the same identity on the final
+constrained set. The normalized final clock is exactly the horizon; the
+original time equality still proves the state relation if the raw final
+chart has a larger unconstrained image. Retain the original numerical
+midpoint and horizon checks and their tolerances. No algorithm changes.

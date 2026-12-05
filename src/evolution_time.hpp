@@ -28,6 +28,10 @@
 
 #pragma once
 
+#include <optional>
+
+#include "integration/adaptive_step_proposal.hpp"
+#include "integration/bounder.hpp"
 #include "numeric/dyadic.hpp"
 
 namespace Ariadne::EvolutionDetail {
@@ -36,5 +40,24 @@ namespace Ariadne::EvolutionDetail {
  *  preserving exact binary64 representability required by the integrator.
  */
 Dyadic limit_step_to_remaining_time(const Dyadic& configured, const Dyadic& remaining);
+
+/** @brief Observe a certified continuation without letting a tiny duration
+ *  become the next numerical retry budget.
+ *  @details The default bounder minimum is a retry threshold, not a universal
+ *  lower bound on certified steps. If a normal-sized configured cap produced
+ *  a sub-threshold result, discard history and let the next call start from
+ *  its full cap. This preserves the solver's own rejection/failure policy.
+ *  Explicitly configured smaller caps and tiny closing steps remain legal.
+ */
+inline void observe_adaptive_step(std::optional<AdaptiveStepProposal>& history,
+                                  const Dyadic& configured, const Dyadic& proposed,
+                                  const Dyadic& accepted) {
+    if (!history)
+        return;
+    history->accept(proposed, accepted);
+    const Dyadic retry_floor(DEFAULT_MINIMUM_STEP_SIZE.value());
+    if (configured > retry_floor && accepted < retry_floor)
+        history.reset();
+}
 
 } // namespace Ariadne::EvolutionDetail

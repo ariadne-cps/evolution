@@ -84,3 +84,30 @@ hybrid equation look-ahead for guard timing. No changes to fixed-step RK4
 simulation or discrete-time evolution. No numerical certificate changes.
 Test actual numerical requests, fresh orbit isolation and hybrid checkpoint
 history with the policy enabled and disabled.
+
+## 2026-12-05 — Adaptive history recovery after structural changes
+
+The reported continuous evolver CTest timeout (240 s) does not identify
+its individual failing scenario. Two concrete problems in the policy:
+a split/reconditioned chart inherited a duration chosen on a different
+numerical domain; and a sub-default-bounder-minimum accepted duration
+could be reused as the next proposal, bypassing the normal retry budget
+of a new maximum-step call. Start fresh after subdivision or
+reconditioning as already done after resets/recombination. After a
+sub-threshold certificate, clear history if the configured cap exceeds
+the default retry minimum. This is a proposal recovery heuristic, not a
+new minimum accepted duration or a change to the local certificate.
+Preserve explicit small caps, terminal remainders and growth on ordinary
+continuations. Test the recovery policy and hybrid split isolation;
+retain all previous scenarios and their timeouts. The exact source of
+the reported slowdown and the effectiveness of the correction still
+require the individual test logs and CI.
+
+The supplied individual test log confirms that adaptive_step_proposal_per_orbit
+and single_trajectory pass, while failure blocks inside the expected-throw
+check for y'=100*y^2, y(0)=1 (finite-time pole at 1/100). This supports
+restoring the original full-cap retry behavior after very short steps;
+it does not identify which internal retry stalls. Remove the unconditional
+full-orbit NOTE in single_trajectory, retaining all numerical assertions,
+plotting and the finite-time failure test unchanged. No local execution
+or format run; the targeted test and full CI must still verify recovery.

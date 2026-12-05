@@ -65,6 +65,25 @@ decltype(auto) subset(LabelledBox<IVL1> bx1, LabelledBox<IVL2> bx2) {
 
 class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
   public:
+    Void test_adaptive_history_does_not_inherit_subthreshold_steps() {
+        const Dyadic cap(0.5_x);
+        const Dyadic tiny(1, 30u);
+        std::optional<AdaptiveStepProposal> history(AdaptiveStepProposal{cap});
+        EvolutionDetail::observe_adaptive_step(history, cap, cap, tiny);
+        ARIADNE_TESTING_PROVE(!history.has_value());
+        // Small explicitly configured caps are still valid, and history is
+        // meaningful for a caller deliberately working at that scale.
+        history.emplace(tiny);
+        EvolutionDetail::observe_adaptive_step(history, tiny, tiny, tiny / 2u);
+        ARIADNE_TESTING_REQUIRE(history.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(history->propose(cap), tiny / 2u);
+        // Ordinary shortened durations retain the original growth policy.
+        history.emplace(cap);
+        EvolutionDetail::observe_adaptive_step(history, cap, cap, Dyadic(0.125_x));
+        ARIADNE_TESTING_REQUIRE(history.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(history->propose(cap), Dyadic(0.125_x));
+    }
+
     Void test_adaptive_step_proposal_per_orbit() {
         // A solver whose local certificate is limited to 1/8, even when
         // offered a larger maximum. Observe the actual requests, not just
@@ -385,7 +404,6 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         // Define the initial set
         RealExpressionBoundedConstraintSet initial_set({0.95_dec <= x <= 1.05_dec, 0.45_dec <= v <= 0.55_dec});
         Orbit<EnclosureType> flow_tube = evolver.orbit(initial_set, time, semantics);
-        ARIADNE_TESTING_NOTE(flow_tube);
 
         // The requested horizon is t=2. Reference integration of the initial
         // rectangle gives approximately x in [-0.15902,0.00873] and
@@ -516,6 +534,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
 
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_single_trajectory);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_failure);

@@ -69,7 +69,8 @@ namespace {
 // ordinary continuations inherit it; reset branches have fresh dynamics.
 Void carry_step_history(HybridEvolutionStepResult& result,
                         std::optional<AdaptiveStepProposal> history,
-                        const StepSizeType& proposed, const StepSizeType& accepted) {
+                        const StepSizeType& configured, const StepSizeType& proposed,
+                        const StepSizeType& accepted) {
     if (!history)
         return;
     bool observed = false;
@@ -77,7 +78,7 @@ Void carry_step_history(HybridEvolutionStepResult& result,
         if (successor.kind != HybridEvolutionSuccessorKind::CONTINUATION)
             continue;
         if (!observed) {
-            history->accept(proposed, accepted);
+            EvolutionDetail::observe_adaptive_step(history, configured, proposed, accepted);
             observed = true;
         }
         successor.work.step_history = history;
@@ -889,7 +890,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                                                 << " time_error=" << starting_set.time_function().error()
                                                 << "->" << reconditioned_set.time_function().error());
         result.continue_with(reconditioned_set, HybridEvolutionSuccessorKind::RECONDITIONING);
-        result.successors.back().work.step_history = step_history;
+        // A new numerical chart must not inherit its old step restriction.
         return;
     }
 
@@ -904,7 +905,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
             for (SizeType i = 0; i != split_sets.size(); ++i) {
                 if (!definitely(split_sets[i].is_empty())) {
                     result.continue_with(split_sets[i], HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.successors.back().work.step_history = step_history;
                 }
             }
             LOGGING_PRINTLN("SPLIT location=" << location
@@ -1019,7 +1019,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     else
         this->_apply_evolution_step(starting_set, step, flow_model, timing_data, crossings,
                                     dynamic, transitions, semantics, result);
-    carry_step_history(result, std::move(step_history), maximum_step, step.time_step());
+    carry_step_history(result, std::move(step_history), configured_step, maximum_step, step.time_step());
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
@@ -1036,8 +1036,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     const StepSizeType remaining = StepSizeType(
                                        semantics == Semantics::LOWER ? horizon.lower_raw() : horizon.upper_raw()) -
                                    StepSizeType(initial.time_range().lower_bound().raw());
-    const StepSizeType proposed_step = step_history ? step_history->propose(remaining) :
-                                      StepSizeType(this->configuration().maximum_step_size());
+    const StepSizeType configured_step(this->configuration().maximum_step_size());
+    const StepSizeType proposed_step = step_history ? step_history->propose(remaining) : configured_step;
     const auto maximum_step = EvolutionDetail::limit_step_to_remaining_time(proposed_step, remaining);
     const auto& source = initial.continuous_set();
     const auto parameters = source.constant_parameter_function(inclusion.parameter_space().dimension());
@@ -1078,7 +1078,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         result = EvolutionDetail::publish_outer_step(
             initial, applied, transitions, final_time, processed_time);
     }
-    carry_step_history(result, std::move(step_history), maximum_step, step.time_step());
+    carry_step_history(result, std::move(step_history), configured_step, maximum_step, step.time_step());
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::

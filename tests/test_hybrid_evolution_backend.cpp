@@ -143,6 +143,17 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(first.successors.front().work.step_history.has_value());
         ARIADNE_TESTING_EXPECT_EQUAL(first.successors.front().work.step_history->propose(StepSizeType(1u)), StepSizeType(0.125_x));
         ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.step_history->propose(StepSizeType(1u)), StepSizeType(0.125_x));
+        // A subdivision creates a smaller numerical domain and must
+        // schedule fresh proposals rather than copying the old restriction.
+        probe.configuration().set_maximum_enclosure_radius(0.25);
+        const auto wide = probe.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{-1, 1}})));
+        const auto split = probe._process_working_set(
+            {wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history}, HybridTime(2, 1), Semantics::UPPER, {});
+        ARIADNE_TESTING_PROVE(split.successors.size() > 1u);
+        for (const auto& successor: split.successors) {
+            ARIADNE_TESTING_EXPECT_EQUAL(successor.kind, HybridEvolutionSuccessorKind::SUBDIVISION);
+            ARIADNE_TESTING_PROVE(!successor.work.step_history.has_value());
+        }
         probe.configuration().set_enable_adaptive_step_proposal(false);
         const auto disabled = probe._process_working_set(checkpoint, HybridTime(2, 1), Semantics::UPPER, {});
         ARIADNE_TESTING_REQUIRE(disabled.successors.size() == 1u);

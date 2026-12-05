@@ -295,7 +295,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         List<EnclosureType> subdivisions = subdivide(current_set);
         for (SizeType i = 0; i != subdivisions.size(); ++i) {
             const EnclosureType& subdivided_set_model = subdivisions[i];
-            workload.append({current_time, subdivided_set_model, {}, current_timed_set.step_history});
+            // A smaller domain can certify a much larger step. Do not
+            // inherit a step restriction obtained on its parent chart.
+            workload.append({current_time, subdivided_set_model});
         }
     } else if (semantics == Semantics::LOWER and decide(current_set_radius > this->_configuration->maximum_enclosure_radius())) {
         LOGGING_PRINTLN("Terminating lower evolution at time " << current_time << " and set " << current_set << " due to maximum radius being exceeded.")
@@ -341,7 +343,8 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     if (preconditioned_integrator == nullptr && this->_configuration->enable_reconditioning() &&
         (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error()))) {
         current_set.recondition();
-        workload.append({current_time, current_set, {}, working_timed_set_model.step_history});
+        // Reconditioning changes the numerical chart; start a fresh proposal.
+        workload.append({current_time, current_set});
         return;
     }
 
@@ -556,8 +559,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     }
     EnclosureType next_set(applied.evolved, current_set.state_space(), current_set.auxiliary_space());
     result->adjoin_intermediate(next_set);
-    if (step_history)
-        step_history->accept(maximum_step_size, step_size);
+    EvolutionDetail::observe_adaptive_step(step_history, configured_step_size, maximum_step_size, step_size);
     workload.append({next_time, next_set, std::move(next_preconditioned_state), std::move(step_history)});
 }
 

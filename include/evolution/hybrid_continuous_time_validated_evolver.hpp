@@ -225,7 +225,8 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
         _evolution_step(const HybridEnclosure& enclosure,
                         const Real& final_time,
                         const Semantics& semantics,
-                        HybridEvolutionStepResult& result) const;
+                        HybridEvolutionStepResult& result,
+                        std::optional<AdaptiveStepProposal> step_history = std::nullopt) const;
 
     //! \brief Extracts the transitions valid in \a location of \a system.
     //! \details For some systems, extracting the information about the
@@ -448,7 +449,8 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     //! structured whole-source flow in event-free/PERMISSIVE-only modes;
     //! no outer-only jump candidates are published as LOWER witnesses.
     Void _evolve_inclusion(const HybridEnclosure&, const Real& final_time,
-                           Semantics semantics, HybridEvolutionStepResult&) const;
+                           Semantics semantics, HybridEvolutionStepResult&,
+                           std::optional<AdaptiveStepProposal>) const;
     std::shared_ptr<IntegratorInterface> _integrator_ptr;
     std::shared_ptr<const SelectedParametricMultifunctionIntegrator> _inclusion_integrator_ptr;
     std::shared_ptr<const FirstOrderMultifunctionIntegrator> _box_integrator_ptr;
@@ -601,6 +603,9 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     //! Decreasing this value increases the accuracy of the computation.
     RealType _maximum_step_size;
 
+    //! \brief Reuse accepted numerical step sizes along each continuous branch.
+    Bool _enable_adaptive_step_proposal = true;
+
     //! \brief The maximum allowable radius of a basic set during integration.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
     //! Decreasing this value reduces the actual evolution time of a lower-approximation.
@@ -623,6 +628,10 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
 
     const RealType& maximum_step_size() const { return _maximum_step_size; }
     Void set_maximum_step_size(const ApproximateRealType value) { _maximum_step_size = cast_exact(value); }
+
+    //! \brief Enable history-based proposals; false always proposes the configured cap.
+    Bool enable_adaptive_step_proposal() const { return _enable_adaptive_step_proposal; }
+    Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

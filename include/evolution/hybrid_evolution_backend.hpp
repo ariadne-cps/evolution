@@ -38,6 +38,7 @@
 #include "evolution/evolver_interface.hpp"
 #include "evolution/hybrid_crossing.hpp"
 #include "evolution/hybrid_orbit.hpp"
+#include "integration/adaptive_step_proposal.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "system/discrete_event.hpp"
 
@@ -53,6 +54,7 @@ enum class HybridEvolutionPhase : std::uint8_t {
 struct HybridEvolutionWorkItem {
     HybridEnclosure enclosure;  //!< Enclosure to process, retaining its numerical enclosure configuration.
     HybridEvolutionPhase phase; //!< Entry-processing phase.
+    std::optional<AdaptiveStepProposal> step_history = std::nullopt; //!< Value-owned numerical proposal history, absent on fresh/reset work.
 };
 
 /** @brief Meaning of a successor, independent of the backend's storage topology. */

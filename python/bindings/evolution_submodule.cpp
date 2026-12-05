@@ -249,6 +249,8 @@ Void export_continuous_time_evolver_configuration(pybind11::module& module) {
 
     pybind11::class_<ConfigurationType> continuous_time_evolver_configuration_class(module, "ContinuousTimeValidatedEvolverConfiguration");
     continuous_time_evolver_configuration_class.def("set_maximum_step_size", &ConfigurationType::set_maximum_step_size);
+    continuous_time_evolver_configuration_class.def("enable_adaptive_step_proposal", &ConfigurationType::enable_adaptive_step_proposal);
+    continuous_time_evolver_configuration_class.def("set_enable_adaptive_step_proposal", &ConfigurationType::set_enable_adaptive_step_proposal);
     continuous_time_evolver_configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
     continuous_time_evolver_configuration_class.def("set_maximum_spacial_error", &ConfigurationType::set_maximum_spacial_error);
     continuous_time_evolver_configuration_class.def("set_enable_reconditioning", &ConfigurationType::set_enable_reconditioning);
@@ -370,6 +372,8 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
     pybind11::class_<ValidatedConfiguration>(module, "HybridContinuousTimeValidatedEvolverConfiguration")
         .def("set_flow_accuracy", &ValidatedConfiguration::set_flow_accuracy)
         .def("set_maximum_step_size", &ValidatedConfiguration::set_maximum_step_size)
+        .def("enable_adaptive_step_proposal", &ValidatedConfiguration::enable_adaptive_step_proposal)
+        .def("set_enable_adaptive_step_proposal", &ValidatedConfiguration::set_enable_adaptive_step_proposal)
         .def("set_maximum_enclosure_radius", &ValidatedConfiguration::set_maximum_enclosure_radius)
         .def("set_maximum_spacial_error", &ValidatedConfiguration::set_maximum_spacial_error)
         .def("set_enable_reconditioning", &ValidatedConfiguration::set_enable_reconditioning)

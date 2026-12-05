@@ -295,7 +295,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         List<EnclosureType> subdivisions = subdivide(current_set);
         for (SizeType i = 0; i != subdivisions.size(); ++i) {
             const EnclosureType& subdivided_set_model = subdivisions[i];
-            workload.append({current_time, subdivided_set_model});
+            workload.append({current_time, subdivided_set_model, {}, current_timed_set.step_history});
         }
     } else if (semantics == Semantics::LOWER and decide(current_set_radius > this->_configuration->maximum_enclosure_radius())) {
         LOGGING_PRINTLN("Terminating lower evolution at time " << current_time << " and set " << current_set << " due to maximum radius being exceeded.")
@@ -341,7 +341,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     if (preconditioned_integrator == nullptr && this->_configuration->enable_reconditioning() &&
         (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error()))) {
         current_set.recondition();
-        workload.append({current_time, current_set});
+        workload.append({current_time, current_set, {}, working_timed_set_model.step_history});
         return;
     }
 
@@ -364,13 +364,19 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     // Set evolution parameters
     const StepSizeType configured_step_size = this->_configuration->maximum_step_size();
     const StepSizeType remaining_time = dyadic_end_time - current_time;
+    auto step_history = working_timed_set_model.step_history;
+    if (!this->_configuration->enable_adaptive_step_proposal())
+        step_history.reset();
+    else if (!step_history)
+        step_history.emplace(configured_step_size);
+    const StepSizeType proposed_step = step_history ? step_history->propose(remaining_time) : configured_step_size;
     // The integration machinery constructs FloatDP from its suggested
     // Dyadic step and requires exact binary64 representability. An exact
     // difference of accumulated dyadic times need not satisfy that.
     // Round the positive remainder downward before passing it to the
     // integrator, so neither LOWER nor UPPER can overshoot the chosen bound.
     const StepSizeType maximum_step_size = EvolutionDetail::limit_step_to_remaining_time(
-        configured_step_size, remaining_time);
+        proposed_step, remaining_time);
 
     // Get bounding boxes for time and space bounding_box
     auto current_set_bounds = cast_exact_box(current_set.euclidean_set().bounding_box());
@@ -550,11 +556,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     }
     EnclosureType next_set(applied.evolved, current_set.state_space(), current_set.auxiliary_space());
     result->adjoin_intermediate(next_set);
-    if (next_preconditioned_state) {
-        workload.append({next_time, next_set, std::move(next_preconditioned_state)});
-    } else {
-        workload.append({next_time, next_set});
-    }
+    if (step_history)
+        step_history->accept(maximum_step_size, step_size);
+    workload.append({next_time, next_set, std::move(next_preconditioned_state), std::move(step_history)});
 }
 
 ContinuousTimeEvolverConfiguration<ValidatedTag>::ContinuousTimeEvolverConfiguration() {
@@ -569,6 +573,7 @@ OutputStream&
     ContinuousTimeEvolverConfiguration<ValidatedTag>::_write(OutputStream& os) const {
     os << "ContinuousTimeEvolverConfiguration<ValidatedTag>("
        << "\n maximum_step_size=" << maximum_step_size()
+       << ",\n enable_adaptive_step_proposal=" << enable_adaptive_step_proposal()
        << ",\n maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n maximum_spacial_error=" << maximum_spacial_error()
        << ",\n enable_reconditioning=" << enable_reconditioning()

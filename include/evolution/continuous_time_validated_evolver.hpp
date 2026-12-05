@@ -31,6 +31,7 @@
 
 #include <iostream>
 #include <list>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,7 @@
 #include "evolution/evolver_interface.hpp"
 #include "evolution/orbit.hpp"
 #include "function/function_interface.hpp"
+#include "integration/adaptive_step_proposal.hpp"
 #include "integration/integrator_interface.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
 #include "logging/logging.hpp"
@@ -91,16 +93,15 @@ class ContinuousTimeEvolver<ValidatedTag>
         TimeStepType first;
         EnclosureType second;
         SharedPointer<PreconditionedTaylorSeriesState> preconditioned_state;
-
-        TimedEnclosureType(const TimeStepType& time, const EnclosureType& enclosure)
-            : first(time), second(enclosure), preconditioned_state() {}
+        std::optional<AdaptiveStepProposal> step_history;
 
         TimedEnclosureType(
             const TimeStepType& time,
             const EnclosureType& enclosure,
-            SharedPointer<PreconditionedTaylorSeriesState> state)
+            SharedPointer<PreconditionedTaylorSeriesState> state = {},
+            std::optional<AdaptiveStepProposal> history = std::nullopt)
             : first(time), second(enclosure),
-              preconditioned_state(std::move(state)) {}
+              preconditioned_state(std::move(state)), step_history(std::move(history)) {}
     };
     typedef Orbit<EnclosureType> OrbitType;
     typedef ValidatedFunctionPatchFactory FunctionFactoryType;
@@ -228,6 +229,9 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! Decreasing this value increases the accuracy of the computation.
     RealType _maximum_step_size;
 
+    //! \brief Reuse accepted numerical step sizes along each continuous branch.
+    Bool _enable_adaptive_step_proposal = true;
+
     //! \brief The maximum allowable radius of a basic set during integration.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
     RealType _maximum_enclosure_radius;
@@ -246,6 +250,10 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
   public:
     const RealType& maximum_step_size() const { return _maximum_step_size; }
     Void set_maximum_step_size(const ApproximateRealType value) { _maximum_step_size = cast_exact(value); }
+
+    //! \brief Enable history-based proposals; false always proposes the configured cap.
+    Bool enable_adaptive_step_proposal() const { return _enable_adaptive_step_proposal; }
+    Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

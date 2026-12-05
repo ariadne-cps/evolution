@@ -67,3 +67,20 @@ constrained set. The normalized final clock is exactly the horizon; the
 original time equality still proves the state relation if the raw final
 chart has a larger unconstrained image. Retain the original numerical
 midpoint and horizon checks and their tolerances. No algorithm changes.
+
+## 2026-12-05 — Adaptive proposals in continuous validated evolution
+
+Reuse Integration's AdaptiveStepProposal for ordinary and hybrid validated
+continuous equations and inclusions, including clocked/parameterized paths,
+box and structured inclusion certificates and carried preconditioning.
+Enable by default; set_enable_adaptive_step_proposal(false) restores the
+maximum-cap strategy in C++ and Python. Each pending work item owns a value
+copy of history. Subdivision copies it; reconditioning preserves it without
+recording a step; discrete resets and tree recombination start fresh.
+Observe the certified numerical duration only after successful continuation,
+not the number of reach patches or a guard-shortened physical duration.
+Keep existing horizon clipping for ordinary and inclusion paths and native
+hybrid equation look-ahead for guard timing. No changes to fixed-step RK4
+simulation or discrete-time evolution. No numerical certificate changes.
+Test actual numerical requests, fresh orbit isolation and hybrid checkpoint
+history with the policy enabled and disabled.

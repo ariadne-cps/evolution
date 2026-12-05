@@ -126,6 +126,30 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
   public:
     using ContextFixture::ContextFixture;
 
+    void test_adaptive_history_is_checkpoint_local() {
+        DiscreteLocation q(1);
+        RealVariable x("x");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1});
+        StepProbe probe(system);
+        probe.configuration().set_maximum_step_size(0.5);
+        probe.configuration().set_enable_reconditioning(false);
+        const auto initial = probe.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{0, 0}})));
+        AdaptiveStepProposal history(StepSizeType(0.5_x));
+        history.accept(StepSizeType(0.5_x), StepSizeType(0.125_x));
+        const HybridEvolutionWorkItem checkpoint{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history};
+        const auto first = probe._process_working_set(checkpoint, HybridTime(2, 1), Semantics::UPPER, {});
+        ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+        ARIADNE_TESTING_REQUIRE(first.successors.front().work.step_history.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(first.successors.front().work.step_history->propose(StepSizeType(1u)), StepSizeType(0.125_x));
+        ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.step_history->propose(StepSizeType(1u)), StepSizeType(0.125_x));
+        probe.configuration().set_enable_adaptive_step_proposal(false);
+        const auto disabled = probe._process_working_set(checkpoint, HybridTime(2, 1), Semantics::UPPER, {});
+        ARIADNE_TESTING_REQUIRE(disabled.successors.size() == 1u);
+        ARIADNE_TESTING_PROVE(!disabled.successors.front().work.step_history.has_value());
+        ARIADNE_TESTING_PROVE(disabled.continuous_evolution_time > first.continuous_evolution_time);
+    }
+
     void test_progress_revises_remaining_work_without_recounting_history() {
         DiscreteLocation q(1);
         RealVariable x("x");
@@ -663,6 +687,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_invalid_cost_metadata_does_not_reset_valid_temporal_progress);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_retains_the_120_second_prefix_when_permissive_branches_accumulate);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_uses_lower_clock_bounds_for_source_and_replacement_estimates);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_adaptive_history_is_checkpoint_local);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_revises_remaining_work_without_recounting_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_handles_zero_and_unknown_horizons);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_flat_and_tree_report_the_same_time_work_after_splitting);

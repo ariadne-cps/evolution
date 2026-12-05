@@ -61,11 +61,30 @@
 #include "equation-solving/equation_solver.hpp"
 #include "equation-solving/interval_newton_method.hpp"
 
+namespace Ariadne {
+
 namespace {
 
-} // namespace
+// A numerical step is observed once, after successful publication. Only
+// ordinary continuations inherit it; reset branches have fresh dynamics.
+Void carry_step_history(HybridEvolutionStepResult& result,
+                        std::optional<AdaptiveStepProposal> history,
+                        const StepSizeType& proposed, const StepSizeType& accepted) {
+    if (!history)
+        return;
+    bool observed = false;
+    for (auto& successor: result.successors) {
+        if (successor.kind != HybridEvolutionSuccessorKind::CONTINUATION)
+            continue;
+        if (!observed) {
+            history->accept(proposed, accepted);
+            observed = true;
+        }
+        successor.work.step_history = history;
+    }
+}
 
-namespace Ariadne {
+} // namespace
 
 // TODO: Move this functionality to Numeric module
 inline PositiveValidatedUpperNumber abs(PositiveValidatedUpperNumber y) { return y; }
@@ -797,7 +816,8 @@ HybridEvolutionStepResult HybridContinuousTimeEvolverBase<ValidatedTag>::
             break;
         case HybridEvolutionPhase::EVOLVE_CONTINUOUSLY:
             this->_log_summary(working_set.enclosure, statistics);
-            this->_evolution_step(working_set.enclosure, termination.maximum_time(), semantics, result);
+            this->_evolution_step(working_set.enclosure, termination.maximum_time(), semantics, result,
+                                  working_set.step_history);
             break;
         default:
             ARIADNE_FAIL_MSG("Unknown hybrid evolution processing phase");
@@ -812,8 +832,11 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     _evolution_step(const HybridEnclosure& set,
                     const Real& final_time,
                     const Semantics& semantics,
-                    HybridEvolutionStepResult& result) const {
+                    HybridEvolutionStepResult& result,
+                    std::optional<AdaptiveStepProposal> step_history) const {
     HybridEnclosure starting_set = set;
+    if (!configuration().enable_adaptive_step_proposal())
+        step_history.reset();
 
     const DiscreteLocation& location = starting_set.location();
     const auto* inclusion = this->system().inclusion(location);
@@ -866,6 +889,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
                                                 << " time_error=" << starting_set.time_function().error()
                                                 << "->" << reconditioned_set.time_function().error());
         result.continue_with(reconditioned_set, HybridEvolutionSuccessorKind::RECONDITIONING);
+        result.successors.back().work.step_history = step_history;
         return;
     }
 
@@ -880,6 +904,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
             for (SizeType i = 0; i != split_sets.size(); ++i) {
                 if (!definitely(split_sets[i].is_empty())) {
                     result.continue_with(split_sets[i], HybridEvolutionSuccessorKind::SUBDIVISION);
+                    result.successors.back().work.step_history = step_history;
                 }
             }
             LOGGING_PRINTLN("SPLIT location=" << location
@@ -892,8 +917,11 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         }
     }
 
+    const StepSizeType configured_step(configuration().maximum_step_size());
+    if (configuration().enable_adaptive_step_proposal() && !step_history)
+        step_history.emplace(configured_step);
     if (inclusion != nullptr) {
-        this->_evolve_inclusion(starting_set, final_time, semantics, result);
+        this->_evolve_inclusion(starting_set, final_time, semantics, result, std::move(step_history));
         return;
     }
     const auto dimension = starting_set.state_dimension();
@@ -901,7 +929,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     const bool timed = this->system().time_variable(location).has_value();
     const bool clocked = timed || parameter_count != 0u;
     const auto field = this->system().dynamic_function(location);
-    const auto maximum_step = configuration().maximum_step_size();
+    // Equation event analysis deliberately retains its look-ahead beyond
+    // the horizon; timing selection restricts the published flow afterwards.
+    const StepSizeType proposed_step = step_history ? step_history->propose(configured_step) : configured_step;
+    const auto maximum_step = EvolutionDetail::limit_step_to_remaining_time(proposed_step, configured_step);
 
     const auto integration_domain = hull(starting_bounding_box,
                                          cast_exact_box(UpperBoxType(starting_set.state_function().range())));
@@ -988,11 +1019,13 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     else
         this->_apply_evolution_step(starting_set, step, flow_model, timing_data, crossings,
                                     dynamic, transitions, semantics, result);
+    carry_step_history(result, std::move(step_history), maximum_step, step.time_step());
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     const HybridEnclosure& initial, const Real& final_time,
-    Semantics semantics, HybridEvolutionStepResult& result) const {
+    Semantics semantics, HybridEvolutionStepResult& result,
+    std::optional<AdaptiveStepProposal> step_history) const {
     const auto& inclusion = *this->system().inclusion(initial.location());
     // Both semantics use the same inclusion field and structured
     // numerical map. UPPER may additionally construct outer jump
@@ -1003,8 +1036,9 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     const StepSizeType remaining = StepSizeType(
                                        semantics == Semantics::LOWER ? horizon.lower_raw() : horizon.upper_raw()) -
                                    StepSizeType(initial.time_range().lower_bound().raw());
-    const auto maximum_step = EvolutionDetail::limit_step_to_remaining_time(
-        this->configuration().maximum_step_size(), remaining);
+    const StepSizeType proposed_step = step_history ? step_history->propose(remaining) :
+                                      StepSizeType(this->configuration().maximum_step_size());
+    const auto maximum_step = EvolutionDetail::limit_step_to_remaining_time(proposed_step, remaining);
     const auto& source = initial.continuous_set();
     const auto parameters = source.constant_parameter_function(inclusion.parameter_space().dimension());
     // The field is autonomous. The bridge advances each source time/dwell
@@ -1044,6 +1078,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         result = EvolutionDetail::publish_outer_step(
             initial, applied, transitions, final_time, processed_time);
     }
+    carry_step_history(result, std::move(step_history), maximum_step, step.time_step());
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::
@@ -1335,6 +1370,7 @@ OutputStream&
     os << "HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag>"
        << "(\n  flow_accuracy=" << flow_accuracy()
        << ",\n  maximum_step_size=" << maximum_step_size()
+       << ",\n  enable_adaptive_step_proposal=" << enable_adaptive_step_proposal()
        << ",\n  maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n  maximum_spacial_error=" << maximum_spacial_error()
        << ",\n  enable_reconditioning=" << enable_reconditioning()
@@ -1379,6 +1415,7 @@ Void HybridContinuousTimeEvolver<ValidatedTag>::_copy_configuration_from(const H
     auto& target = this->configuration();
     target.set_flow_accuracy(source.flow_accuracy());
     target.set_maximum_step_size(source.maximum_step_size());
+    target.set_enable_adaptive_step_proposal(source.enable_adaptive_step_proposal());
     target.set_maximum_enclosure_radius(source.maximum_enclosure_radius());
     target.set_maximum_spacial_error(source.maximum_spacial_error());
     target.set_enable_reconditioning(source.enable_reconditioning());

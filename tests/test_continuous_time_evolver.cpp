@@ -43,6 +43,7 @@
 #include "geometry/box.hpp"
 #include "integration/exponential_series_integrator.hpp"
 #include "integration/integrator.hpp"
+#include "integration/validated_step_integrator.hpp"
 #include "integration/posterior_taylor_integrator.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/logging.hpp"
@@ -64,6 +65,45 @@ decltype(auto) subset(LabelledBox<IVL1> bx1, LabelledBox<IVL2> bx2) {
 
 class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
   public:
+    Void test_adaptive_step_proposal_per_orbit() {
+        // A solver whose local certificate is limited to 1/8, even when
+        // offered a larger maximum. Observe the actual requests, not just
+        // the accepted step count, which is identical for both policies.
+        class LimitedIntegrator : public GradedTaylorSeriesIntegrator {
+          public:
+            std::shared_ptr<std::vector<StepSizeType>> proposals =
+                std::make_shared<std::vector<StepSizeType>>();
+            using GradedTaylorSeriesIntegrator::GradedTaylorSeriesIntegrator;
+            LimitedIntegrator* clone() const override { return new LimitedIntegrator(*this); }
+            ValidatedIntegrationStep step(const ValidatedIntegrationRequest& request) const override {
+                proposals->push_back(request.time_step());
+                const auto cap = request.time_step() < StepSizeType(0.125_x)
+                                     ? request.time_step() : StepSizeType(0.125_x);
+                const auto* field = request.field_as<ValidatedVectorMultivariateFunction>();
+                return GradedTaylorSeriesIntegrator::step(
+                    ValidatedIntegrationRequest(*field, request.initial(), suggest(cap), request.initial_time()));
+            }
+        };
+        RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        LimitedIntegrator integrator(StepMaximumError(1e-8));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        evolver.configuration().set_maximum_step_size(0.5);
+        evolver.configuration().set_enable_reconditioning(false);
+        ARIADNE_TESTING_PROVE(evolver.configuration().enable_adaptive_step_proposal());
+        for (bool enabled: {true, false, true}) {
+            integrator.proposals->clear();
+            evolver.configuration().set_enable_adaptive_step_proposal(enabled);
+            const auto result = evolver.orbit(RealVariablesBox({x == 0}), Real(0.75_x), Semantics::UPPER);
+            ARIADNE_TESTING_EXPECT_EQUAL(result.reach().size(), 6u);
+            ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == 6u);
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(0), StepSizeType(0.5_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(1), StepSizeType(enabled ? 0.125_x : 0.5_x));
+            ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(result.final()[0u].time_function().range()), ExactIntervalType(0.75_x, 0.75_x)));
+        }
+    }
+
     Void test_autonomous_constant_parameters_preserve_the_endpoint_map() {
         RealVariable x("x"), y("y"), p("p"), q("q");
         const OrdinaryDifferentialAlgebraicEquation equation(
@@ -476,6 +516,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
 
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_single_trajectory);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_failure);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_subdivide_initially);

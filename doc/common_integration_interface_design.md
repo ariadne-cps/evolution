@@ -39,3 +39,20 @@ hybrid evolver's independently configured enclosure factory and existing
 carried-preconditioning and certification policies. No numerical changes.
 Exercise custom factory propagation for the native equation solvers and
 Python rejection of inappropriate high-order inclusion backends.
+
+## 2026-12-05 — Finite Taylor charts and physical-time publication
+
+The pinned Function backend (b408c62) explicitly rejects nonfinite Taylor
+coefficients and rounding-error bounds with std::overflow_error. An infinite
+identity chart is no longer a valid Taylor enclosure; test its rejection
+rather than an is_bounded() result for an unconstructible object.
+
+For time-limited hybrid results, reducing a box subject to the old clock
+constraint does not necessarily give a singleton interval range, notably
+with correlated arrival and elapsed times. Use a shared final-time slicing
+helper in the native equation, inclusion and jumped-set publications. Keep
+the original clock equality constraint before replacing the exposed global
+clock by the horizon constant; retain state, dwell, inputs, guards, and
+parameter maps. Do not normalize discrete-limit or terminating-event results
+or ordinary reach/continuation charts. Preserve the existing exact-horizon
+assertions and add a correlated-arrival regression with an off-slice point.

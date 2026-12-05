@@ -28,6 +28,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 
 #include "algebra/algebra.hpp"
 #include "algebra/matrix.hpp"
@@ -132,8 +133,10 @@ class TestEnclosure : public Ariadne::Testing::ContextFixture {
             {0.0_x, infty},
             {1.0_x, 3.0_x}
         });
-        Enclosure encl2(unbounded_dom, configuration);
-        ARIADNE_TESTING_PROVE(is_indeterminate(encl2.is_bounded()));
+        // A Taylor identity on an infinite interval needs nonfinite scaling
+        // coefficients. The validated Taylor backend rejects these rather
+        // than constructing an invalid enclosure.
+        ARIADNE_TESTING_EXPECT_THROWS(std::overflow_error, Enclosure(unbounded_dom, configuration));
     }
 
     Void test_subset_separated() {

@@ -61,6 +61,12 @@ struct HybridStepPublication {
     bool finishing = false;
 };
 
+/** @brief Restrict to a physical-time horizon, retaining the original time
+ *  equality in the constraints, and expose the fixed time in the result.
+ *  Return false if the constrained slice is provably empty.
+ */
+bool restrict_to_final_time(HybridEnclosure&, const Real&);
+
 /** @brief Publish reach, reported endpoints, and continuation checkpoints.
  *  Preserve the closed horizon, final-versus-intermediate rules and output order.
  *  The caller publishes jumps only after this phase.

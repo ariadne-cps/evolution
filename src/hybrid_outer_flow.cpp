@@ -31,6 +31,7 @@
 #include "continuous_integration.hpp"
 #include "hybrid_crossing_analysis.hpp"
 #include "hybrid_parameters.hpp"
+#include "hybrid_step_results.hpp"
 #include "hybrid_transition_handlers.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 
@@ -208,14 +209,8 @@ HybridEvolutionStepResult publish_outer_step(const HybridEnclosure& initial,
         EvolutionDetail::publish_outer_jump_candidates(reach, invariants, final_time, completed);
         if (!at_horizon && possibly(reach.time_range().upper_bound() >= final_time)) {
             auto final_slice = reach;
-            final_slice.set_time(final_time);
-            if (!definitely(final_slice.is_empty())) {
-                // Keep the old time equality as a constraint on the state and
-                // dwell maps, then expose the certified stopping time itself.
-                final_slice.set_time_function(initial.configuration().function_factory().create_constant(
-                    final_slice.parameter_domain(), final_time));
+            if (restrict_to_final_time(final_slice, final_time))
                 completed.record_final(final_slice);
-            }
         }
         if (possibly(reach.time_range().upper_bound() > final_time))
             reach.bound_time(final_time);
@@ -223,8 +218,7 @@ HybridEvolutionStepResult publish_outer_step(const HybridEnclosure& initial,
             completed.record_reach(reach);
     }
     if (at_horizon) {
-        endpoint.set_time(final_time);
-        if (!definitely(endpoint.is_empty()))
+        if (restrict_to_final_time(endpoint, final_time))
             completed.record_final(endpoint);
     } else if (possibly(endpoint_time.lower_bound() < final_time)) {
         if (possibly(endpoint_time.upper_bound() > final_time))

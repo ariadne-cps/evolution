@@ -55,6 +55,17 @@ Void restrict_reported_endpoints(HybridEndpointBranches& branches, const HybridG
     }
 }
 
+bool restrict_to_final_time(HybridEnclosure& enclosure, const Real& horizon) {
+    enclosure.set_time(horizon);
+    if (definitely(enclosure.is_empty()))
+        return false;
+    // The equality retains the old clock's correlations with state, dwell
+    // and guard constraints. Its interval range need not itself be a singleton.
+    enclosure.set_time_function(enclosure.configuration().function_factory().create_constant(
+        enclosure.parameter_domain(), horizon));
+    return true;
+}
+
 HybridStepPublication publish_step_contributions(
     List<HybridEnclosure>& reach_sets, HybridEndpointBranches& branches,
     const TimingData& timing_data, HybridEvolutionStepResult& result) {
@@ -62,12 +73,17 @@ HybridStepPublication publish_step_contributions(
     HybridStepPublication publication;
     if (timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME) {
         for (const auto& branch: branches) {
-            const HybridEnclosure& evolve_set = branch.reported;
-            if (!definitely(evolve_set.is_empty())) {
-                LOGGING_PRINTLN_AT(1, "final_set=" << evolve_set);
-                result.record_final(evolve_set);
-                publication.finishing = true;
-            }
+            HybridEnclosure evolve_set = branch.reported;
+            if (definitely(evolve_set.is_empty()))
+                continue;
+            const auto time = evolve_set.time_range();
+            if (!(definitely(time.lower_bound() >= timing_data.final_time) &&
+                  definitely(time.upper_bound() <= timing_data.final_time)) &&
+                !restrict_to_final_time(evolve_set, timing_data.final_time))
+                continue;
+            LOGGING_PRINTLN_AT(1, "final_set=" << evolve_set);
+            result.record_final(evolve_set);
+            publication.finishing = true;
         }
         for (List<HybridEnclosure>::ConstIterator reach_set_iter = reach_sets.begin();
              reach_set_iter != reach_sets.end(); ++reach_set_iter) {
@@ -114,9 +130,8 @@ HybridStepPublication publish_step_contributions(
             //  The closed reach interval also contains the final time at its upper endpoint.
             if (possibly(reach_set.time_range().upper_bound() >= FloatDPBounds(timing_data.final_time, dp))) {
                 HybridEnclosure final_set = reach_set;
-                final_set.set_time(timing_data.final_time);
-                if (timing_data.finishing_kind != FinishingKind::BEFORE_FINAL_TIME && !definitely(final_set.is_empty())) {
-                    // if(!definitely(final_set.is_empty())) {
+                if (timing_data.finishing_kind != FinishingKind::BEFORE_FINAL_TIME &&
+                    restrict_to_final_time(final_set, timing_data.final_time)) {
                     LOGGING_PRINTLN_AT(1, "final_set=" << final_set);
                     result.record_final(final_set);
                     publication.finishing = true;

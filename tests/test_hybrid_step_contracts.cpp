@@ -1279,6 +1279,40 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                      ExactIntervalType(2.5_x, 2.5_x)));
     }
 
+    void test_horizon_publication_keeps_correlated_arrival_constraints() {
+        LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
+        // Arrival time is 3+x0, so at global time 11/4 the actual state
+        // is x0 + (11/4 - (3+x0)) = -1/4 for every initial x0.
+        scenario.initial.set_time_function(3 + scenario.factory.create_coordinate(
+            scenario.initial.parameter_domain(), 0u));
+        auto evolved = scenario.initial;
+        evolved.apply_parameter_evolve_step(scenario.flow, scenario.timing.parameter_dependent_evolution_time);
+        auto branches = pair_endpoint_branches(List<HybridEnclosure>{evolved});
+        List<HybridEnclosure> reach{scenario.initial};
+        reach.front().apply_parameter_reach_step(scenario.flow, scenario.timing.parameter_dependent_evolution_time);
+        const auto constraints_before = reach.front().number_of_constraints();
+        auto timing = scenario.timing;
+        timing.final_time = Real(2.75_x);
+        timing.finishing_kind = FinishingKind::STRADDLE_FINAL_TIME;
+        HybridEvolutionStepResult result;
+        const auto publication = publish_step_contributions(reach, branches, timing, result);
+        ARIADNE_TESTING_PROVE(publication.finishing);
+        ARIADNE_TESTING_PROVE(!publication.progress);
+        ARIADNE_TESTING_REQUIRE(result.contributions.size() == 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.contributions[0].kind, HybridEvolutionSetKind::FINAL);
+        const auto& final = result.contributions[0].enclosure;
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(2.75_x, 2.75_x)));
+        ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), constraints_before + 1u);
+        const Vector<FloatDPBounds> witness({FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp)});
+        const Vector<FloatDPBounds> off_slice({FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.25_x, dp)});
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(-0.25_x, dp), final.state_function()(witness)[0u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), final.dwell_time_function()(witness)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.75_x, dp), final.time_function()(witness)));
+        const auto& equality = final.constraints().back();
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0, dp), equality.function()(witness)));
+        ARIADNE_TESTING_PROVE(equality.function()(off_slice).upper_raw() < FloatDP(0, dp));
+    }
+
     void test_grazing_whose_maximum_is_in_the_past() {
         LogVerbosityScope logging(100u);
         DiscreteLocation q(1);
@@ -1347,5 +1381,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_bounded_reach_preserves_dwell_and_explicit_argument_chart);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_reported_endpoint_keeps_its_own_unbounded_continuation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_closed_reach_endpoint);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_correlated_arrival_constraints);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

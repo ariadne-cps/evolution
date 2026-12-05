@@ -750,9 +750,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         // lands exactly there. Retain its invariant-valid slice before any
         // further continuous or discrete evolution.
         this->_apply_invariants(initial_set, transitions);
-        initial_set.set_time(final_time);
         result.stop_reason = HybridEvolutionStopReason::TIME_LIMIT;
-        if (!definitely(initial_set.is_empty())) {
+        if (EvolutionDetail::restrict_to_final_time(initial_set, final_time)) {
             result.record_final(initial_set);
         }
         return;

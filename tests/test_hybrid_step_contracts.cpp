@@ -1280,11 +1280,15 @@ class TestHybridStepContracts : public Testing::ContextFixture {
     }
 
     void test_horizon_publication_keeps_correlated_arrival_constraints() {
-        LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {-1, -0.5_x},
+                                         { 0,      0}
+        }),
+                                     Dyadic(1));
         // Arrival time is 3+x0, so at global time 11/4 the actual state
         // is x0 + (11/4 - (3+x0)) = -1/4 for every initial x0.
         scenario.initial.set_time_function(3 + scenario.factory.create_coordinate(
-            scenario.initial.parameter_domain(), 0u));
+                                                   scenario.initial.parameter_domain(), 0u));
         auto evolved = scenario.initial;
         evolved.apply_parameter_evolve_step(scenario.flow, scenario.timing.parameter_dependent_evolution_time);
         auto branches = pair_endpoint_branches(List<HybridEnclosure>{evolved});

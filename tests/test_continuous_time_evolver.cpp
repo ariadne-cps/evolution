@@ -188,7 +188,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
         ExponentialSeriesIntegrator exponential(StepMaximumError(1e-8), SpacialOrder(4u),
-            TemporalOrder(8u), 4096u, DEFAULT_MINIMUM_STEP_SIZE, TemporalOrder(1u), 1u);
+                                                TemporalOrder(8u), 4096u, DEFAULT_MINIMUM_STEP_SIZE, TemporalOrder(1u), 1u);
         PosteriorTaylorIntegrator posterior(StepMaximumError(1e-8), SpacialOrder(2u), TemporalOrder(2u));
         const ValidatedFunctionPatchFactory factory(new TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-12)));
         exponential.set_function_factory(factory);
@@ -206,8 +206,13 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 1u);
                 const auto& final = orbit.final()[0u];
                 const auto final_box = cast_exact_box(final.euclidean_set().bounding_box());
-                ARIADNE_TESTING_PROVE(subset(ExactBoxType{{0.125_x, 0.25_x}}, final_box));
-                ARIADNE_TESTING_PROVE(subset(final_box, ExactBoxType{{0.1240234375_x, 0.2509765625_x}}));
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType{
+                                                 {0.125_x, 0.25_x}
+                },
+                                             final_box));
+                ARIADNE_TESTING_PROVE(subset(final_box, ExactBoxType{
+                                                            {0.1240234375_x, 0.2509765625_x}
+                }));
                 ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), 1u);
                 const Vector<FloatDPBounds> centre({FloatDPBounds(0.0625_x, dp)});
                 ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.1875_x, dp), final.state_function()(centre)[0u]));

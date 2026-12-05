@@ -137,8 +137,9 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! Parameters remain enclosure coordinates across steps, subdivision and
     //! reconditioning. Parameterised evolution currently supports UPPER only.
     //! Auxiliary outputs may depend on state, explicit time and fixed parameters.
-    //! \throws std::invalid_argument if the selected preconditioned integrator
-    //! lacks support for time or parameters.
+    //! The solver must provide structured reach and endpoint certificates.
+    //! A configured Taylor integrator factory is retained where available;
+    //! otherwise the evolver uses its default DP Taylor enclosure factory.
     ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicEquation&, const IntegratorInterface&);
 
     //! \brief Construct an ODAI evolver with one explicitly selected reach and evolve method.

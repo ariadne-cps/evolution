@@ -569,12 +569,11 @@ ValidatedIntegrationStep
                                   const StepSizeType& maximum_step_size) const {
     LOGGING_SCOPE_CREATE;
 
-    IntegratorInterface& integrator = *this->_integrator_ptr;
+    const IntegratorInterface& integrator = *this->_integrator_ptr;
 
-    // The shared adapter preserves adaptive error control and caps the
-    // certified interval at the requested maximum, even for overshooting solvers.
-    const FlowStepIntegratorAdapter step_integrator(integrator);
-    return step_integrator.step(ValidatedIntegrationRequest(
+    // The common step contract preserves adaptive error control and caps the
+    // certified interval at the requested maximum.
+    return integrator.step(ValidatedIntegrationRequest(
         dynamic, initial_box, suggest(maximum_step_size)));
 }
 

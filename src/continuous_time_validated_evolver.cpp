@@ -62,6 +62,15 @@ inline PositiveValidatedUpperNumber abs(PositiveValidatedUpperNumber y) { return
 
 namespace {
 
+//! Preserve the configured Taylor factory where available; the common numerical
+//! contract does not require the solver to own an enclosure factory.
+ValidatedFunctionPatchFactory evolution_function_factory(const IntegratorInterface& integrator) {
+    if (const auto* base = dynamic_cast<const IntegratorBase*>(&integrator)) {
+        return base->function_factory();
+    }
+    return ValidatedFunctionPatchFactory(new TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-10)));
+}
+
 template<class ES>
 List<ES> subdivide(const ES& enclosure) {
     List<ES> result;
@@ -153,7 +162,7 @@ Dyadic limit_step_to_remaining_time(const Dyadic& configured, const Dyadic& rema
 
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicEquation& system, const IntegratorInterface& i)
     : _system(new SystemType(system)), _integrator(i.clone()),
-      _function_factory(dynamic_cast<const IntegratorBase&>(i).function_factory()), _configuration(new ConfigurationType()) {
+      _function_factory(evolution_function_factory(i)), _configuration(new ConfigurationType()) {
 }
 
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion& system,
@@ -423,8 +432,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             make_lpair(bounded_step, bounding_box) = bounder.compute(
                 dynamic, current_set_bounds, current_time, parameter_domain,
                 suggest(maximum_step_size));
-            const FlowStepIntegratorAdapter step_integrator(*integrator);
-            const auto common_step = step_integrator.step(ValidatedIntegrationRequest(
+            const auto common_step = integrator->step(ValidatedIntegrationRequest(
                 dynamic, current_set_bounds, current_time, bounded_step,
                 parameter_domain, bounding_box));
             step_size = common_step.time_step();
@@ -458,9 +466,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
                                           << " qr_normalized_error=" << qr_state.normalised_mapping().error());
 
                 auto identity_step =
-                    identity_probe.step(dynamic, identity_state, suggest(maximum_step_size));
+                    identity_probe.preconditioned_step(dynamic, identity_state, suggest(maximum_step_size));
                 auto qr_step =
-                    qr_probe.step(dynamic, qr_state, suggest(maximum_step_size));
+                    qr_probe.preconditioned_step(dynamic, qr_state, suggest(maximum_step_size));
 
                 LOGGING_PRINTLN_AT(1, "[PreconditionedSecondStepResult]"
                                           << " identity_h=" << identity_step.time_step()
@@ -486,7 +494,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             }
 
             PreconditionedTaylorSeriesStep local_step =
-                preconditioned_integrator->step(
+                preconditioned_integrator->preconditioned_step(
                     dynamic, local_state, suggest(maximum_step_size));
 
             if (preconditioned_integrator->carried_expansion_diagnostics() && carried_snapshot_step) {
@@ -536,8 +544,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
                                           << " final_A=" << final_state.linear_map());
             }
         } else {
-            const FlowStepIntegratorAdapter step_integrator(*integrator);
-            const auto common_step = step_integrator.step(ValidatedIntegrationRequest(
+            const auto common_step = integrator->step(ValidatedIntegrationRequest(
                 dynamic, current_set_bounds, suggest(maximum_step_size), current_time));
             step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(current_set, common_step,

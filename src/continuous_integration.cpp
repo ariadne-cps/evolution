@@ -108,9 +108,9 @@ ValidatedIntegrationStep inclusion_step_impl(
     }
     const auto run = [&](const ValidatedIntegrationRequest& request) {
         if (selected) {
-            return StructuredInclusionStepIntegratorAdapter(*selected).step(request);
+            return selected->step(request);
         }
-        return MultiflowStepIntegratorAdapter(*boxes).step(request);
+        return boxes->step(request);
     };
     if (!inclusion.has_input_function()) {
         const ValidatedIntervalTaylorBoxMultifunctionDP field(inclusion.interval_taylor_multifunction());
@@ -377,14 +377,14 @@ AnchoredIntegrationStep clocked_step(
     }
     const auto run = [&]() -> ValidatedIntegrationStep {
         if (equation)
-            return FlowStepIntegratorAdapter(*equation).step(ValidatedIntegrationRequest(
+            return equation->step(ValidatedIntegrationRequest(
                 dynamic, initial, StepSizeType(0u), bounded.first, origin, bounded.second));
         const ValidatedTimedInputFieldBoxAdapterDP adapter(dynamic, cast_exact_box(bounded.second),
                                                            IntervalDomainType(StepSizeType(0u), bounded.first), origin, inputs);
         const ValidatedIntegrationRequest request(adapter, initial, StepSizeType(0u), bounded.first, origin, bounded.second);
         if (selected)
-            return StructuredInclusionStepIntegratorAdapter(*selected).step(request);
-        return MultiflowStepIntegratorAdapter(*boxes).step(request);
+            return selected->step(request);
+        return boxes->step(request);
     };
     return {run(), join(join(current.state_function(), current.time_function()), model_parameters)};
 }

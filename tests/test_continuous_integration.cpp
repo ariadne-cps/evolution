@@ -124,7 +124,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         });
         Enclosure source(initial, config);
         const FirstOrderMultifunctionIntegrator numerical;
-        const MultiflowStepIntegratorAdapter solver(numerical);
+        const IntegratorInterface& solver = numerical;
         const UpperBoxType bound(domain);
         const StepSizeType h1(0.03125_x), h2(0.015625_x);
         const auto first = solver.step(ValidatedIntegrationRequest(field, initial, h1, bound));
@@ -169,7 +169,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         TaylorSeriesIntegrator base(ThresholdSweeper<FloatDP>(dp, 1e-10), lipschitz_tolerance = 0.5_x, order = 8);
         const SelectedParametricMultifunctionIntegrator selected(
             base, InputApproximation(ZeroApproximation()), InputApproximation(ConstantApproximation()));
-        const StructuredInclusionStepIntegratorAdapter solver(selected);
+        const IntegratorInterface& solver = selected;
         const StepSizeType h1(0.03125_x), h2(0.015625_x);
         const UpperBoxType bound(domain);
         const auto first = solver.step(ValidatedIntegrationRequest(field, initial, h1, bound));
@@ -226,7 +226,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         const ValidatedVectorMultivariateFunction field = {
             ValidatedScalarMultivariateFunction::constant(2u, 1),
             ValidatedScalarMultivariateFunction::constant(2u, -1)};
-        const FlowStepIntegratorAdapter solver(integrator);
+        const IntegratorInterface& solver = integrator;
         const auto step = solver.step(ValidatedIntegrationRequest(field,
                                                                   cast_exact_box(source.bounding_box()), suggest(h), StepSizeType(2u)));
         const auto applied = apply_integration_step(source, step, IntegrationStepCoordinates::STATE, Semantics::UPPER);
@@ -297,7 +297,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         const auto p = EffectiveScalarMultivariateFunction::coordinate(3u, 2u);
         const EffectiveVectorMultivariateFunction field = {t + p};
         TaylorSeriesIntegrator taylor(step_maximum_error = 1e-6, order = 8);
-        const FlowStepIntegratorAdapter solver(taylor);
+        const IntegratorInterface& solver = taylor;
         const auto step = solver.step(ValidatedIntegrationRequest(
             field, domain, StepSizeType(0u), h, parameters, UpperBoxType({
                                                                 {-2.0_x, 2.0_x}
@@ -326,7 +326,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
             {-2.0_x, 2.0_x}
         });
         TaylorSeriesIntegrator taylor(step_maximum_error = 1e-6, order = 8);
-        const FlowStepIntegratorAdapter solver(taylor);
+        const IntegratorInterface& solver = taylor;
         const StepSizeType t0(0.5_x);
         const auto step = solver.step(ValidatedIntegrationRequest(
             field, cast_exact_box(source.bounding_box()), t0, h, ExactBoxType(0u), bound));
@@ -369,7 +369,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         const StepSizeType h1(0.0625_x);
         const StepSizeType h2(0.03125_x);
         TaylorSeriesIntegrator taylor(step_maximum_error = 1e-6, order = 8);
-        const FlowStepIntegratorAdapter solver(taylor);
+        const IntegratorInterface& solver = taylor;
         const auto first = solver.step(ValidatedIntegrationRequest(field, initial, t0, h1, parameters, bound));
         const auto second = solver.step(ValidatedIntegrationRequest(field, first, h2, bound));
         // First-step fields use [x0, absolute time, p], while continuation

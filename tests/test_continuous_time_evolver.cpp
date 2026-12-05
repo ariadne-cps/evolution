@@ -41,7 +41,9 @@
 #include "function/function.hpp"
 #include "function/taylor_function.hpp"
 #include "geometry/box.hpp"
+#include "integration/exponential_series_integrator.hpp"
 #include "integration/integrator.hpp"
+#include "integration/posterior_taylor_integrator.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/logging.hpp"
 #include "logging/test_runner.hpp"
@@ -180,6 +182,34 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             }
         }
         ARIADNE_TESTING_PROVE(subset(final_box, expected));
+    }
+
+    Void test_common_native_solver_orbits() {
+        RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        const ExponentialSeriesIntegrator exponential(StepMaximumError(1e-8), SpacialOrder(4u),
+            TemporalOrder(8u), 4096u, DEFAULT_MINIMUM_STEP_SIZE, TemporalOrder(1u), 1u);
+        const PosteriorTaylorIntegrator posterior(StepMaximumError(1e-8), SpacialOrder(2u), TemporalOrder(2u));
+        for (const IntegratorInterface* solver: {static_cast<const IntegratorInterface*>(&exponential),
+                                                 static_cast<const IntegratorInterface*>(&posterior)}) {
+            ContinuousTimeEvolver<ValidatedTag> evolver(equation, *solver);
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_maximum_step_size(0.0625);
+            for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto orbit = evolver.orbit(RealVariablesBox({0 <= x <= 0.125_x}),
+                                                 Real(0.125_x), semantics);
+                ARIADNE_TESTING_PROVE(orbit.reach().size() >= 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 1u);
+                const auto& final = orbit.final()[0u];
+                const auto final_box = cast_exact_box(final.euclidean_set().bounding_box());
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType{{0.125_x, 0.25_x}}, final_box));
+                ARIADNE_TESTING_PROVE(subset(final_box, ExactBoxType{{0.1240234375_x, 0.2509765625_x}}));
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), 1u);
+                const Vector<FloatDPBounds> centre({FloatDPBounds(0.0625_x, dp)});
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.1875_x, dp), final.state_function()(centre)[0u]));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), final.time_function()(centre)));
+            }
+        }
     }
 
     Void test_binary64_step_limits() {
@@ -445,6 +475,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_carried_expansion_diagnostics_checkpoints);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_constrained_initial_subdivision_and_tiny_horizon);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_binary64_step_limits);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_common_native_solver_orbits);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_non_autonomous_two_step_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_autonomous_constant_parameters_preserve_the_endpoint_map);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_constant_parameters_survive_reconditioning_and_subdivision);

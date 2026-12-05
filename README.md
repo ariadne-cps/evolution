@@ -24,12 +24,16 @@ See [paradigm contracts](doc/evolver_paradigms_design.md) for inputs, results,
 interfaces and Python template subscriptions. Numerical integration is shared
 by continuous validated evolution and hybrid modes where certificates agree.
 
-Ordinary and hybrid flows use `ValidatedIntegrationRequest` and consume
-`ValidatedIntegrationStep`. The continuous enclosure bridge applies
+Ordinary and hybrid flows call `IntegratorInterface::step` with a
+`ValidatedIntegrationRequest` and consume `ValidatedIntegrationStep` directly.
+Continuous equation evolvers accept native Taylor, Exponential Series and
+Posterior Taylor solvers. A Taylor integrator's configured function factory
+is retained where available; other numerical solvers use the evolver's default
+DP Taylor enclosure factory (threshold 1e-10). The continuous enclosure bridge applies
 the reach and endpoint certificates independently, preserving constraints,
 auxiliary outputs, existing parameter coordinates, absolute time and dwell time.
 The preconditioned solver retains its carried state and separately computed
-endpoint. The bridge returns one enclosure per reach patch, retaining each
+endpoint through `preconditioned_step`. The bridge returns one enclosure per reach patch, retaining each
 patch's local or absolute time interval, and a separate endpoint enclosure.
 A validated argument map binds the numerical state and fixed parameters to
 existing enclosure coordinates. Reach and endpoint can add different input

@@ -101,6 +101,14 @@ def test_ordinary_equation_consumers():
     assert orbit.final().size() > 0
     assert orbit.final()[0].state_set().dimension() == 1
     assert orbit.final()[0].state_auxiliary_set().dimension() == 2
+    for solver in (a.ExponentialSeriesIntegrator(tolerance=1e-6),
+                   a.PosteriorTaylorIntegrator(tolerance=1e-6)):
+        native = a.ContinuousTimeEvolver[a.ValidatedTag](equation, solver)
+        native.configuration().set_maximum_step_size(0.03125)
+        result = native.orbit(initial, a.Real(1)/16, a.Semantics.UPPER)
+        assert result.reach().size() >= 2
+        assert result.final().size() == 1
+        assert result.final()[0].state_auxiliary_set().dimension() == 2
     assert isinstance(a.ContinuousTimeEvolver[a.ApproximateTag](equation), a.ContinuousTimeEvolver[a.ApproximateTag])
     timed = a.OrdinaryDifferentialAlgebraicEquation(
         [a.dot(x) << (t - x)], a.RealVariablesBox({}), time=t)

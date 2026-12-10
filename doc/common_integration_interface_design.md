@@ -495,3 +495,21 @@ by cast_exact_interval. Use refines(residual, FloatDPBounds(-2^-16,
 analytic point checks. No change to production code, numerical settings,
 or test coverage. Release builds passed on macOS and Ubuntu; the new
 functional test execution remains pending after this compilation fix.
+
+
+## 2026-12-10 — Hybrid carried history and conditioned regression
+
+The corrected 2ebda01 passed the Ubuntu Clang 16 Debug tests on arm
+and x86; remaining functional jobs were still running when this test
+increment was prepared. Add separate regressions, without altering the
+legacy tests or production path. Exercise a first unfiltered full step
+followed by a genuine crossing (URGENT, IMPACT, PERMISSIVE) in UPPER
+and LOWER, observing the work item directly: accepted native history on
+the first continuation, no inherited history on event successors, and
+an unchanged incoming checkpoint after processing. Check first contact
+and its time correlation, and the uninterrupted permissive alternative.
+Exercise autonomous parameterized and explicit-clock equation flow in
+both semantics and backend implementations with NONE, TRANSLATE and QR,
+including independent full endpoints and a shortened final horizon.
+Analytic state, auxiliary, clock, dwell and fixed parameter contracts
+remain the same. No local compilation or format was performed.

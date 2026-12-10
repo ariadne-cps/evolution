@@ -54,6 +54,7 @@ class StepProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolve_step;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_integration_step;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_extract_transitions;
+    using HybridContinuousTimeEvolverBase<ValidatedTag>::_process_working_set;
 };
 
 // An exact analytic flow x(t)=x0+t, y(t)=y0 isolates guard mathematics
@@ -640,6 +641,92 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                         ARIADNE_TESTING_PROVE(refines(residual, FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp)));
                     }
                 }
+            }
+        }
+    }
+
+    void test_coordinated_event_successors_restart_history() {
+        const DiscreteLocation q(1), target(2);
+        const RealVariable x("x");
+        const RealSpace space({x});
+        const DiscreteEvent event("crossing");
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorPicardIntegrator solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
+        const HybridTerminationCriterion termination(HybridTime(1.0_x, 3));
+        for (auto kind: {EventKind::URGENT, EventKind::IMPACT, EventKind::PERMISSIVE}) {
+            ContinuousTimeHybridAutomaton system;
+            system.new_mode(q, {dot(x) = 1});
+            system.new_mode(target, {dot(x) = 0});
+            system.new_transition(q, event, target, {next(x) = x + 1}, x >= Real(0.375_x), kind);
+            StepProbe evolver(system, factory);
+            evolver.set_integrator(solver);
+            evolver.configuration().set_maximum_step_size(0.25);
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_coordinated_accuracy(
+                CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({{-0.03125_x, 0.03125_x}})));
+                const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::PROCESS_STARTING_EVENTS};
+                const auto start = evolver._process_working_set(root, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(start.successors.size() == 1u);
+                const auto& fresh = start.successors.front().work;
+                ARIADNE_TESTING_PROVE(!fresh.previous_carried_step && !fresh.controller);
+                const auto first = evolver._process_working_set(fresh, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+                const auto& carried = first.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried.previous_carried_step != nullptr);
+                ARIADNE_TESTING_REQUIRE(carried.controller != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(carried.previous_carried_step->time_step(), StepSizeType(0.25_x));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried.enclosure.time_range()), ExactIntervalType(0.25_x, 0.25_x)));
+
+                // The first step ends strictly before contact. The second
+                // crosses for every initial point, at elapsed time 3/8-x0.
+                // Neither the reset nor any surviving ordinary continuation
+                // may consume the previous numerical certificate.
+                const auto second = evolver._process_working_set(carried, termination, semantics, {});
+                SizeType jumps = 0u, continuations = 0u;
+                for (const auto& successor: second.successors) {
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                    ARIADNE_TESTING_PROVE(!successor.work.step_history.has_value());
+                    if (successor.kind == HybridEvolutionSuccessorKind::TRANSITION) {
+                        ++jumps;
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), target);
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().back(), event);
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.phase, HybridEvolutionPhase::PROCESS_STARTING_EVENTS);
+                        if (kind != EventKind::PERMISSIVE) {
+                            const auto& reset = successor.work.enclosure;
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(1.375_x, 1.375_x),
+                                                         cast_exact_interval(reset.state_function()[0u].range())));
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.34375_x, 0.40625_x),
+                                                         cast_exact_interval(reset.time_range())));
+                            const auto residual = reset.time_function() + reset.configuration().function_factory().create_coordinate(
+                                reset.parameter_domain(), 0u) - Real(0.375_x);
+                            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
+                                                         ExactIntervalType(-0x1p-16_x, 0x1p-16_x)));
+                        }
+                    } else if (successor.kind == HybridEvolutionSuccessorKind::CONTINUATION) {
+                        ++continuations;
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), q);
+                    }
+                }
+                // A permissive event must leave the uninterrupted branch.
+                // Its UPPER jump covers interior activation as well as entry.
+                if (kind == EventKind::PERMISSIVE) {
+                    ARIADNE_TESTING_PROVE(continuations > 0u);
+                    if (semantics == Semantics::UPPER)
+                        ARIADNE_TESTING_PROVE(jumps > 0u);
+                } else {
+                    ARIADNE_TESTING_PROVE(jumps > 0u);
+                }
+                // Processing the input is transactional: it has not lost
+                // its accepted snapshot, even when its successors restart.
+                ARIADNE_TESTING_PROVE(carried.previous_carried_step != nullptr && carried.controller != nullptr);
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried.enclosure.time_range()), ExactIntervalType(0.25_x, 0.25_x)));
             }
         }
     }
@@ -1455,6 +1542,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_split_keeps_primary_and_additional_branch_order);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_full_steps_use_independent_endpoint_and_keep_hybrid_metadata);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_equation_full_and_shortened_steps);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unsupported_step_shapes_are_rejected_before_publication);

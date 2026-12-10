@@ -40,6 +40,7 @@
 #include "function/function.hpp"
 #include "function/functional.hpp"
 #include "function/taylor_function.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
 #include "integration/validated_integration_request.hpp"
 #include "logging/logging.hpp"
@@ -149,6 +150,21 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
         if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
             throw std::invalid_argument("Unknown continuous inclusion semantics");
     }
+    if (const auto& settings = configuration().coordinated_accuracy()) {
+        const auto* native = dynamic_cast<const IntegratorBase*>(this->_integrator.get());
+        if (semantics != Semantics::UPPER || this->system().inclusion() != nullptr ||
+            this->system().has_explicit_time() || this->system().parameter_space().dimension() != 0u ||
+            configuration().enable_reconditioning() || native == nullptr) {
+            throw std::invalid_argument("Coordinated continuous evolution initially requires autonomous unparameterized UPPER equations and disabled reconditioning");
+        }
+        if (native->affine_preconditioning().has_value() || native->directional_continuation_enabled() ||
+            !std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy())) {
+            throw std::invalid_argument("Coordinated continuous evolution requires a non-affine, non-directional symbolic integrator");
+        }
+        // Validate numerical settings even for a zero-duration orbit, without
+        // storing mutable history on the evolver or its configuration.
+        (void)CoordinatedIntegrationController(*settings);
+    }
     EnclosureType initial = initial_set;
     if (initial.has_constant_parameter_binding()) {
         if (initial.constant_parameter_space() != this->system().parameter_space())
@@ -252,7 +268,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
 
     EnclosureType current_set = working_timed_set_model.second;
     TimeStepType current_time = working_timed_set_model.first;
-    const auto& previous_affine_step = working_timed_set_model.previous_affine_step;
+    const auto& previous_carried_step = working_timed_set_model.previous_carried_step;
     LOGGING_PRINTLN_AT(1, "working_timed_set_model time = " << current_time)
 
     LOGGING_PRINTLN("current_time = " << current_time)
@@ -301,8 +317,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     // Set evolution parameters
     const StepSizeType configured_step_size = this->_configuration->maximum_step_size();
     const StepSizeType remaining_time = dyadic_end_time - current_time;
+    const auto& coordinated = configuration().coordinated_accuracy();
     auto step_history = working_timed_set_model.step_history;
-    if (!this->_configuration->enable_adaptive_step_proposal())
+    if (coordinated || !this->_configuration->enable_adaptive_step_proposal())
         step_history.reset();
     else if (!step_history)
         step_history.emplace(configured_step_size);
@@ -321,7 +338,8 @@ Void ContinuousTimeEvolver<ValidatedTag>::
 
     StepSizeType step_size;
     EvolutionDetail::AppliedIntegrationStep applied{{}, current_set, false};
-    SharedPointer<const ValidatedIntegrationStep> next_affine_step;
+    SharedPointer<const ValidatedIntegrationStep> next_carried_step;
+    SharedPointer<const CoordinatedIntegrationController> next_controller;
 
     if (this->system().inclusion() != nullptr) {
         const auto parameters = current_set.constant_parameter_function(this->system().parameter_space().dimension());
@@ -342,7 +360,32 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     } else {
         const FunctionType dynamic = EvolutionDetail::prepare_equation_field(this->system().equation()->function(), this->system().dimension(), this->system().has_explicit_time(), this->system().parameter_space().dimension());
         const SizeType parameter_count = _system->parameter_space().dimension();
-        if (_system->has_explicit_time()) {
+        if (coordinated) {
+            // Each work item has an immutable accepted snapshot; copy before
+            // the attempt so a failed step/bridge or a different continuation
+            // cannot change the prior history. Subdivision creates a fresh
+            // work item with neither a carried step nor a controller.
+            const auto& accepted = working_timed_set_model.controller;
+            auto controller = accepted
+                                  ? std::make_shared<CoordinatedIntegrationController>(*accepted)
+                                  : std::make_shared<CoordinatedIntegrationController>(*coordinated);
+            const auto cap = EvolutionDetail::limit_step_to_remaining_time(
+                maximum_step_size, controller->propose_maximum_duration(maximum_step_size));
+            const auto request = previous_carried_step
+                                     ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(cap))
+                                     : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(cap), current_time);
+            auto common_step = controller->step(*native_integrator, request);
+            if (common_step.symbolic_continuation() == nullptr) {
+                throw std::logic_error("Coordinated equation step lost its native symbolic continuation");
+            }
+            step_size = common_step.time_step();
+            // The maps already contain the carried state: composing them
+            // with the enclosure state again would change their meaning.
+            applied = EvolutionDetail::apply_integration_step(current_set, common_step,
+                                                              EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
+            next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
+            next_controller = std::move(controller);
+        } else if (_system->has_explicit_time()) {
             const auto parameters = current_set.constant_parameter_function(parameter_count);
             const auto numerical = EvolutionDetail::compute_clocked_equation_step(dynamic, current_set, parameters, maximum_step_size, *integrator);
             step_size = numerical.step.time_step();
@@ -376,14 +419,14 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         } else if (affine) {
             // The common step owns its affine continuation and returns maps
             // already expressed on the enclosure's parameter domain.
-            const auto request = previous_affine_step
-                                     ? ValidatedIntegrationRequest(dynamic, *previous_affine_step, suggest(maximum_step_size))
+            const auto request = previous_carried_step
+                                     ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(maximum_step_size))
                                      : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(maximum_step_size), current_time);
             auto common_step = integrator->step(request);
             step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(current_set, common_step,
                                                               EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
-            next_affine_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
+            next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
         } else {
             const auto common_step = integrator->step(ValidatedIntegrationRequest(
                 dynamic, current_set_bounds, suggest(maximum_step_size), current_time));
@@ -400,8 +443,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     }
     EnclosureType next_set(applied.evolved, current_set.state_space(), current_set.auxiliary_space());
     result->adjoin_intermediate(next_set);
-    EvolutionDetail::observe_adaptive_step(step_history, configured_step_size, maximum_step_size, step_size);
-    workload.append({next_time, next_set, std::move(next_affine_step), std::move(step_history)});
+    if (!coordinated)
+        EvolutionDetail::observe_adaptive_step(step_history, configured_step_size, maximum_step_size, step_size);
+    workload.append({next_time, next_set, std::move(next_carried_step), std::move(step_history), std::move(next_controller)});
 }
 
 ContinuousTimeEvolverConfiguration<ValidatedTag>::ContinuousTimeEvolverConfiguration() {
@@ -417,6 +461,7 @@ OutputStream&
     os << "ContinuousTimeEvolverConfiguration<ValidatedTag>("
        << "\n maximum_step_size=" << maximum_step_size()
        << ",\n enable_adaptive_step_proposal=" << enable_adaptive_step_proposal()
+       << ",\n coordinated_accuracy=" << coordinated_accuracy().has_value()
        << ",\n maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n maximum_spacial_error=" << maximum_spacial_error()
        << ",\n enable_reconditioning=" << enable_reconditioning()

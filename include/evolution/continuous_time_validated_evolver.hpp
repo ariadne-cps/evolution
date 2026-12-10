@@ -43,6 +43,7 @@
 #include "evolution/orbit.hpp"
 #include "function/function_interface.hpp"
 #include "integration/adaptive_step_proposal.hpp"
+#include "integration/coordinated_accuracy.hpp"
 #include "integration/integrator_interface.hpp"
 #include "integration/multifunction_integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
@@ -67,6 +68,7 @@ using LockGuard = std::lock_guard<T>;
 template<>
 class ContinuousTimeEvolverConfiguration<ValidatedTag>;
 class ValidatedIntegrationStep;
+class CoordinatedIntegrationController;
 
 /** @brief RealExpressionBoundedConstraintSet: validated evolvers for vector fields. */
 class RealExpressionBoundedConstraintSet;
@@ -91,16 +93,21 @@ class ContinuousTimeEvolver<ValidatedTag>
     struct TimedEnclosureType {
         TimeStepType first;
         EnclosureType second;
-        SharedPointer<const ValidatedIntegrationStep> previous_affine_step;
+        SharedPointer<const ValidatedIntegrationStep> previous_carried_step;
         std::optional<AdaptiveStepProposal> step_history;
+        // Immutable accepted numerical history: fork a private controller
+        // before each attempt, and publish it only with the accepted endpoint.
+        SharedPointer<const CoordinatedIntegrationController> controller;
 
         TimedEnclosureType(
             const TimeStepType& time,
             const EnclosureType& enclosure,
             SharedPointer<const ValidatedIntegrationStep> state = {},
-            std::optional<AdaptiveStepProposal> history = std::nullopt)
+            std::optional<AdaptiveStepProposal> history = std::nullopt,
+            SharedPointer<const CoordinatedIntegrationController> accepted_controller = {})
             : first(time), second(enclosure),
-              previous_affine_step(std::move(state)), step_history(std::move(history)) {}
+              previous_carried_step(std::move(state)), step_history(std::move(history)),
+              controller(std::move(accepted_controller)) {}
     };
     typedef Orbit<EnclosureType> OrbitType;
     typedef ValidatedFunctionPatchFactory FunctionFactoryType;
@@ -231,6 +238,9 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Reuse accepted numerical step sizes along each continuous branch.
     Bool _enable_adaptive_step_proposal = true;
 
+    //! \brief Explicit opt-in; absence retains the established evolution path.
+    std::optional<CoordinatedAccuracyConfiguration> _coordinated_accuracy;
+
     //! \brief The maximum allowable radius of a basic set during integration.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
     RealType _maximum_enclosure_radius;
@@ -253,6 +263,15 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Enable history-based proposals; false always proposes the configured cap.
     Bool enable_adaptive_step_proposal() const { return _enable_adaptive_step_proposal; }
     Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
+
+    //! \brief Optional numerical controller settings, without trajectory history.
+    //! \details Initially supported for autonomous, unparameterized UPPER
+    //! equations with symbolic remainder policy, no affine/directional
+    //! continuation and reconditioning disabled. The controller's duration
+    //! settings replace the legacy adaptive proposal on this path.
+    const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
+    Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }
+    Void clear_coordinated_accuracy() { _coordinated_accuracy.reset(); }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

@@ -193,3 +193,40 @@ rejection test; run the original reach/endpoint correlation and mixed-box
 assertions in chronological order with identical patches and point samples.
 No numerical tolerances or physical scenarios changed. No local compilation
 or apply-format; CI validation remains pending.
+
+## 2026-12-10 — Activity 15: opt-in coordinated autonomous UPPER equations
+
+The dependency migration checkpoint 17990d0 passed all five functional
+workflows. Work remains on directional-slabs. Format is deferred until the
+checkpoint before propagation to Reasoning, as requested by the maintainer.
+
+Add optional CoordinatedAccuracyConfiguration to the continuous validated
+configuration. An absent configuration preserves every existing path. The
+first supported path is autonomous, unparameterized UPPER equations with
+an explicitly selected non-affine, non-directional symbolic integrator and
+reconditioning disabled. Reject unsupported combinations before starting an
+orbit, including zero duration. Do not silently downgrade an explicit policy.
+
+Each pending continuation carries an immutable accepted controller snapshot
+and a shared immutable ValidatedIntegrationStep. A new orbit or subdivision
+starts with neither. Copy the controller before attempting the step; pass
+its previous native certified result directly into the next request, rather
+than using the materialized enclosure endpoint to recreate symbolic state.
+The initial request uses the actual state map and its full parameter domain.
+Only after a successful numerical result and enclosure bridge, publish the
+independent reach/endpoint and the new continuation snapshot. The public
+step result retains the native symbolic state; materialized physical maps
+are used for orbit reporting and are not composed with the state again.
+The configured Evolution maximum and horizon are hard outer caps; the
+controller owns its proposal/retries, with downward binary64 rounding at
+the caller boundary. Legacy AdaptiveStepProposal is not run on this path.
+
+The initial regressions exercise an analytic two-state orbit with a carried
+clock, constraint and auxiliary output, and a known native local radius
+forcing a controller retry, subsequent proposals and isolation between two
+orbit calls. Existing tests are untouched. Coordinated reconditioning,
+affine/conditioned paths, inclusions, LOWER and hybrid semantics remain
+separate work. C++ opt-in only at this stage; Integration does not yet expose
+its coordinated settings to Python. Python configuration/tutorial parity and
+additional lifecycle/transactional regression coverage remain activity 18.
+No production defaults changed; no local build or apply-format was run.

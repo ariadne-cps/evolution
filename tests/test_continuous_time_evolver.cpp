@@ -45,6 +45,7 @@
 #include "integration/integrator.hpp"
 #include "integration/posterior_taylor_integrator.hpp"
 #include "integration/validated_integration_request.hpp"
+#include "ariadne-integration.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/logging.hpp"
 #include "logging/test_runner.hpp"
@@ -123,6 +124,112 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(result.final()[0u].time_function().range()), ExactIntervalType(0.75_x, 0.75_x)));
         }
+    }
+
+    Void test_coordinated_upper_continuation() {
+        // The known local radius forces a real controller retry, not an
+        // artificial change to the expected orbit or to its duration cap.
+        class RadiusIntegrator : public TaylorSeriesIntegrator {
+          public:
+            std::shared_ptr<std::vector<StepSizeType>> proposals =
+                std::make_shared<std::vector<StepSizeType>>();
+            RadiusIntegrator() : TaylorSeriesIntegrator(StepMaximumError(0.125), Order(8u)) {}
+            RadiusIntegrator* clone() const override { return new RadiusIntegrator(*this); }
+
+          protected:
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
+                using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
+                const auto duration = request.time_step();
+                proposals->push_back(duration);
+                const auto domain = product(request.initial(), IntervalDomainType(0u, duration));
+                const auto coordinates = P::identity(domain, TrivialSweeper<FloatDP>(dp));
+                P patch({coordinates[0u] + coordinates[2u], coordinates[1u] + coordinates[2u]});
+                const auto radius = (FloatDPBounds(duration, dp) / FloatDPBounds(4u, dp)).upper_raw();
+                patch.model(0u).set_error(P::ErrorType(radius));
+                return validated_integration_step(FlowStepModelType{ValidatedVectorMultivariateFunctionPatch(patch)},
+                                                  Interval<StepSizeType>(StepSizeType(0u), duration), request.initial_time());
+            }
+        };
+        RealVariable x("x"), y("y");
+        OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1, dot(y) = 1});
+        RadiusIntegrator integrator;
+        integrator.set_remainder_policy(SymbolicRemainderPolicy(16u));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        const StepSizeType h(0.125_x), half(0.0625_x);
+        const FloatDP budget(0.0234375_x, dp);
+        const CoordinatedAccuracyConfiguration settings{
+            CoordinatedAccuracyTargets{std::nullopt, std::vector<FloatDP>{budget, budget}},
+            2u, false, CoordinatedDurationConfiguration{h, 4u}};
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().set_coordinated_accuracy(settings);
+        const auto initial = RealVariablesBox({-0.125_x <= x <= 0.125_x, -0.125_x <= y <= 0.125_x});
+        // Separate orbit calls must start with the full cap even when the
+        // preceding orbit has accepted a shorter step.
+        for (unsigned run = 0u; run != 2u; ++run) {
+            integrator.proposals->clear();
+            const auto orbit = evolver.orbit(initial, Real(0.1875_x), Semantics::UPPER);
+            ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(0u), h);
+            for (SizeType i = 1u; i != 4u; ++i)
+                ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(i), half);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.intermediate().size(), 3u);
+            ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+            const auto& final = orbit.final()[0u];
+            ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), 2u);
+            const Vector<FloatDPBounds> point({FloatDPBounds(0.125_x, dp), FloatDPBounds(-0.125_x, dp)});
+            const auto value = final.state_function()(point);
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), value[0u]));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.0625_x, dp), value[1u]));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(value[1u]), ExactIntervalType(0.0625_x, 0.0625_x)));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_function().range()), ExactIntervalType(0.1875_x, 0.1875_x)));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_function().range()), ExactIntervalType(0.1875_x, 0.1875_x)));
+        }
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, Real(0), Semantics::LOWER));
+        evolver.configuration().set_enable_reconditioning(true);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, Real(0), Semantics::UPPER));
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().clear_coordinated_accuracy();
+        ARIADNE_TESTING_PROVE(!evolver.configuration().coordinated_accuracy().has_value());
+    }
+
+    Void test_coordinated_autonomous_analytic_maps() {
+        RealVariable x("x"), y("y"), output("output");
+        OrdinaryDifferentialAlgebraicEquation equation(
+            List<DottedRealAssignment>{dot(x) = 1, dot(y) = x},
+            List<RealAssignment>{let(output) = x + y});
+        TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+        integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().set_maximum_step_size(0.0625);
+        const FloatDP budget(0x1p-19_x, dp);
+        const std::vector<FloatDP> targets{budget, budget};
+        evolver.configuration().set_coordinated_accuracy(
+            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u});
+        auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}, {0, 0}}));
+        const auto domain = initial.parameter_domain();
+        const auto& factory = evolver.function_factory();
+        const auto initial_clock = factory.create_coordinate(domain, 0u) + Real(2);
+        initial.set_time_function(initial_clock);
+        initial.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(2u, 0u));
+        const auto orbit = evolver.orbit(initial, Real(0.125_x), Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 2u);
+        const auto& final = orbit.final()[0u];
+        ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
+        ARIADNE_TESTING_EXPECT_EQUAL(final.auxiliary_space(), RealSpace({output}));
+        const Vector<FloatDPBounds> point({FloatDPBounds(0.125_x, dp), FloatDPBounds(0u, dp)});
+        const auto value = final.state_function()(point);
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.25_x, dp), value[0u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.0234375_x, dp), value[1u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.2734375_x, dp), final.auxiliary_function()(point)[0u]));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.25_x, dp), final.time_function()(point)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), final.dwell_time_function()(point)));
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(value[0u]), ExactIntervalType(0.25_x - 0x1p-16_x, 0.25_x + 0x1p-16_x)));
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(value[1u]), ExactIntervalType(0.0234375_x - 0x1p-16_x, 0.0234375_x + 0x1p-16_x)));
     }
 
     Void test_autonomous_constant_parameters_preserve_the_endpoint_map() {
@@ -535,6 +642,8 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_upper_continuation);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_autonomous_analytic_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_single_trajectory);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_failure);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_subdivide_initially);

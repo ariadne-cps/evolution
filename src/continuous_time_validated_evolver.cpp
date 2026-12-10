@@ -106,8 +106,8 @@ ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDiffere
 }
 
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion& system,
-                                                           const FirstOrderMultifunctionIntegrator& integrator)
-    : _system(new SystemType(system)), _box_integrator(new FirstOrderMultifunctionIntegrator(integrator)),
+                                                           const TaylorMultifunctionIntegrator& integrator)
+    : _system(new SystemType(system)), _taylor_inclusion_integrator(new TaylorMultifunctionIntegrator(integrator)),
       _function_factory(integrator.function_factory()),
       _configuration(new ConfigurationType()) {}
 
@@ -118,7 +118,7 @@ ValidatedIntegrationStep ContinuousTimeEvolver<ValidatedTag>::_inclusion_step(
     if (this->_inclusion_integrator) {
         return EvolutionDetail::compute_inclusion_step(inclusion, current.euclidean_set(), parameters, time, maximum_step, *this->_inclusion_integrator);
     }
-    return EvolutionDetail::compute_inclusion_step(inclusion, current.euclidean_set(), parameters, time, maximum_step, *this->_box_integrator);
+    return EvolutionDetail::compute_inclusion_step(inclusion, current.euclidean_set(), parameters, time, maximum_step, *this->_taylor_inclusion_integrator);
 }
 
 auto ContinuousTimeEvolver<ValidatedTag>::enclosure(const ExactBoxType& box) const -> EnclosureType {
@@ -330,22 +330,15 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             if (model.has_explicit_time()) {
                 return this->_inclusion_integrator
                          ? EvolutionDetail::compute_clocked_inclusion_step(model, current_set, parameters, maximum_step_size, *this->_inclusion_integrator)
-                         : EvolutionDetail::compute_clocked_inclusion_step(model, current_set, parameters, maximum_step_size, *this->_box_integrator);
+                         : EvolutionDetail::compute_clocked_inclusion_step(model, current_set, parameters, maximum_step_size, *this->_taylor_inclusion_integrator);
             }
             return {this->_inclusion_step(current_set, current_time, maximum_step_size), join(current_set.state_function(), parameters)};
         }();
         step_size = numerical.step.time_step();
-        // A validated first-order box encloses all continuations from the
-        // current enclosure, hence also those of its nonempty reached LOWER
-        // subset. Independent ERROR coordinates enlarge only the numerical
-        // enclosure and preserve that subset across subsequent steps.
-        const auto representation = this->_box_integrator == nullptr
-                                      ? EvolutionDetail::IntegrationStepRepresentation::REQUIRE_STRUCTURED
-                                      : (semantics == Semantics::LOWER
-                                             ? EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES
-                                             : EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES);
-        applied = EvolutionDetail::apply_integration_step(current_set, numerical.step, numerical.arguments, semantics,
-                                                          representation);
+        // Both numerical methods provide structured outer certificates.
+        // For LOWER these enclose the continuation of the reached subset;
+        // fresh velocity/input coordinates are not selected input samples.
+        applied = EvolutionDetail::apply_integration_step(current_set, numerical.step, numerical.arguments, semantics);
     } else {
         const FunctionType dynamic = EvolutionDetail::prepare_equation_field(this->system().equation()->function(), this->system().dimension(), this->system().has_explicit_time(), this->system().parameter_space().dimension());
         const SizeType parameter_count = _system->parameter_space().dimension();

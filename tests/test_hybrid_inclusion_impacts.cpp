@@ -76,7 +76,7 @@ struct ContactScenario {
 
     void configure(HybridContinuousTimeEvolver<ValidatedTag>& evolver, bool boxes, bool tree = false) const {
         if (boxes)
-            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+            evolver.set_integrator(TaylorMultifunctionIntegrator());
         else
             evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
         evolver.configuration().set_maximum_step_size(0.03125);

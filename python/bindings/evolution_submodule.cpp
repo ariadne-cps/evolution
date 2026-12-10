@@ -399,7 +399,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("configuration", [](Validated& evolver) -> ValidatedConfiguration& { return evolver.configuration(); }, reference_internal)
         .def("set_integrator", [](Validated& evolver, const IntegratorInterface& integrator) { evolver.set_integrator(integrator); })
         .def("set_integrator", [](Validated& evolver, const SingleFlowIntegratorBase& integrator, const InputApproximation& reach, const InputApproximation& endpoint) { evolver.set_integrator(integrator, reach, endpoint); })
-        .def("set_integrator", [](Validated& evolver, const FirstOrderMultifunctionIntegrator& integrator) { evolver.set_integrator(integrator); })
+        .def("set_integrator", [](Validated& evolver, const TaylorMultifunctionIntegrator& integrator) { evolver.set_integrator(integrator); })
         .def("enclosure", [](const Validated& evolver, const HybridExactBox& initial) { return evolver.enclosure(initial); })
         .def("enclosure", [](const Validated& evolver, const HybridBoundedConstraintSet& initial) { return evolver.enclosure(initial); })
         .def("orbit", [](const Validated& evolver, const HybridBoundedConstraintSet& initial, const HybridTerminationCriterion& termination, Semantics semantics) { return evolver.orbit(initial, termination, semantics); })
@@ -512,7 +512,7 @@ Void evolution_submodule(pybind11::module& module) {
     auto continuous = export_evolver<ContinuousTimeEvolver<ValidatedTag>, OrdinaryDifferentialAlgebraicEquation, const IntegratorInterface&>(module, "ContinuousTimeValidatedEvolver");
     continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const SingleFlowIntegratorBase&,
                                   const InputApproximation&, const InputApproximation&>());
-    continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const FirstOrderMultifunctionIntegrator&>());
+    continuous.def(pybind11::init<const OrdinaryDifferentialAlgebraicInclusion&, const TaylorMultifunctionIntegrator&>());
 
     export_continuous_time_evolver_configuration(module);
     export_discrete_time_evolver_configuration(module);

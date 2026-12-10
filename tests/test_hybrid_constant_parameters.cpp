@@ -638,7 +638,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                     const auto seed = initial(evolver);
                     ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(seed, HybridTime(0u, 1), Semantics::UPPER));
                     if (boxes)
-                        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        evolver.set_integrator(TaylorMultifunctionIntegrator());
                     else
                         evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7), ZeroApproximation(), ConstantApproximation());
                     // Both integration methods now support validated

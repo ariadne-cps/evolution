@@ -123,14 +123,36 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
             {-0.125_x, 0.125_x}
         });
         Enclosure source(initial, config);
-        const FirstOrderMultifunctionIntegrator numerical;
+        const TaylorMultifunctionIntegrator numerical;
         const IntegratorInterface& solver = numerical;
         const UpperBoxType bound(domain);
         const StepSizeType h1(0.03125_x), h2(0.015625_x);
-        const auto first = solver.step(ValidatedIntegrationRequest(field, initial, h1, bound));
+        // The native first-order solver now supplies structured Taylor maps.
+        // Check its actual continuation before explicitly projecting to boxes
+        // for the separate box-only consumer contract below.
+        const auto native_first = solver.step(ValidatedIntegrationRequest(field, initial, h1, bound));
+        const auto native_applied = apply_integration_step(source, native_first, IntegrationStepCoordinates::PARAMETERS, Semantics::LOWER);
+        const auto native_second = solver.step(ValidatedIntegrationRequest(field, native_first, h2, bound));
+        const auto native_final = apply_integration_step(native_applied.evolved, native_second, IntegrationStepCoordinates::PARAMETERS, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(!native_applied.used_box_enclosure && !native_final.used_box_enclosure);
+        ARIADNE_TESTING_EXPECT_EQUAL(native_final.evolved.parameter_domain(), native_second.evolve_model().domain());
+        ARIADNE_TESTING_EXPECT_EQUAL(native_final.evolved.number_of_parameters(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(native_applied.evolved.variable_kinds()[1u], EnclosureVariableKind::INPUT);
+        ARIADNE_TESTING_EXPECT_EQUAL(native_final.evolved.variable_kinds()[2u], EnclosureVariableKind::INPUT);
+        const auto native_box = cast_exact_box(native_final.evolved.bounding_box());
+        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.171875_x, 0.171875_x}}), native_box));
+        ARIADNE_TESTING_PROVE(subset(native_box, ExactBoxType({{-0.1728515625_x, 0.1728515625_x}})));
+        const Vector<FloatDPBounds> native_point({FloatDPBounds(0, dp), FloatDPBounds(0, dp), FloatDPBounds(0, dp)});
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.046875_x, dp), native_final.evolved.time_function()(native_point)));
+
+        const auto box_only = [](const ValidatedIntegrationStep& certified) {
+            return ValidatedIntegrationStep(certified.time_step(), certified.reach(), certified.evolve(),
+                                            {}, {}, std::nullopt, certified.initial_time());
+        };
+        const auto first = box_only(native_first);
         const auto first_applied = apply_integration_step(source, first, IntegrationStepCoordinates::STATE,
                                                           Semantics::LOWER, IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES);
-        const auto second = solver.step(ValidatedIntegrationRequest(field, first, h2, bound));
+        const auto second = box_only(solver.step(ValidatedIntegrationRequest(field, first, h2, bound)));
         const auto applied = apply_integration_step(first_applied.evolved, second, IntegrationStepCoordinates::STATE,
                                                     Semantics::LOWER, IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES);
         ARIADNE_TESTING_PROVE(first_applied.used_box_enclosure && applied.used_box_enclosure);

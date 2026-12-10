@@ -289,9 +289,9 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         }
     }
 
-    Void test_first_order_box_paths_and_zero_free_inputs() {
+    Void test_first_order_taylor_paths_and_zero_free_inputs() {
         RealVariable x("x"), t("t"), p("p"), u("u");
-        const FirstOrderMultifunctionIntegrator integrator;
+        const TaylorMultifunctionIntegrator integrator;
         const OrdinaryDifferentialAlgebraicInclusion system({dot(x) = t + p + u},
                                                             RealVariablesBox({-0.125_dec <= u <= 0.125_dec}), RealVariablesBox({0.125_dec <= p <= 0.25_dec}), t);
         ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator);
@@ -316,12 +316,12 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                                      lower_box));
         ARIADNE_TESTING_EXPECT_EQUAL(lower_final.constant_parameter_space(), RealSpace({p}));
         ARIADNE_TESTING_EXPECT_EQUAL(lower_final.constant_parameter_count(), 1u);
-        SizeType error_count = 0u;
+        SizeType velocity_count = 0u;
         for (const auto kind: lower_final.variable_kinds()) {
-            if (kind == EnclosureVariableKind::ERROR)
-                ++error_count;
+            if (kind == EnclosureVariableKind::INPUT)
+                ++velocity_count;
         }
-        ARIADNE_TESTING_EXPECT_EQUAL(error_count, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(velocity_count, 2u);
         const auto resumed = evolver.orbit(lower_final, Real(0.03125_x), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(resumed.final().size() == 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(resumed.final()[0u].constant_parameter_count(), 1u);
@@ -399,7 +399,7 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                                      original));
         ARIADNE_TESTING_EXPECT_EQUAL(lower.final()[0u].number_of_parameters(), 1u);
 
-        const FirstOrderMultifunctionIntegrator box_integrator;
+        const TaylorMultifunctionIntegrator box_integrator;
         ContinuousTimeEvolver<ValidatedTag> boxes(system, box_integrator);
         boxes.configuration().set_maximum_step_size(0.0625);
         const auto box_lower = boxes.orbit(RealVariablesBox({x == 0}), Real(0.125_x), Semantics::LOWER);
@@ -423,7 +423,7 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
             domain, FloatDPUpperInterval(-1, 1, dp), ThresholdSweeper<FloatDP>(dp, 1e-10));
         const OrdinaryDifferentialAlgebraicInclusion system(RealSpace({x}),
                                                             ValidatedVectorIntervalTaylorFunctionModel<FloatDP>({uncertain}));
-        const FirstOrderMultifunctionIntegrator boxes;
+        const TaylorMultifunctionIntegrator boxes;
         ContinuousTimeEvolver<ValidatedTag> evolver(system, boxes);
         evolver.configuration().set_maximum_step_size(0.0625);
         const auto result = evolver.orbit(RealVariablesBox({x == 0}), Real(0.09375_x), Semantics::UPPER);
@@ -528,7 +528,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_timed_constant_parameters_survive_input_choices);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_autonomous_parameters_keep_the_declared_state);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_lower_constant_parameters_and_switching_inputs_survive_resume);
-    ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_first_order_box_paths_and_zero_free_inputs);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_first_order_taylor_paths_and_zero_free_inputs);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_structured_lower_inclusion_preserves_switching_inputs);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_lower_preserves_unsplit_initial_enclosure);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_pointwise_interval_field_and_domain_rejection);

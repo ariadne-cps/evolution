@@ -201,7 +201,7 @@ class TestOrdinaryDynamicsContract : public Ariadne::Testing::ContextFixture {
             RealVariablesBox({x == 0}), Real(0), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(parameterised_zero.final().size() == 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(parameterised_zero.final()[0u].constant_parameter_count(), 1u);
-        ContinuousTimeEvolver<ValidatedTag> boxes(parameterised, FirstOrderMultifunctionIntegrator());
+        ContinuousTimeEvolver<ValidatedTag> boxes(parameterised, TaylorMultifunctionIntegrator());
         boxes.configuration().set_maximum_step_size(0.03125);
         const auto boxed_lower = boxes.orbit(
             RealVariablesBox({x == 0}), Real(0.0625_x), Semantics::LOWER);

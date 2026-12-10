@@ -148,7 +148,7 @@ def test_common_inclusion_consumers():
     selected = a.ContinuousTimeEvolver[a.ValidatedTag](
         system, integrator, a.InputApproximation(a.ZeroApproximation()),
         a.InputApproximation(a.ConstantApproximation()))
-    boxes = a.ContinuousTimeEvolver[a.ValidatedTag](system, a.FirstOrderMultifunctionIntegrator())
+    boxes = a.ContinuousTimeEvolver[a.ValidatedTag](system, a.TaylorMultifunctionIntegrator())
     # Native equation solvers without the single-flow capability cannot be
     # selected as the backend of the high-order inclusion algorithm.
     for native in (a.ExponentialSeriesIntegrator(), a.PosteriorTaylorIntegrator()):

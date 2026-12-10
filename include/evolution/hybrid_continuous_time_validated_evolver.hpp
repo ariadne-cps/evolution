@@ -61,7 +61,7 @@ class IntegratorInterface;
 class ValidatedIntegrationStep;
 class SingleFlowIntegratorBase;
 class InputApproximation;
-class FirstOrderMultifunctionIntegrator;
+class TaylorMultifunctionIntegrator;
 class SelectedParametricMultifunctionIntegrator;
 /** @brief EquationSolverInterface represents hybrid evolution strategies, transitions and timing. */
 class EquationSolverInterface;
@@ -166,12 +166,12 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     Void set_integrator(const IntegratorInterface& integrator);
     //! \brief Select one reach and one endpoint method for inclusion modes.
     Void set_integrator(const SingleFlowIntegratorBase&, const InputApproximation& reach, const InputApproximation& evolve);
-    //! \brief Select rigorous outer box certificates for inclusion modes.
+    //! \brief Select first-order Taylor certificates for inclusion modes.
     //! \details Both UPPER and LOWER use the same physical integration.
-    //! In LOWER, a box encloses the continuation of a reached subset and
-    //! must still pass the hybrid full-tube event/invariant certificates;
+    //! In LOWER, the outer tube encloses the continuation of a reached subset
+    //! and must still pass the hybrid full-tube event/invariant certificates;
     //! uncertain blockers or jumps are never taken as proven.
-    Void set_integrator(const FirstOrderMultifunctionIntegrator&);
+    Void set_integrator(const TaylorMultifunctionIntegrator&);
     //! \brief Set the class which integrates the continuous dynamics.
     Void set_solver(const EquationSolverInterface& solver);
 
@@ -453,7 +453,7 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
                            std::optional<AdaptiveStepProposal>) const;
     std::shared_ptr<IntegratorInterface> _integrator_ptr;
     std::shared_ptr<const SelectedParametricMultifunctionIntegrator> _inclusion_integrator_ptr;
-    std::shared_ptr<const FirstOrderMultifunctionIntegrator> _box_integrator_ptr;
+    std::shared_ptr<const TaylorMultifunctionIntegrator> _taylor_inclusion_integrator_ptr;
 
   private:
     std::shared_ptr<FunctionFactoryType::Interface> _function_factory_ptr;

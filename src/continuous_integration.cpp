@@ -34,6 +34,7 @@
 #include "evolution_time.hpp"
 #include "function/function.hpp"
 #include "integration/integrator.hpp"
+#include "integration/multifunction_integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
 #include "integration/validated_integration_request.hpp"
 #include "system/odai.hpp"
@@ -99,7 +100,7 @@ ValidatedIntegrationStep inclusion_step_impl(
     const ValidatedVectorMultivariateFunctionPatch& parameters,
     const StepSizeType& time, const StepSizeType& maximum_step,
     const SelectedParametricMultifunctionIntegrator* selected,
-    const FirstOrderMultifunctionIntegrator* boxes) {
+    const TaylorMultifunctionIntegrator* taylor) {
     const auto initial = hull(cast_exact_box(current.bounding_box()),
                               cast_exact_box(UpperBoxType(current.state_function().range())));
     if (parameters.domain() != current.parameter_domain() ||
@@ -110,7 +111,7 @@ ValidatedIntegrationStep inclusion_step_impl(
         if (selected) {
             return selected->step(request);
         }
-        return boxes->step(request);
+        return taylor->step(request);
     };
     if (!inclusion.has_input_function()) {
         const ValidatedIntervalTaylorBoxMultifunctionDP field(inclusion.interval_taylor_multifunction());
@@ -334,7 +335,7 @@ ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion& inclusion, const Enclosure& current,
     const ValidatedVectorMultivariateFunctionPatch& parameters,
     const StepSizeType& time, const StepSizeType& maximum_step,
-    const FirstOrderMultifunctionIntegrator& solver) {
+    const TaylorMultifunctionIntegrator& solver) {
     return inclusion_step_impl(inclusion, current, parameters, time, maximum_step, nullptr, &solver);
 }
 
@@ -356,7 +357,7 @@ AnchoredIntegrationStep clocked_step(
     const EffectiveVectorMultivariateFunction& field, const ExactBoxType& inputs,
     const Enclosure& current, const ValidatedVectorMultivariateFunctionPatch& model_parameters,
     const StepSizeType& maximum_step, const IntegratorInterface* equation, const SelectedParametricMultifunctionIntegrator* selected,
-    const FirstOrderMultifunctionIntegrator* boxes) {
+    const TaylorMultifunctionIntegrator* taylor) {
     const auto n = current.state_dimension();
     if (field.result_size() != n || field.argument_size() != n + 1u + model_parameters.result_size() + inputs.dimension() ||
         model_parameters.domain() != current.parameter_domain())
@@ -384,7 +385,7 @@ AnchoredIntegrationStep clocked_step(
         const ValidatedIntegrationRequest request(adapter, initial, StepSizeType(0u), bounded.first, origin, bounded.second);
         if (selected)
             return selected->step(request);
-        return boxes->step(request);
+        return taylor->step(request);
     };
     return {run(), join(join(current.state_function(), current.time_function()), model_parameters)};
 }
@@ -404,7 +405,7 @@ AnchoredIntegrationStep compute_clocked_inclusion_step(const OrdinaryDifferentia
 }
 AnchoredIntegrationStep compute_clocked_inclusion_step(const OrdinaryDifferentialAlgebraicInclusion& model,
                                                        const Enclosure& current, const ValidatedVectorMultivariateFunctionPatch& parameters,
-                                                       const StepSizeType& maximum_step, const FirstOrderMultifunctionIntegrator& solver) {
+                                                       const StepSizeType& maximum_step, const TaylorMultifunctionIntegrator& solver) {
     if (!model.has_explicit_time() || model.parameter_space().dimension() != parameters.result_size())
         throw std::invalid_argument("Clocked inclusion step requires explicit time and the original model parameter map");
     return clocked_step(model.function(), model.inputs(), current, parameters, maximum_step, nullptr, nullptr, &solver);

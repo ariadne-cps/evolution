@@ -182,7 +182,7 @@ class TestGlobalTime : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-7);
             if (boxes)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -293,7 +293,7 @@ class TestGlobalTime : public Testing::ContextFixture {
                     HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                     TaylorPicardIntegrator integrator(step_maximum_error = 1e-7);
                     if (boxes)
-                        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        evolver.set_integrator(TaylorMultifunctionIntegrator());
                     else
                         evolver.set_integrator(integrator, ZeroApproximation(), ConstantApproximation());
                     if (tree)

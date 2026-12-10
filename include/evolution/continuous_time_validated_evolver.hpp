@@ -44,6 +44,7 @@
 #include "function/function_interface.hpp"
 #include "integration/adaptive_step_proposal.hpp"
 #include "integration/integrator_interface.hpp"
+#include "integration/multifunction_integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
 #include "logging/logging.hpp"
 #include "system/odae.hpp"
@@ -150,11 +151,11 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! unsupported preconditioning or a reach approximation without tube rigor.
     ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion&, const SingleFlowIntegratorBase&,
                           const InputApproximation& reach, const InputApproximation& evolve);
-    //! \brief Select the first-order box integrator explicitly for an ODAI.
-    //! Its rigorous correlation-free outer boxes support both semantics.
-    //! Under LOWER they retain the continuation of the known nonempty reached
-    //! subset while independent ERROR coordinates enlarge its enclosure.
-    ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion&, const FirstOrderMultifunctionIntegrator&);
+    //! \brief Select the first-order Taylor integrator explicitly for an ODAI.
+    //! Its structured outer reach and endpoint maps support both semantics.
+    //! Under LOWER they retain the continuation of a known nonempty reached
+    //! subset; new velocity coordinates enclose all admissible histories.
+    ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion&, const TaylorMultifunctionIntegrator&);
 
     //! \brief Make a dynamically-allocated copy.
     ContinuousTimeEvolver<ValidatedTag>* clone() const { return new ContinuousTimeEvolver<ValidatedTag>(*this); }
@@ -204,7 +205,7 @@ class ContinuousTimeEvolver<ValidatedTag>
     SharedPointer<SystemType> _system;
     SharedPointer<IntegratorType> _integrator;
     SharedPointer<SelectedParametricMultifunctionIntegrator> _inclusion_integrator;
-    SharedPointer<FirstOrderMultifunctionIntegrator> _box_integrator;
+    SharedPointer<TaylorMultifunctionIntegrator> _taylor_inclusion_integrator;
     FunctionFactoryType _function_factory;
     SharedPointer<ConfigurationType> _configuration;
 };

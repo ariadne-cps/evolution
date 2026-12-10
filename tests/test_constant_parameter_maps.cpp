@@ -221,7 +221,7 @@ class TestConstantParameterMaps : public Testing::ContextFixture {
         const RealVariable u("u");
         const OrdinaryDifferentialAlgebraicInclusion inclusion(
             {dot(x) = p + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}), RealVariablesBox({2 <= p <= 3}));
-        ContinuousTimeEvolver<ValidatedTag> evolver(inclusion, FirstOrderMultifunctionIntegrator());
+        ContinuousTimeEvolver<ValidatedTag> evolver(inclusion, TaylorMultifunctionIntegrator());
         evolver.configuration().set_maximum_step_size(0.03125);
         auto orbit = evolver.orbit(RealVariablesBox({x == 0}), Real(0.125_x), Semantics::UPPER);
         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);

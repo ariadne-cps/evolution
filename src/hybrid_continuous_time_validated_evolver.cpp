@@ -51,6 +51,7 @@
 #include "hybrid_timing.hpp"
 #include "hybrid_transition_handlers.hpp"
 #include "integration/integrator.hpp"
+#include "integration/multifunction_integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
 #include "integration/validated_integration_request.hpp"
 #include "numeric/numeric.hpp"
@@ -326,7 +327,7 @@ const HybridContinuousTimeEvolverBase<ValidatedTag>::FunctionFactoryType
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const IntegratorInterface& integrator) {
     this->_integrator_ptr = std::shared_ptr<IntegratorInterface>(integrator.clone());
     this->_inclusion_integrator_ptr.reset();
-    this->_box_integrator_ptr.reset();
+    this->_taylor_inclusion_integrator_ptr.reset();
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const SingleFlowIntegratorBase& base, const InputApproximation& reach,
@@ -338,8 +339,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const SingleF
     this->_inclusion_integrator_ptr = std::move(selected);
 }
 
-Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const FirstOrderMultifunctionIntegrator& boxes) {
-    this->_box_integrator_ptr = std::make_shared<FirstOrderMultifunctionIntegrator>(boxes);
+Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const TaylorMultifunctionIntegrator& integrator) {
+    this->_taylor_inclusion_integrator_ptr = std::make_shared<TaylorMultifunctionIntegrator>(integrator);
     this->_inclusion_integrator_ptr.reset();
 }
 
@@ -355,17 +356,16 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_validate_mode(DiscreteLocat
         if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
             throw std::invalid_argument("Unknown hybrid inclusion evolution semantics");
         EvolutionDetail::validate_outer_event_kinds(this->system(), location);
-        if (!this->_inclusion_integrator_ptr && !this->_box_integrator_ptr)
+        if (!this->_inclusion_integrator_ptr && !this->_taylor_inclusion_integrator_ptr)
             throw std::invalid_argument("Select an explicit integration method for hybrid inclusion modes");
         if (this->_inclusion_integrator_ptr && inclusion->has_input_function() && inclusion->number_of_inputs() == 0u)
             throw std::invalid_argument("The selected hybrid inclusion method requires free numerical inputs");
         if (semantics == Semantics::LOWER) {
-            // Both selected-input structured tubes and first-order rigorous
-            // outer box tubes may carry a known nonempty reached subset.
-            // The latter lose state/input correlations numerically, but
-            // never select an input: every admissible input is enclosed.
-            // The SAME hybrid event obligations are applied to either
-            // representation on its full validated reach tube.
+            // Both selected-input and first-order Taylor outer tubes may
+            // carry a known nonempty reached subset. The first-order velocity
+            // enclosure does not select an input: every admissible history is
+            // enclosed. Apply the SAME hybrid event obligations to either
+            // method on its full validated reach tube.
             // Physical parameter bindings and target compatibility are
             // checked by the shared mode/reset preparation. An uncertain
             // blocker or crossing cannot be promoted to a LOWER witness.
@@ -1047,27 +1047,20 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         if (inclusion.has_explicit_time()) {
             return this->_inclusion_integrator_ptr
                      ? EvolutionDetail::compute_clocked_inclusion_step(inclusion, source, parameters, maximum_step, *this->_inclusion_integrator_ptr)
-                     : EvolutionDetail::compute_clocked_inclusion_step(inclusion, source, parameters, maximum_step, *this->_box_integrator_ptr);
+                     : EvolutionDetail::compute_clocked_inclusion_step(inclusion, source, parameters, maximum_step, *this->_taylor_inclusion_integrator_ptr);
         }
         const auto step = this->_inclusion_integrator_ptr
                             ? EvolutionDetail::compute_inclusion_step(inclusion, source, parameters, StepSizeType(0u), maximum_step, *this->_inclusion_integrator_ptr)
-                            : EvolutionDetail::compute_inclusion_step(inclusion, source, parameters, StepSizeType(0u), maximum_step, *this->_box_integrator_ptr);
+                            : EvolutionDetail::compute_inclusion_step(inclusion, source, parameters, StepSizeType(0u), maximum_step, *this->_taylor_inclusion_integrator_ptr);
         return {step, join(source.state_function(), parameters)};
     }();
     const auto& step = numerical.step;
-    // First-order boxes and selected-input structured models both enclose
-    // the original inclusion flow. A LOWER box remains an OUTER enclosure:
-    // it contains the continuation of the incoming reachable subset, not an
-    // INNER approximation. The existing event/flow proof below decides
-    // whether that subset can be published as a legal hybrid continuation.
-    const auto representation =
-        this->_box_integrator_ptr
-            ? (semantics == Semantics::LOWER
-                   ? EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES
-                   : EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES)
-            : EvolutionDetail::IntegrationStepRepresentation::REQUIRE_STRUCTURED;
+    // Both methods enclose the original inclusion flow with structured maps.
+    // LOWER retains an OUTER enclosure of the incoming reachable subset,
+    // not an INNER approximation. The existing full-tube event proof decides
+    // whether the subset can be published as a legal hybrid continuation.
     const auto applied = EvolutionDetail::apply_integration_step(
-        source, step, numerical.arguments, semantics, representation);
+        source, step, numerical.arguments, semantics);
     const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
     if (semantics == Semantics::LOWER) {
         if (!EvolutionDetail::publish_lower_certified_step(
@@ -1422,7 +1415,7 @@ Void HybridContinuousTimeEvolver<ValidatedTag>::_copy_configuration_from(const H
     target.set_enable_subdivisions(source.enable_subdivisions());
     this->_integrator_ptr = std::move(integrator);
     this->_inclusion_integrator_ptr = other._inclusion_integrator_ptr;
-    this->_box_integrator_ptr = other._box_integrator_ptr;
+    this->_taylor_inclusion_integrator_ptr = other._taylor_inclusion_integrator_ptr;
     this->_solver_ptr = std::move(solver);
     this->ALLOW_CREEP = other.ALLOW_CREEP;
     this->ALLOW_UNWIND = other.ALLOW_UNWIND;

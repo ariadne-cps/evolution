@@ -37,7 +37,7 @@ namespace Ariadne {
 class ValidatedIntegrationStep;
 class OrdinaryDifferentialAlgebraicInclusion;
 class SelectedParametricMultifunctionIntegrator;
-class FirstOrderMultifunctionIntegrator;
+class TaylorMultifunctionIntegrator;
 
 namespace EvolutionDetail {
 /** @brief Match the ordinary/hybrid equation field's explicit state/time/parameter layout.
@@ -55,7 +55,7 @@ ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, const Enclosure&,
     const ValidatedVectorMultivariateFunctionPatch& constant_parameters,
     const Dyadic& time, const Dyadic& maximum_step,
-    const FirstOrderMultifunctionIntegrator& solver);
+    const TaylorMultifunctionIntegrator& solver);
 
 /** @brief A numerical step conditioned on an enclosure's external clock map.
  *  The first numerical conditioning argument is the clock origin for this step;
@@ -74,7 +74,7 @@ AnchoredIntegrationStep compute_clocked_inclusion_step(
     const ValidatedVectorMultivariateFunctionPatch& model_parameters, const Dyadic& maximum_step, const SelectedParametricMultifunctionIntegrator&);
 AnchoredIntegrationStep compute_clocked_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, const Enclosure&,
-    const ValidatedVectorMultivariateFunctionPatch& model_parameters, const Dyadic& maximum_step, const FirstOrderMultifunctionIntegrator&);
+    const ValidatedVectorMultivariateFunctionPatch& model_parameters, const Dyadic& maximum_step, const TaylorMultifunctionIntegrator&);
 
 /** @brief Validate a structured equation step and normalize its local duration
  *  to the last axis using the ordinary integration adapter's normalization.

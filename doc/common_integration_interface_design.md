@@ -143,3 +143,23 @@ step is now final; retain the exact proposal, cap and assertions.
 This is API migration needed for compilation, not adoption of the coordinated
 accuracy controller or a change to its policies. No local build or apply-format;
 new CI must verify both compilation and numerical regressions.
+
+## 2026-12-10 — Native first-order Taylor inclusion consumer
+
+The macOS build of fff3950 reported the removed FirstOrderMultifunctionIntegrator
+in the continuous bridge. The replacement TaylorMultifunctionIntegrator is
+not a box-only adapter: its native certificates are x(s)+elapsed*v and
+x(s)+h*v, with v enclosed by a certified mean-velocity box. Replace all
+C++ consumer and Python binding/test references; select the new type with
+its existing Integration header and binding. Preserve the existing bounds,
+clock/parameter argument maps, independent endpoint and reach, and UPPER/LOWER
+and event semantics. Require structured certificates for both native inclusion
+methods; do not strip the new maps in production or label velocity axes ERROR.
+The generic explicit box fallback remains supported and is tested separately
+by deliberately projecting the certified native bounds in the test only.
+Test the actual native two-step continuation, parameter prefix, INPUT axes,
+time and analytic enclosure as well. In the orbit tests, adapt representation
+assertions to the new independent velocity axes (rather than ERROR axes or
+physical input values); retain analytic, event and horizon assertions. No
+changes to Integration or gitlinks. No local compilation or apply-format;
+CI must validate the migration and the event regressions.

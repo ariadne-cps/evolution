@@ -56,7 +56,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-6);
             if (box_method)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -191,7 +191,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-6);
             if (boxes)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -227,7 +227,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             ContinuousTimeHybridAutomaton system;
             system.new_mode(q, OrdinaryDifferentialAlgebraicInclusion({dot(x) = 1}, RealVariablesBox({})));
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+            evolver.set_integrator(TaylorMultifunctionIntegrator());
             evolver.configuration().set_maximum_step_size(0.03125);
             return evolver;
         };
@@ -264,7 +264,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-6);
             if (box_method)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -298,7 +298,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                {dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
         system.new_invariant(q, x <= 0, DiscreteEvent("bound"));
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+        evolver.set_integrator(TaylorMultifunctionIntegrator());
         const auto crossing = evolver.orbit(HybridExactBox(q, RealSpace({
                                                                   x
         }),
@@ -326,7 +326,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                 TaylorPicardIntegrator base(step_maximum_error = 1e-6);
                 if (boxes)
-                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    evolver.set_integrator(TaylorMultifunctionIntegrator());
                 else
                     evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
                 evolver.configuration().set_maximum_step_size(0.03125);
@@ -374,7 +374,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-6);
             if (boxes)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -419,7 +419,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-6);
             if (boxes)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -457,7 +457,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-6);
             if (boxes)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -526,11 +526,11 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(full_inputs >= 4u);
         ARIADNE_TESTING_EXPECT_EQUAL(initial.continuous_set().number_of_parameters(), 1u);
 
-        // The box integrator now provides the same legal inclusion flow
-        // under LOWER. Its independent ERROR axes are conservative outer
-        // numerical coordinates, never selected input samples.
+        // The first-order Taylor integrator provides the same legal inclusion
+        // flow under LOWER. Its independent velocity axes are conservative
+        // outer numerical coordinates, never selected input samples.
         HybridContinuousTimeEvolver<ValidatedTag> box_evolver(system);
-        box_evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+        box_evolver.set_integrator(TaylorMultifunctionIntegrator());
         box_evolver.configuration().set_maximum_step_size(0.03125);
         const auto zero = box_evolver.orbit(initial, HybridTime(0u, 1), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(zero.final().size() == 1u);
@@ -550,10 +550,10 @@ class TestHybridInclusions : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(subset(
             cast_exact_interval(box_final.time_range()),
             ExactIntervalType(0.125_x, 0.125_x)));
-        bool saw_outer_error = false;
+        bool saw_velocity = false;
         for (const auto kind: box_final.continuous_set().variable_kinds())
-            saw_outer_error = saw_outer_error || kind == EnclosureVariableKind::ERROR;
-        ARIADNE_TESTING_PROVE(saw_outer_error);
+            saw_velocity = saw_velocity || kind == EnclosureVariableKind::INPUT;
+        ARIADNE_TESTING_PROVE(saw_velocity);
         ARIADNE_TESTING_EXPECT_EQUAL(initial.continuous_set().number_of_parameters(), 1u);
     }
 
@@ -1225,7 +1225,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
 
                     HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                     if (boxes)
-                        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        evolver.set_integrator(TaylorMultifunctionIntegrator());
                     else
                         evolver.set_integrator(
                             TaylorPicardIntegrator(step_maximum_error = 1e-7),
@@ -1264,23 +1264,21 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                                     .get(0u)
                                                     .range())));
                     }
-                    // A structured method retains INPUT axes, whereas a
-                    // rigorous box integrator may use independent ERROR
-                    // axes to enclose every input without selecting one.
-                    bool saw_input = false, saw_error = false;
+                    // Selected-input maps carry physical input coordinates;
+                    // first-order Taylor maps instead carry certified mean
+                    // velocities. Neither method selects a particular input.
+                    bool saw_input = false;
                     const auto& continuous = final.continuous_set();
                     for (SizeType i = 0u; i != continuous.number_of_parameters(); ++i) {
-                        if (continuous.variable_kinds()[i] == EnclosureVariableKind::ERROR)
-                            saw_error = true;
                         if (continuous.variable_kinds()[i] != EnclosureVariableKind::INPUT)
                             continue;
                         saw_input = true;
                         ARIADNE_TESTING_PROVE(
-                            continuous.parameter_domain()[i].lower_bound().raw().get_d() <= -0.125);
+                            continuous.parameter_domain()[i].lower_bound().raw().get_d() <= (boxes ? 0.875 : -0.125));
                         ARIADNE_TESTING_PROVE(
-                            continuous.parameter_domain()[i].upper_bound().raw().get_d() >= 0.125);
+                            continuous.parameter_domain()[i].upper_bound().raw().get_d() >= (boxes ? (timed ? 2.125 : 1.125) : 0.125));
                     }
-                    ARIADNE_TESTING_PROVE(boxes ? saw_error : saw_input);
+                    ARIADNE_TESTING_PROVE(saw_input);
                     ARIADNE_TESTING_PROVE(initial.previous_events().empty());
                 }
 
@@ -1345,7 +1343,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                         TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                         if (boxes)
-                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                            evolver.set_integrator(TaylorMultifunctionIntegrator());
                         else if (inclusion)
                             evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                         else
@@ -1399,7 +1397,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(simultaneous);
                 TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                 if (boxes)
-                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    evolver.set_integrator(TaylorMultifunctionIntegrator());
                 else if (inclusion)
                     evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                 else
@@ -1481,7 +1479,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                         TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                         if (boxes)
-                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                            evolver.set_integrator(TaylorMultifunctionIntegrator());
                         else if (inclusion)
                             evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                         else
@@ -1561,7 +1559,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                 TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                 if (boxes)
-                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    evolver.set_integrator(TaylorMultifunctionIntegrator());
                 else if (inclusion)
                     evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                 else
@@ -1646,7 +1644,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                         TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                         if (boxes)
-                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                            evolver.set_integrator(TaylorMultifunctionIntegrator());
                         else if (inclusion)
                             evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                         else
@@ -1714,7 +1712,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                 TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                 if (boxes)
-                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    evolver.set_integrator(TaylorMultifunctionIntegrator());
                 else if (inclusion)
                     evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                 else
@@ -2290,7 +2288,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                         TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                         if (boxes)
-                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                            evolver.set_integrator(TaylorMultifunctionIntegrator());
                         else if (inclusion)
                             evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                         else
@@ -2365,7 +2363,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                         TaylorPicardIntegrator base(step_maximum_error = 1e-7);
                         if (boxes)
-                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                            evolver.set_integrator(TaylorMultifunctionIntegrator());
                         else if (inclusion)
                             evolver.set_integrator(base, ConstantApproximation(), ConstantApproximation());
                         else
@@ -2633,7 +2631,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                     for (Semantics semantics: {Semantics::UPPER, Semantics::LOWER}) {
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                         if (box)
-                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                            evolver.set_integrator(TaylorMultifunctionIntegrator());
                         else if (inclusion)
                             evolver.set_integrator(
                                 TaylorPicardIntegrator(step_maximum_error = 1e-7),
@@ -2910,7 +2908,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
                                                x >= Real(1 / 128_q), EventKind::PERMISSIVE);
                         HybridContinuousTimeEvolver<ValidatedTag> evolver(blocked);
                         if (boxes)
-                            evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                            evolver.set_integrator(TaylorMultifunctionIntegrator());
                         else
                             evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
                                                    ConstantApproximation(), ConstantApproximation());
@@ -3043,7 +3041,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             for (bool tree: {false, true}) {
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                 if (boxes)
-                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    evolver.set_integrator(TaylorMultifunctionIntegrator());
                 else
                     evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
                                            ConstantApproximation(), ConstantApproximation());
@@ -3117,7 +3115,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             for (bool tree: {false, true}) {
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                 if (boxes)
-                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    evolver.set_integrator(TaylorMultifunctionIntegrator());
                 else
                     evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
                                            ConstantApproximation(), ConstantApproximation());
@@ -3159,7 +3157,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         system.new_mode(destination, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
         system.new_invariant(source, x <= 0, invariant);
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+        evolver.set_integrator(TaylorMultifunctionIntegrator());
         evolver.configuration().set_maximum_step_size(0.03125);
 
         // A rigorously outer box tube is universally invariant-valid:
@@ -3197,7 +3195,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         optional.new_transition(source, jump, destination, {next(x) = x + 3},
                                 x >= 0, EventKind::PERMISSIVE);
         HybridContinuousTimeEvolver<ValidatedTag> both(optional);
-        both.set_integrator(FirstOrderMultifunctionIntegrator());
+        both.set_integrator(TaylorMultifunctionIntegrator());
         both.configuration().set_maximum_step_size(0.03125);
         const auto both_orbit = both.orbit(
             HybridExactBox(source, RealSpace({
@@ -3247,7 +3245,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
             for (bool tree: {false, true}) {
                 HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                 if (boxes)
-                    evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                    evolver.set_integrator(TaylorMultifunctionIntegrator());
                 else
                     evolver.set_integrator(
                         TaylorPicardIntegrator(step_maximum_error = 1e-7),
@@ -3350,7 +3348,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         system.new_mode(q, OrdinaryDifferentialAlgebraicInclusion({dot(x) = u}, RealVariablesBox({-1 <= u <= 1})));
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, HybridTime(0u, 1), Semantics::UPPER));
-        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+        evolver.set_integrator(TaylorMultifunctionIntegrator());
         ARIADNE_TESTING_REQUIRE(
             evolver.orbit(initial, HybridTime(0u, 1), Semantics::LOWER).final().size() == 1u);
         evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-6));
@@ -3359,7 +3357,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         // restrictions. They need neither an entry time nor a Lie derivative.
         system.new_invariant(q, x <= 1, DiscreteEvent("bound"));
         HybridContinuousTimeEvolver<ValidatedTag> guarded(system);
-        guarded.set_integrator(FirstOrderMultifunctionIntegrator());
+        guarded.set_integrator(TaylorMultifunctionIntegrator());
         const auto initially_valid = guarded.orbit(initial, HybridTime(0u, 1), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(initially_valid.final().size() > 0u);
         ARIADNE_TESTING_REQUIRE(
@@ -3374,7 +3372,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         jumping.new_transition(q, DiscreteEvent("jump"), target, {next(x) = x},
                                x >= 0, EventKind::URGENT);
         HybridContinuousTimeEvolver<ValidatedTag> possible_jump(jumping);
-        possible_jump.set_integrator(FirstOrderMultifunctionIntegrator());
+        possible_jump.set_integrator(TaylorMultifunctionIntegrator());
         const auto at_zero = possible_jump.orbit(initial, HybridTime(0u, 1), Semantics::UPPER);
         // The initial urgent phase is allowed in UPPER. Its result is a
         // conservative event candidate, never a coverage certificate.
@@ -3384,7 +3382,7 @@ class TestHybridInclusions : public Testing::ContextFixture {
         timed.new_mode(q, OrdinaryDifferentialAlgebraicInclusion({dot(x) = t + p + u}, RealVariablesBox({-1 <= u <= 1}),
                                                                  RealVariablesBox({0 <= p <= 1}), t));
         HybridContinuousTimeEvolver<ValidatedTag> timed_evolver(timed);
-        timed_evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+        timed_evolver.set_integrator(TaylorMultifunctionIntegrator());
         const auto timed_parameters = timed_evolver.orbit(initial, HybridTime(0u, 1), Semantics::UPPER);
         ARIADNE_TESTING_REQUIRE(timed_parameters.final().size() == 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(timed_parameters.final()[0u].continuous_set().constant_parameter_space(), RealSpace({p}));

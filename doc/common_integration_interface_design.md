@@ -487,3 +487,11 @@ Add a real native equation orbit regression over both semantics, two full
 steps and a shortened horizon, repeated independent orbits, with analytic
 point, clock, dwell, auxiliary and domain checks. No local compilation,
 format or benchmarks; CI must verify this increment.
+
+The macOS Debug compiler diagnostic for 3eb25b3 identifies the new
+analytic residual assertion: FloatDPBounds is not an interval accepted
+by cast_exact_interval. Use refines(residual, FloatDPBounds(-2^-16,
+2^-16, dp)) directly, preserving the certified error bound and both
+analytic point checks. No change to production code, numerical settings,
+or test coverage. Release builds passed on macOS and Ubuntu; the new
+functional test execution remains pending after this compilation fix.

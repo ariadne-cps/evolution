@@ -637,7 +637,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                         const auto value = final.state_function()(point)[0u];
                         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(s, dp) + FloatDPBounds(horizon, dp), value));
                         const auto residual = value - (FloatDPBounds(s, dp) + FloatDPBounds(horizon, dp));
-                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual), ExactIntervalType(-0x1p-16_x, 0x1p-16_x)));
+                        ARIADNE_TESTING_PROVE(refines(residual, FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp)));
                     }
                 }
             }

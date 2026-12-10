@@ -154,8 +154,8 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
         const auto* native = dynamic_cast<const IntegratorBase*>(this->_integrator.get());
         if (semantics != Semantics::UPPER || this->system().inclusion() != nullptr ||
             this->system().has_explicit_time() || this->system().parameter_space().dimension() != 0u ||
-            configuration().enable_reconditioning() || native == nullptr) {
-            throw std::invalid_argument("Coordinated continuous evolution initially requires autonomous unparameterized UPPER equations and disabled reconditioning");
+            native == nullptr) {
+            throw std::invalid_argument("Coordinated continuous evolution initially requires autonomous unparameterized UPPER equations");
         }
         if (native->affine_preconditioning().has_value() || native->directional_continuation_enabled() ||
             !std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy())) {
@@ -164,6 +164,10 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
         // Validate numerical settings even for a zero-duration orbit, without
         // storing mutable history on the evolver or its configuration.
         (void)CoordinatedIntegrationController(*settings);
+        if (configuration().enable_reconditioning()) {
+            (void)AdaptiveReconditioningPolicy(AdaptiveReconditioningConfiguration{
+                FloatDP(configuration().maximum_spacial_error(), dp), std::nullopt, true});
+        }
     }
     EnclosureType initial = initial_set;
     if (initial.has_constant_parameter_binding()) {
@@ -281,21 +285,24 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     const auto* native_integrator = dynamic_cast<const IntegratorBase*>(integrator);
     const bool affine = native_integrator != nullptr && native_integrator->affine_preconditioning().has_value();
 
-    // The preconditioned integrator carries the local-initial Taylor mapping
-    // across steps. Standard reconditioning would deliberately discard part of
-    // that dependence, so it is bypassed on this specialised path.
-    const SizeType protected_parameters = current_set.number_of_protected_parameters();
-    const SizeType parameter_limit =
-        (current_set.configuration().reconditioning_num_blocks() + 1u) * current_set.state_dimension() +
-        protected_parameters;
-    const bool too_many_parameters = this->system().inclusion() != nullptr &&
-                                     current_set.number_of_parameters() > parameter_limit;
-    if (!affine && this->_configuration->enable_reconditioning() &&
-        (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error()))) {
-        current_set.recondition();
-        // Reconditioning changes the numerical chart; start a fresh proposal.
-        workload.append({current_time, current_set});
-        return;
+    const auto& coordinated = configuration().coordinated_accuracy();
+    // Legacy chart-changing reconditioning is never run on the coordinated
+    // path: Integration decides from the native symbolic state, not its
+    // independently materialized scalar radii. Affine legacy continuation
+    // likewise retains its numerical chart.
+    if (!coordinated && !affine && this->_configuration->enable_reconditioning()) {
+        const SizeType protected_parameters = current_set.number_of_protected_parameters();
+        const SizeType parameter_limit =
+            (current_set.configuration().reconditioning_num_blocks() + 1u) * current_set.state_dimension() +
+            protected_parameters;
+        const bool too_many_parameters = this->system().inclusion() != nullptr &&
+                                         current_set.number_of_parameters() > parameter_limit;
+        if (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error())) {
+            current_set.recondition();
+            // Reconditioning changes the numerical chart; start a fresh proposal.
+            workload.append({current_time, current_set});
+            return;
+        }
     }
 
     /////////////// Main Evolution ////////////////////////////////
@@ -317,7 +324,6 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     // Set evolution parameters
     const StepSizeType configured_step_size = this->_configuration->maximum_step_size();
     const StepSizeType remaining_time = dyadic_end_time - current_time;
-    const auto& coordinated = configuration().coordinated_accuracy();
     auto step_history = working_timed_set_model.step_history;
     if (coordinated || !this->_configuration->enable_adaptive_step_proposal())
         step_history.reset();
@@ -369,12 +375,49 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             auto controller = accepted
                                   ? std::make_shared<CoordinatedIntegrationController>(*accepted)
                                   : std::make_shared<CoordinatedIntegrationController>(*coordinated);
-            const auto cap = EvolutionDetail::limit_step_to_remaining_time(
-                maximum_step_size, controller->propose_maximum_duration(maximum_step_size));
+            // Supply only the external horizon/configuration cap. A Ready
+            // reconditioning decision resets numerical history inside
+            // Integration; pre-clipping with the old proposal would defeat
+            // that reset. Integration dispatches and certifies the duration.
             const auto request = previous_carried_step
-                                     ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(cap))
-                                     : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(cap), current_time);
-            auto common_step = controller->step(*native_integrator, request);
+                                     ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(maximum_step_size))
+                                     : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(maximum_step_size), current_time);
+            auto common_step = [&]() {
+                if (!configuration().enable_reconditioning()) {
+                    return controller->step(*native_integrator, request);
+                }
+                // Initially retain every old coordinate, exposing only
+                // native symbolic directions. The spatial threshold has
+                // one consumer: Integration's adaptive policy.
+                const AdaptiveReconditioningPolicy policy(AdaptiveReconditioningConfiguration{
+                    FloatDP(configuration().maximum_spacial_error(), dp), std::nullopt, true});
+                auto accepted_step = controller->step_reconditioned(
+                    *native_integrator, request, policy,
+                    std::vector<bool>(current_set.number_of_parameters(), true));
+                if (!accepted_step.step) {
+                    throw std::runtime_error("Coordinated reconditioning could not certify a continuation");
+                }
+                if (accepted_step.decision.status == ReconditioningDecisionStatus::Ready) {
+                    const auto& plan = accepted_step.decision.plan.value();
+                    const auto source = current_set.parameter_domain();
+                    ExactBoxType added(plan.error_axes());
+                    for (SizeType i = 0u; i != added.dimension(); ++i)
+                        added[i] = ExactIntervalType(-1, 1);
+                    if (plan.source_domain() != source ||
+                        plan.retained_axes().size() != source.dimension() ||
+                        plan.target_domain() != product(source, added) ||
+                        accepted_step.step->evolve_model().domain() != plan.target_domain()) {
+                        throw std::logic_error("Unexpected parameter chart for exposure-only coordinated reconditioning");
+                    }
+                    // Extend ALL enclosure maps, constraints, reduced domain
+                    // and variable kinds together. The old materialized
+                    // state is only a bridge source on the new chart: the
+                    // independent certified reach and endpoint replace it
+                    // below, never feed it back into the numerical solver.
+                    current_set.adjoin_parameters(added, EnclosureVariableKind::ERROR);
+                }
+                return std::move(*accepted_step.step);
+            }();
             if (common_step.symbolic_continuation() == nullptr) {
                 throw std::logic_error("Coordinated equation step lost its native symbolic continuation");
             }

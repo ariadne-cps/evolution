@@ -192,8 +192,53 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_function().range()), ExactIntervalType(0.1875_x, 0.1875_x)));
         }
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, Real(0), Semantics::LOWER));
+        // The same local solver now triggers a genuine Ready decision
+        // after each accepted half-step: 1/64 of newly inherited error
+        // exceeds the physical threshold 1/128. The old history must not
+        // pre-clip the fresh trial after the chart changes.
         evolver.configuration().set_enable_reconditioning(true);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(initial, Real(0), Semantics::UPPER));
+        evolver.configuration().set_maximum_spacial_error(0.0078125);
+        auto correlated = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}, {-0.125_x, 0.125_x}}));
+        const auto initial_domain = correlated.parameter_domain();
+        correlated.set_time_function(evolver.function_factory().create_coordinate(initial_domain, 0u) + Real(2));
+        correlated.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(2u, 0u));
+        integrator.proposals->clear();
+        const auto reconditioned = evolver.orbit(correlated, Real(0.1875_x), Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == 5u);
+        ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(0u), h);
+        ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(1u), half);
+        ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(2u), h);
+        ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(3u), half);
+        ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(4u), half);
+        ARIADNE_TESTING_REQUIRE(reconditioned.reach().size() == 3u);
+        ARIADNE_TESTING_REQUIRE(reconditioned.intermediate().size() == 3u);
+        ARIADNE_TESTING_REQUIRE(reconditioned.final().size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(reconditioned.intermediate()[0u].number_of_parameters(), 2u);
+        ARIADNE_TESTING_PROVE(reconditioned.intermediate()[1u].number_of_parameters() > 2u);
+        const auto& exposed = reconditioned.final()[0u];
+        ARIADNE_TESTING_PROVE(exposed.number_of_parameters() > reconditioned.intermediate()[1u].number_of_parameters());
+        ARIADNE_TESTING_EXPECT_EQUAL(exposed.number_of_constraints(), correlated.number_of_constraints());
+        for (SizeType i = 0u; i != 2u; ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(exposed.parameter_domain()[i], initial_domain[i]);
+            ARIADNE_TESTING_EXPECT_EQUAL(exposed.variable_kinds()[i], correlated.variable_kinds()[i]);
+        }
+        for (SizeType i = 2u; i != exposed.number_of_parameters(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(exposed.parameter_domain()[i], ExactIntervalType(-1, 1));
+            ARIADNE_TESTING_EXPECT_EQUAL(exposed.variable_kinds()[i], EnclosureVariableKind::ERROR);
+        }
+        Vector<FloatDPBounds> point(exposed.number_of_parameters(), FloatDPBounds(0u, dp));
+        point[0u] = FloatDPBounds(0.125_x, dp);
+        point[1u] = FloatDPBounds(-0.125_x, dp);
+        const auto value = exposed.state_function()(point);
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), value[0u]));
+        ARIADNE_TESTING_PROVE(refines(value[1u], FloatDPBounds(0.0625_x, dp)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.0625_x, dp), value[1u]));
+        ARIADNE_TESTING_PROVE(refines(exposed.time_function()(point), FloatDPBounds(2.3125_x, dp)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.3125_x, dp), exposed.time_function()(point)));
+        ARIADNE_TESTING_PROVE(refines(exposed.dwell_time_function()(point), FloatDPBounds(0.1875_x, dp)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.1875_x, dp), exposed.dwell_time_function()(point)));
+        ARIADNE_TESTING_PROVE(refines(exposed.constraint_function()(point)[0u], FloatDPBounds(0.125_x, dp)));
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), exposed.constraint_function()(point)[0u]));
         evolver.configuration().set_enable_reconditioning(false);
         evolver.configuration().clear_coordinated_accuracy();
         ARIADNE_TESTING_PROVE(!evolver.configuration().coordinated_accuracy().has_value());

@@ -248,3 +248,38 @@ it. A caller requesting native retuning must select a compatible native
 solver/factory configuration instead. An externally supplied initial
 enclosure must itself have compatible carried properties. No implicit
 sweeper replacement is performed by Evolution. CI validation is pending.
+
+## 2026-12-10 — Activity 16a: coordinated symbolic error exposure
+
+The carried-sweeper checkpoint 387e22c passed macOS, Coverage and Sanitizers;
+Ubuntu and Windows were still running when this increment was prepared.
+On the opt-in autonomous UPPER path, enable Integration's transactional
+step_reconditioned when the existing enable_reconditioning setting is true.
+The existing maximum_spacial_error is passed as a policy input, never used
+for a second materialized-state trigger on that path. The legacy paths keep
+their previous reconditioning behavior. Do not pre-clip the request with an
+old controller proposal: a Ready decision resets history inside Integration
+and must be allowed to dispatch afresh up to the Evolution/horizon cap.
+
+This increment deliberately protects every existing parameter and supplies
+no dimension cap. Integration exposes its native symbolic directions in
+fresh ERROR coordinates; no existing coordinate is discarded or reassigned.
+Check the returned plan and endpoint domain before extending the private
+source enclosure through adjoin_parameters. That operation embeds state,
+clock, dwell, constant parameter maps, constraints and reduced domain and
+preserves metadata. The materialized source state is only a temporary
+bridge map; the certified carried reach and endpoint replace it directly.
+Only after the numerical solve and bridge succeed are the new maps and
+controller snapshot published. No separate zero-time reconditioning work
+item is created. The non-ready and disabled paths retain their original
+charts. A blocked/no-step decision is an error, never a silent fallback.
+
+Extend the existing synthetic-radius regression to exercise two real
+reconditioning decisions, the history reset, ERROR-coordinate growth,
+retained parameter prefix, state/time/dwell and constraint correlations.
+Keep the disabled-path retry/analytic regressions and budgets unchanged.
+The previous rejection of enabled reconditioning is superseded by this
+supported case. Parameter-cap-driven abstraction, correlated fixed model
+parameters, QR and hybrid paths remain subsequent work; this is not full
+completion of activity 16. No production default is changed, and neither
+local compilation nor apply-format was run.

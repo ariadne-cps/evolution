@@ -267,8 +267,10 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Optional numerical controller settings, without trajectory history.
     //! \details Initially supported for autonomous, unparameterized UPPER
     //! equations with symbolic remainder policy, no affine/directional
-    //! continuation and reconditioning disabled. The controller's duration
-    //! settings replace the legacy adaptive proposal on this path.
+    //! continuation. When enabled, reconditioning uses the existing spatial
+    //! threshold as an Integration policy input; initially it exposes the
+    //! native symbolic remainder without discarding existing coordinates.
+    //! The controller's duration settings replace the legacy adaptive proposal.
     const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
     Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }
     Void clear_coordinated_accuracy() { _coordinated_accuracy.reset(); }

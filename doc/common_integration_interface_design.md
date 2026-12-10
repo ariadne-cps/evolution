@@ -421,3 +421,29 @@ constructors, test smaller and larger output dimensions independently, and
 strengthen the carried maximum regression with physical bound and guard
 range checks. No change to the crossing or timing algorithms or tolerance.
 CI validation pending.
+
+## 2026-12-10 — Prepared source map and carried guard handlers
+
+ca675bb passed all five functional workflows. Before enabling the hybrid
+controller, correct an ownership gap in the common reconditioning bridge.
+Integration 1d5fcc8 returns the actual prepared physical START map for a
+successful Ready decision. A separately abstracted materialized state is
+not a suitable source for hybrid guard predicates: it loses the dependence
+on newly exposed error axes. Update ss/int on directional-slabs only and
+require this map in the single Enclosure plan executor. No state map is
+independently abstracted by Evolution. An unused persistent physical binding
+survives a timed mode whose request carries zero current model parameters;
+its map is transformed using the common plan instead of being replaced.
+
+Complete the guard-handler chart generalization: determine [x] or [x,t,p]
+from the physical output dimension, not the number of carried inputs.
+Validate the input map arity separately. Construct lifted crossing maps
+from actual physical, clock and parameter maps on a shared reach domain;
+the local chart uses the same lifting operation. Exercise the existing
+urgent, permissive, impact and first-entry restriction regression on local
+and carried charts. Add an actual coordinated reconditioning regression
+verifying that source state queries distinguish exposed uncertainty axes
+and retain an unused fixed binding, clock and dwell time. These changes
+are prerequisites to the hybrid dispatcher and work-item history; they do
+not yet enable hybrid coordinated accuracy. Both new commits need CI.
+No format invocation or main changes.

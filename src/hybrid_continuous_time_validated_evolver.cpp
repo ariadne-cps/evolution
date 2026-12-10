@@ -623,9 +623,8 @@ Set<DiscreteEvent> HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_activ
         // A mode may carry physical parameters bound by a previous mode
         // without using them in its own field or guard. The chart, not
         // the persistent binding, determines the current argument layout.
-        const auto parameter_count = chart->initial_arguments.result_size() - starting_set.state_dimension() - 1u;
-        layout = parameter_count == 0u ? EnclosureFunctionArguments::STATE_TIME
-                                       : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+        layout = EvolutionDetail::equation_guard_chart_layout(
+            starting_set.state_dimension(), flow.result_size());
         auto continuous = starting_set.continuous_set();
         const auto duration = this->function_factory().create_constant(
             starting_set.parameter_domain(), flow.domain()[flow.argument_size() - 1u].upper_bound());

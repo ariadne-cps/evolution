@@ -92,6 +92,25 @@ EffectiveScalarMultivariateFunction clocked_crossing_guard(
     return compose(guard, EffectiveVectorMultivariateFunction(arguments));
 }
 
+EnclosureFunctionArguments equation_guard_chart_layout(SizeType state_dimension, SizeType output_dimension) {
+    if (output_dimension < state_dimension)
+        throw std::invalid_argument("Hybrid guard chart has too few physical outputs");
+    if (output_dimension == state_dimension)
+        return EnclosureFunctionArguments::STATE;
+    return output_dimension == state_dimension + 1u
+               ? EnclosureFunctionArguments::STATE_TIME
+               : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+}
+
+ValidatedVectorMultivariateFunctionPatch clocked_crossing_flow(
+    const ValidatedVectorMultivariateFunctionPatch& physical,
+    const ValidatedScalarMultivariateFunctionPatch& clock,
+    const ValidatedVectorMultivariateFunctionPatch& parameters) {
+    if (physical.domain() != clock.domain() || physical.domain() != parameters.domain())
+        throw std::invalid_argument("Hybrid crossing maps must share the reach domain");
+    return join(join(physical, clock), parameters);
+}
+
 ValidatedVectorMultivariateFunctionPatch clocked_crossing_flow(
     const ValidatedVectorMultivariateFunctionPatch& physical,
     const ValidatedFunctionPatchFactory& factory, SizeType p) {
@@ -103,13 +122,9 @@ ValidatedVectorMultivariateFunctionPatch clocked_crossing_flow(
         physical.domain()[m].lower_bound() != 0)
         throw std::invalid_argument("Invalid local reach layout for clocked crossing chart");
     const auto domain = physical.domain();
-    auto chart = factory.create_zeros(m, domain);
-    for (SizeType i = 0u; i != n; ++i)
-        chart[i] = physical[i];
-    chart[n] = factory.create_coordinate(domain, n) + factory.create_coordinate(domain, m);
-    for (SizeType i = 0u; i != p; ++i)
-        chart[n + 1u + i] = factory.create_coordinate(domain, n + 1u + i);
-    return chart;
+    const auto clock = factory.create_coordinate(domain, n) + factory.create_coordinate(domain, m);
+    const auto parameters = factory.create_projection(domain, range(n + 1u, m));
+    return clocked_crossing_flow(physical, clock, parameters);
 }
 
 Map<DiscreteEvent, CrossingData> analyze_crossings(

@@ -941,102 +941,119 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         const auto centered = coords[2u] - coords[3u] - 2;
         guards.insert(absent, -centered * centered - 1);
         IntervalNewtonSolver solver(1e-8, 12);
-        const auto crossings = analyze_crossings(active, dynamic, guards, flow, initial, arguments, solver);
-        ARIADNE_TESTING_REQUIRE(crossings.size() == 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL(crossings[entry].geometry(), CrossingGeometry::INCREASING);
-        ARIADNE_TESTING_REQUIRE(crossings[entry].crossing_time() != nullptr);
-        const auto elapsed = compose(crossings[entry].crossing_time()->time(), arguments);
-        const auto difference = elapsed - continuous.constant_parameter_function(1u).get(0u);
-        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(difference.range()),
-                                     ExactIntervalType(-0.00000095367431640625_x, 0.00000095367431640625_x)));
-        ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
-        ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
-
-        // Reuse the same computed certificate in the original handlers.
-        // The numerical chart is larger than the physical state, and
-        // the initial argument map preserves the carried parameter.
-        HybridEquationGuardChart chart{phi, arguments};
-        auto transition = scenario.transition(EventKind::URGENT, scenario.x);
-        transition.event = entry;
-        transition.source_arguments = EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
-        transition.guard_function = guards[entry];
-        auto timing = scenario.timing;
-        timing.parameter_dependent_evolution_time = factory.create_constant(initial.parameter_domain(), Real(1));
-        const auto& crossing = crossings[entry];
-        const Vector<FloatDPBounds> source_point{
-            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp)};
-        const Vector<FloatDPBounds> early_point{
-            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
-            FloatDPBounds(0.25_x, dp)};
-        const Vector<FloatDPBounds> late_point{
-            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
-            FloatDPBounds(0.75_x, dp)};
-        const auto accepts = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
-            for (const auto& constraint: set.constraints()) {
-                const auto value = constraint.function()(point);
-                if (value.lower_raw() < FloatDPBounds(constraint.lower_bound(), dp).upper_raw() ||
-                    value.upper_raw() > FloatDPBounds(constraint.upper_bound(), dp).lower_raw())
-                    return false;
+        const auto check = [&](const ValidatedVectorMultivariateFunctionPatch& chart_flow,
+                               const ValidatedVectorMultivariateFunctionPatch& chart_physical,
+                               const ValidatedVectorMultivariateFunctionPatch& chart_arguments) {
+            const auto crossings = analyze_crossings(active, dynamic, guards, chart_flow, initial, chart_arguments, solver);
+            ARIADNE_TESTING_REQUIRE(crossings.size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(crossings[entry].geometry(), CrossingGeometry::INCREASING);
+            ARIADNE_TESTING_REQUIRE(crossings[entry].crossing_time() != nullptr);
+            const auto elapsed = compose(crossings[entry].crossing_time()->time(), chart_arguments);
+            const auto difference = elapsed - continuous.constant_parameter_function(1u).get(0u);
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(difference.range()),
+                                         ExactIntervalType(-0.00000095367431640625_x, 0.00000095367431640625_x)));
+            ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
+    
+            // Reuse the same computed certificate in the original handlers.
+            // The numerical chart is larger than the physical state, and
+            // the initial argument map preserves the carried parameter.
+            HybridEquationGuardChart chart{chart_physical, chart_arguments};
+            auto transition = scenario.transition(EventKind::URGENT, scenario.x);
+            transition.event = entry;
+            transition.source_arguments = EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+            transition.guard_function = guards[entry];
+            auto timing = scenario.timing;
+            timing.parameter_dependent_evolution_time = factory.create_constant(initial.parameter_domain(), Real(1));
+            const auto& crossing = crossings[entry];
+            const Vector<FloatDPBounds> source_point{
+                FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp)};
+            const Vector<FloatDPBounds> early_point{
+                FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
+                FloatDPBounds(0.25_x, dp)};
+            const Vector<FloatDPBounds> late_point{
+                FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
+                FloatDPBounds(0.75_x, dp)};
+            const auto accepts = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
+                for (const auto& constraint: set.constraints()) {
+                    const auto value = constraint.function()(point);
+                    if (value.lower_raw() < FloatDPBounds(constraint.lower_bound(), dp).upper_raw() ||
+                        value.upper_raw() > FloatDPBounds(constraint.upper_bound(), dp).lower_raw())
+                        return false;
+                }
+                return true;
+            };
+            const auto rejects = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
+                for (const auto& constraint: set.constraints()) {
+                    const auto value = constraint.function()(point);
+                    if (value.lower_raw() > FloatDPBounds(constraint.upper_bound(), dp).upper_raw() ||
+                        value.upper_raw() < FloatDPBounds(constraint.lower_bound(), dp).lower_raw())
+                        return true;
+                }
+                return false;
+            };
+    
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                transition.event_kind = EventKind::URGENT;
+                const HybridGuardContext context{initial, chart_flow, transition, crossing, semantics, factory, &chart};
+                const auto urgent = make_jump_candidate(context, dynamic, timing);
+                ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.state_dimension(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.parameter_domain(), initial.parameter_domain());
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), urgent.elapsed_time(source_point)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.5_x, dp), urgent.enclosure.time_function()(source_point)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), urgent.enclosure.state_function()(source_point)[0u]));
+    
+                // The identical first-entry bound admits a pre-contact tube
+                // witness and rejects a point after the certified crossing.
+                auto reach = initial;
+                auto reach_continuous = initial.continuous_set();
+                reach_continuous.apply_parameter_reach_step(chart_physical, timing.parameter_dependent_evolution_time, chart_arguments);
+                reach.replace_continuous_set(reach_continuous);
+                List<HybridEnclosure> sets{reach};
+                apply_flow_guard(sets, context, embed(initial.parameter_domain(), timing.evolution_time_coordinate));
+                ARIADNE_TESTING_REQUIRE(sets.size() == 1u);
+                ARIADNE_TESTING_PROVE(accepts(sets[0], early_point));
+                ARIADNE_TESTING_PROVE(rejects(sets[0], late_point));
+    
+                // PERMISSIVE keeps the original tube activation, not only
+                // the first-contact slice. It has the opposite guard side.
+                transition.event_kind = EventKind::PERMISSIVE;
+                const auto optional = make_jump_candidate(context, dynamic, timing);
+                ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.state_dimension(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.number_of_parameters(), initial.number_of_parameters() + 1u);
+                ARIADNE_TESTING_PROVE(accepts(optional.enclosure, late_point));
+                ARIADNE_TESTING_PROVE(rejects(optional.enclosure, early_point));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.40625_x, dp), optional.enclosure.state_function()(late_point)[0u]));
+    
+                // The derivative of the explicitly timed guard is +1.
+                // IMPACT must use the total derivative, not only grad_x g.
+                transition.event_kind = EventKind::IMPACT;
+                const auto impact = make_jump_candidate(context, dynamic, timing);
+                ARIADNE_TESTING_PROVE(!definitely(impact.enclosure.is_empty()));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), impact.elapsed_time(source_point)));
             }
-            return true;
+            // A decreasing boundary has the opposite direction. Keep the
+            // original UPPER directed-boundary restriction, which rejects
+            // this candidate even though its guard has a zero in the tube.
+            transition.guard_function = -guards[entry];
+            const CrossingData unresolved(CrossingGeometry::UNRESOLVED);
+            const HybridGuardContext wrong_direction{initial, chart_flow, transition, unresolved, Semantics::UPPER, factory, &chart};
+            const auto rejected_impact = make_jump_candidate(wrong_direction, dynamic, timing);
+            ARIADNE_TESTING_PROVE(definitely(rejected_impact.enclosure.is_empty()));
         };
-        const auto rejects = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
-            for (const auto& constraint: set.constraints()) {
-                const auto value = constraint.function()(point);
-                if (value.lower_raw() > FloatDPBounds(constraint.upper_bound(), dp).upper_raw() ||
-                    value.upper_raw() < FloatDPBounds(constraint.lower_bound(), dp).lower_raw())
-                    return true;
-            }
-            return false;
-        };
-
-        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            transition.event_kind = EventKind::URGENT;
-            const HybridGuardContext context{initial, flow, transition, crossing, semantics, factory, &chart};
-            const auto urgent = make_jump_candidate(context, dynamic, timing);
-            ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.state_dimension(), 2u);
-            ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.parameter_domain(), initial.parameter_domain());
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), urgent.elapsed_time(source_point)));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.5_x, dp), urgent.enclosure.time_function()(source_point)));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), urgent.enclosure.state_function()(source_point)[0u]));
-
-            // The identical first-entry bound admits a pre-contact tube
-            // witness and rejects a point after the certified crossing.
-            auto reach = initial;
-            auto reach_continuous = initial.continuous_set();
-            reach_continuous.apply_parameter_reach_step(phi, timing.parameter_dependent_evolution_time, arguments);
-            reach.replace_continuous_set(reach_continuous);
-            List<HybridEnclosure> sets{reach};
-            apply_flow_guard(sets, context, embed(initial.parameter_domain(), timing.evolution_time_coordinate));
-            ARIADNE_TESTING_REQUIRE(sets.size() == 1u);
-            ARIADNE_TESTING_PROVE(accepts(sets[0], early_point));
-            ARIADNE_TESTING_PROVE(rejects(sets[0], late_point));
-
-            // PERMISSIVE keeps the original tube activation, not only
-            // the first-contact slice. It has the opposite guard side.
-            transition.event_kind = EventKind::PERMISSIVE;
-            const auto optional = make_jump_candidate(context, dynamic, timing);
-            ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.state_dimension(), 2u);
-            ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.number_of_parameters(), initial.number_of_parameters() + 1u);
-            ARIADNE_TESTING_PROVE(accepts(optional.enclosure, late_point));
-            ARIADNE_TESTING_PROVE(rejects(optional.enclosure, early_point));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.40625_x, dp), optional.enclosure.state_function()(late_point)[0u]));
-
-            // The derivative of the explicitly timed guard is +1.
-            // IMPACT must use the total derivative, not only grad_x g.
-            transition.event_kind = EventKind::IMPACT;
-            const auto impact = make_jump_candidate(context, dynamic, timing);
-            ARIADNE_TESTING_PROVE(!definitely(impact.enclosure.is_empty()));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), impact.elapsed_time(source_point)));
-        }
-        // A decreasing boundary has the opposite direction. Keep the
-        // original UPPER directed-boundary restriction, which rejects
-        // this candidate even though its guard has a zero in the tube.
-        transition.guard_function = -guards[entry];
-        const CrossingData unresolved(CrossingGeometry::UNRESOLVED);
-        const HybridGuardContext wrong_direction{initial, flow, transition, unresolved, Semantics::UPPER, factory, &chart};
-        const auto rejected_impact = make_jump_candidate(wrong_direction, dynamic, timing);
-        ARIADNE_TESTING_PROVE(definitely(rejected_impact.enclosure.is_empty()));
+        check(flow, phi, arguments);
+        // The carried map retains the three original enclosure coordinates,
+        // rather than four independent physical chart coordinates. All
+        // guard capabilities and their elapsed-time witnesses are identical.
+        const auto carried_domain = product(initial.parameter_domain(), ExactIntervalType(0u, 1u));
+        const auto carried_elapsed = factory.create_coordinate(carried_domain, initial.number_of_parameters());
+        const auto carried_physical = compose(phi, join(embed(arguments, ExactIntervalType(0u, 1u)), carried_elapsed));
+        const auto carried_flow = clocked_crossing_flow(
+            carried_physical, embed(initial.time_function(), ExactIntervalType(0u, 1u)) + carried_elapsed,
+            embed(continuous.constant_parameter_function(1u), ExactIntervalType(0u, 1u)));
+        ARIADNE_TESTING_EXPECT_EQUAL(carried_flow.argument_size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(carried_flow.result_size(), 4u);
+        check(carried_flow, carried_physical, factory.create_identity(initial.parameter_domain()));
     }
 
     void test_clocked_timing_preserves_original_horizon_creep_and_unwind() {

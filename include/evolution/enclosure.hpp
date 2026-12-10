@@ -391,10 +391,12 @@ class Enclosure
     //! \details This changes the chart, not the physical time. Optional clock and
     //! fixed-parameter maps are the controller's transformed START maps on the
     //! target domain; use them instead of independently abstracting those maps.
-    //! The state is abstracted conservatively for this temporary enclosure;
-    //! a subsequent carried integration result replaces it independently.
+    //! The state is the actual prepared physical source map from Integration,
+    //! including exposed symbolic directions. It is valid for source predicates
+    //! as well as for the subsequent certified reach and endpoint.
     Void apply_reconditioning_plan(
         const ReconditioningPlan& plan,
+        const ValidatedVectorMultivariateFunctionPatch& state,
         const std::optional<ValidatedScalarMultivariateFunctionPatch>& clock = std::nullopt,
         const std::optional<ValidatedVectorMultivariateFunctionPatch>& parameters = std::nullopt);
     //! \brief Changes uniform errors in state, absolute time and dwell time into independent variables.

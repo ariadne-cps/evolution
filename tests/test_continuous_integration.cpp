@@ -33,6 +33,7 @@
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "integration/validated_integration_request.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"
@@ -49,6 +50,58 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
     const StepSizeType h{0.125_x};
     TaylorPicardIntegrator integrator{StepMaximumError(1e-6)};
     EnclosureConfiguration config{integrator.function_factory()};
+
+    Void test_reconditioned_source_map_retains_exposed_directions() {
+        using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorPicardIntegrator solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        auto native = P::identity(domain, graded);
+        native.model(0u).set_error(P::ErrorType(FloatDP(0.015625_x, dp)));
+        Enclosure source(domain, ValidatedVectorMultivariateFunctionPatch(native), EnclosureConfiguration(factory));
+        const RealVariable p("p");
+        auto parameters = factory.create_zeros(1u, domain);
+        parameters[0u] = factory.create_coordinate(domain, 0u);
+        source.bind_constant_parameters(RealSpace({p}), domain, parameters);
+        source.set_time_function(factory.create_coordinate(domain, 0u) + Real(2));
+        // A mode using absolute time but not the persistent parameter tuple.
+        // Its returned zero-row parameter map must not erase the binding.
+        const auto time = EffectiveScalarMultivariateFunction::coordinate(2u, 1u);
+        const EffectiveVectorMultivariateFunction field({time * 0 + 1});
+        const FloatDP budget(0x1p-19_x, dp);
+        const std::vector<FloatDP> targets{budget};
+        CoordinatedIntegrationController controller(
+            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+        const AdaptiveReconditioningPolicy policy(
+            AdaptiveReconditioningConfiguration{FloatDP(0.0078125_x, dp), std::nullopt, true});
+        const auto step = compute_coordinated_equation_step(field, true, 0u, source, nullptr,
+                                                           StepSizeType(0u), h, solver, controller, &policy);
+        ARIADNE_TESTING_REQUIRE(source.number_of_parameters() == 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(source.variable_kinds()[1u], EnclosureVariableKind::ERROR);
+        ARIADNE_TESTING_EXPECT_EQUAL(source.constant_parameter_space(), RealSpace({p}));
+        const Vector<FloatDPBounds> left({FloatDPBounds(0u, dp), FloatDPBounds(-1, dp)});
+        const Vector<FloatDPBounds> right({FloatDPBounds(0u, dp), FloatDPBounds(1, dp)});
+        const auto difference = source.state_function()(right)[0u] - source.state_function()(left)[0u];
+        // The two ends must really select different points on the exposed
+        // direction. A uniform-error placeholder would contain zero here.
+        ARIADNE_TESTING_PROVE(mag(difference) >= FloatDP(0.03125_x, dp));
+        ARIADNE_TESTING_PROVE(definitely(difference > 0) || definitely(difference < 0));
+        for (const auto& point: {left, right}) {
+            ARIADNE_TESTING_PROVE(refines(source.time_function()(point), FloatDPBounds(2u, dp)));
+            ARIADNE_TESTING_PROVE(refines(source.constant_parameter_function(1u)(point)[0u], FloatDPBounds(0u, dp)));
+            ARIADNE_TESTING_PROVE(refines(source.dwell_time_function()(point), FloatDPBounds(0u, dp)));
+        }
+        const auto applied = apply_integration_step(source, step, IntegrationStepCoordinates::PARAMETERS, Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(applied.evolved.parameter_domain(), source.parameter_domain());
+        for (const auto& point: {left, right}) {
+            const auto start = source.state_function()(point)[0u];
+            const auto end = applied.evolved.state_function()(point)[0u];
+            ARIADNE_TESTING_PROVE(refines(start + FloatDPBounds(h, dp), end));
+        }
+    }
 
     Void test_multipatch_reach_keeps_local_intervals_and_independent_inputs() {
         Enclosure source(domain, config);
@@ -425,6 +478,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_continuous_integration");
+    ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_reconditioned_source_map_retains_exposed_directions);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_multipatch_reach_keeps_local_intervals_and_independent_inputs);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_box_only_inclusion_continuation_uses_outer_enclosures);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_structured_inclusion_continuation_appends_inputs_independently);

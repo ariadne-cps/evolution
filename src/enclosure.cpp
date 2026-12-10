@@ -491,6 +491,7 @@ std::vector<bool> Enclosure::reconditioning_protected_axes() const {
 
 Void Enclosure::apply_reconditioning_plan(
     const ReconditioningPlan& plan,
+    const ValidatedVectorMultivariateFunctionPatch& state,
     const std::optional<ValidatedScalarMultivariateFunctionPatch>& clock,
     const std::optional<ValidatedVectorMultivariateFunctionPatch>& parameters) {
     if (plan.source_domain() != _domain)
@@ -504,10 +505,16 @@ Void Enclosure::apply_reconditioning_plan(
         if (protected_axes[i] && !retained[i])
             throw std::invalid_argument("Reconditioning plan discards a protected enclosure coordinate");
     }
+    if (state.domain() != target || state.result_size() != state_dimension())
+        throw std::invalid_argument("Prepared physical state has the wrong reconditioning chart");
     if (clock && clock->domain() != target)
         throw std::invalid_argument("Transformed clock has the wrong reconditioning domain");
     if (parameters) {
-        if (parameters->domain() != target || parameters->result_size() != constant_parameter_count())
+        // A hybrid mode may not use a physical parameter tuple bound by
+        // another mode. Its conditioned request then returns a zero-row
+        // parameter map; the existing binding must still be transformed.
+        if (parameters->domain() != target ||
+            (parameters->result_size() != 0u && parameters->result_size() != constant_parameter_count()))
             throw std::invalid_argument("Transformed fixed parameters have the wrong reconditioning chart");
     }
     const auto scalar = [&](const ValidatedScalarMultivariateFunctionPatch& map) {
@@ -523,11 +530,14 @@ Void Enclosure::apply_reconditioning_plan(
     Enclosure replacement = *this;
     replacement._domain = target;
     replacement._reduced_domain = plan.transform_domain(_reduced_domain);
-    replacement._state_function = vector(_state_function);
+    replacement._state_function = state;
     replacement._time_function = clock ? *clock : scalar(_time_function);
     replacement._dwell_time_function = scalar(_dwell_time_function);
     if (_constant_parameters)
-        replacement._constant_parameters->function = parameters ? *parameters : vector(_constant_parameters->function);
+        replacement._constant_parameters->function =
+            parameters && parameters->result_size() == constant_parameter_count()
+                ? *parameters
+                : vector(_constant_parameters->function);
     for (auto& constraint: replacement._constraints)
         constraint.set_function(scalar(constraint.function()));
     replacement._variable_kinds = List<EnclosureVariableKind>(target.dimension(), EnclosureVariableKind::ERROR);

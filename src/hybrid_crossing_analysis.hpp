@@ -49,6 +49,19 @@ EffectiveVectorMultivariateFunction clocked_crossing_field(
 EffectiveScalarMultivariateFunction clocked_crossing_guard(
     const EffectiveScalarMultivariateFunction&, SizeType state_dimension, bool timed, SizeType parameter_count);
 
+/** @brief Determine the physical output layout, independently of flow inputs.
+ *  A state-only chart has n outputs, a lifted chart has [x,t,p] outputs.
+ */
+EnclosureFunctionArguments equation_guard_chart_layout(SizeType state_dimension, SizeType output_dimension);
+
+/** @brief Lift a physical flow with actual clock and fixed-parameter maps.
+ *  All maps already live on the same reach domain, including elapsed time.
+ */
+ValidatedVectorMultivariateFunctionPatch clocked_crossing_flow(
+    const ValidatedVectorMultivariateFunctionPatch& physical,
+    const ValidatedScalarMultivariateFunctionPatch& clock,
+    const ValidatedVectorMultivariateFunctionPatch& parameters);
+
 /** @brief Lift a normalized local physical flow [x0,t0,p,r] -> x to
  *  [x0,t0,p,r] -> [x,t0+r,p], without an additional integration.
  */

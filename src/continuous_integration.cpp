@@ -454,7 +454,9 @@ ValidatedIntegrationStep solve_coordinated_step(
     if (!accepted.step)
         throw std::runtime_error("Coordinated reconditioning could not certify a continuation");
     if (accepted.decision.status == ReconditioningDecisionStatus::Ready) {
-        current.apply_reconditioning_plan(accepted.decision.plan.value(),
+        if (!accepted.initial_state)
+            throw std::logic_error("Ready reconditioning lacks its prepared physical source map");
+        current.apply_reconditioning_plan(accepted.decision.plan.value(), *accepted.initial_state,
                                           accepted.initial_clock, accepted.parameters);
     }
     return std::move(*accepted.step);

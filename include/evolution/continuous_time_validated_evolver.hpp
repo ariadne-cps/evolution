@@ -158,6 +158,12 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! unsupported preconditioning or a reach approximation without tube rigor.
     ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion&, const SingleFlowIntegratorBase&,
                           const InputApproximation& reach, const InputApproximation& evolve);
+    //! \brief Use an already configured high-order inclusion solver.
+    //! \details Preserve its common numerical settings, including symbolic
+    //! policy and supported affine configuration, without rebuilding it from
+    //! the local single-flow solver. Coordinated accuracy is still opt-in.
+    ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion&, const SelectedParametricMultifunctionIntegrator&);
+
     //! \brief Select the first-order Taylor integrator explicitly for an ODAI.
     //! Its structured outer reach and endpoint maps support both semantics.
     //! Under LOWER they retain the continuation of a known nonempty reached
@@ -209,6 +215,7 @@ class ContinuousTimeEvolver<ValidatedTag>
                                              const StepSizeType& maximum_step) const;
 
   private:
+    const IntegratorBase* _native_integrator() const;
     SharedPointer<SystemType> _system;
     SharedPointer<IntegratorType> _integrator;
     SharedPointer<SelectedParametricMultifunctionIntegrator> _inclusion_integrator;
@@ -268,10 +275,12 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
 
     //! \brief Optional numerical controller settings, without trajectory history.
-    //! \details Shared by UPPER and LOWER equations, with or without external
-    //! clock/parameter conditioning or a supported affine frame. Requires a
-    //! symbolic integrator and no directional continuation. Integration owns
-    //! the numerical decisions, including the optional reconditioning plan.
+    //! \details Shared by UPPER and LOWER equations and inclusions, with or
+    //! without external clock/parameter conditioning or a supported affine
+    //! frame. Requires a symbolic integrator and no directional continuation.
+    //! Inclusions use the prescribed bound-supplied contract and do not support
+    //! native local retuning. Integration owns the numerical decisions,
+    //! including the optional reconditioning plan.
     //! The controller's duration settings replace the legacy adaptive proposal.
     const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
     Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }

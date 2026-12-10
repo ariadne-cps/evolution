@@ -324,3 +324,42 @@ check retained clock and fixed-parameter correlation and the analytic endpoint.
 No local compilation or apply-format. The functional CI must verify this
 increment. Hybrid event publication, certified inclusion requests, Python
 parity, failed-step and branching lifecycle regressions remain to be audited.
+
+## 2026-12-10 — Shared coordinated dispatch for continuous inclusions and equations
+
+bf1d65a passed the macOS and Ubuntu functional workflows; other functional
+workflows were still running when this increment was prepared. Use one
+coordinated continuation branch before model dispatch. It forks the accepted
+history, selects the existing Integration reconditioning policy, runs a
+request, applies the same carried reach/endpoint bridge, and publishes the
+next snapshot only on success. Extract solve_coordinated_step so equations
+and inclusions execute the same controller and chart change. No semantics,
+QR, first-order or high-order controller variants are introduced.
+
+The actual numerical distinction is the request: the public Integration
+controller currently requires prescribed bound-supplied inclusion steps
+without native retuning. Reuse EulerBounder and interval-model domain
+certification, with symbolic_flow_domain for the complete carried physical
+and conditioning ranges. Borrow the timed numerical field only during the
+synchronous call; retain physical clock/parameter maps via with_conditioning.
+For interval Taylor fields, an autonomous-to-timed argument adapter preserves
+both the original box evaluation and the structured provider. It does not
+introduce a clock state or replace the field by its widened provider in
+first-order evaluation. Reuse the existing padding and ignored-clock helper.
+No extra accuracy retry is introduced for a prescribed inclusion. The bound
+is prepared before reconditioning because the current Integration API takes
+it as input; if a changed chart exceeds it, Integration must reject the step,
+not silently enlarge or reuse an uncertified bound. An adaptive inclusion
+bound contract, if required, belongs in Integration rather than Evolution.
+
+Accept a fully configured SelectedParametricMultifunctionIntegrator just as
+we already accept a TaylorMultifunctionIntegrator; the convenience constructor
+still creates the same selected wrapper from a local solver and two input
+approximations. Its local integrator is not the selected solver's policy.
+Preserve the old noncoordinated paths. Add a common correlated timed inclusion
+regression with the two native solver types, affine off/QR, reconditioning
+on/off and both semantics. The endpoint must retain clock and fixed-parameter
+correlations and contain analytically reachable extremes. First-order velocity
+axes are absorbed in the native symbolic remainder; high-order fresh input
+axes are carried. No defaults, gitlinks, Python bindings, or hybrid event
+logic changed. No local compilation or apply-format; CI validation pending.

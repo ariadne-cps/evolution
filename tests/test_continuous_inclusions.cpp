@@ -34,6 +34,7 @@
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "integration/integrator.hpp"
+#include "integration/selected_inclusion_integrator.hpp"
 #include "integration/validated_integration_step.hpp"
 #include "logging/test_runner.hpp"
 
@@ -457,6 +458,77 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         })));
     }
 
+    Void test_coordinated_inclusion_continuations() {
+        // Same carried chart, clock and physical parameter correlation for
+        // both numerical methods, both semantics and supported affine modes.
+        RealVariable x("x"), t("t"), p("p"), u("u");
+        const OrdinaryDifferentialAlgebraicInclusion system(
+            {dot(x) = t + p + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)}),
+            RealVariablesBox({Real(0.875_x) <= p <= Real(1.125_x)}), t);
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorMultifunctionIntegrator first_order;
+        TaylorSeriesIntegrator base(step_maximum_error = 1e-8, order = 8);
+        SelectedParametricMultifunctionIntegrator high_order(base, ZeroApproximation(), ConstantApproximation());
+        const FloatDP budget(0x1p-16_x, dp);
+        const std::vector<FloatDP> targets{budget};
+        const CoordinatedAccuracyConfiguration settings{
+            CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt};
+        for (auto* solver: {static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
+            solver->set_function_factory(factory);
+            solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            for (const bool affine: {false, true}) {
+                if (affine)
+                    solver->set_affine_preconditioning(AffinePreconditioningStrategy::QR, ExactDouble(1e-5));
+                else
+                    solver->clear_affine_preconditioning();
+                auto evolver = solver == &first_order
+                                   ? ContinuousTimeEvolver<ValidatedTag>(system, first_order)
+                                   : ContinuousTimeEvolver<ValidatedTag>(system, high_order);
+                evolver.configuration().set_maximum_step_size(0.03125);
+                evolver.configuration().set_coordinated_accuracy(settings);
+                auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}}));
+                const auto domain = initial.parameter_domain();
+                const auto coordinate = factory.create_coordinate(domain, 0u);
+                initial.set_time_function(coordinate + Real(2));
+                auto parameters = factory.create_zeros(1u, domain);
+                parameters.set(0u, Real(1) - coordinate);
+                initial.bind_constant_parameters(RealSpace({p}), ExactBoxType({{0.875_x, 1.125_x}}), parameters);
+                for (const bool reconditioning: {false, true}) {
+                    evolver.configuration().set_enable_reconditioning(reconditioning);
+                    evolver.configuration().set_maximum_spacial_error(0.001953125);
+                    for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        const auto orbit = evolver.orbit(initial, Real(0.0625_x), semantics);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                        ARIADNE_TESTING_REQUIRE(orbit.reach().size() == 2u);
+                        ARIADNE_TESTING_REQUIRE(orbit.intermediate().size() == 2u);
+                        const auto& final = orbit.final()[0u];
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain()[0u], domain[0u]);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.constant_parameter_space(), RealSpace({p}));
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
+                        if (!reconditioning)
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), solver == &first_order ? 1u : 3u);
+                        Vector<FloatDPBounds> sample(final.number_of_parameters(), FloatDPBounds(0u, dp));
+                        sample[0u] = FloatDPBounds(0.125_x, dp);
+                        const auto clock = final.time_function()(sample);
+                        const auto parameter = final.constant_parameter_function(1u)(sample)[0u];
+                        ARIADNE_TESTING_PROVE(refines(clock, FloatDPBounds(2.1875_x, dp)));
+                        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.1875_x, dp), clock));
+                        ARIADNE_TESTING_PROVE(refines(parameter, FloatDPBounds(0.875_x, dp)));
+                        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.875_x, dp), parameter));
+                        ARIADNE_TESTING_PROVE(refines(final.dwell_time_function()(sample), FloatDPBounds(0.0625_x, dp)));
+                        const auto box = cast_exact_box(final.euclidean_set().bounding_box());
+                        // t+p=3+elapsed. Both constant extreme inputs are
+                        // actual trajectories, not numerical budget charges.
+                        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.056640625_x, 0.322265625_x}}), box));
+                        ARIADNE_TESTING_PROVE(subset(box, ExactBoxType({{0.015625_x, 0.375_x}})));
+                    }
+                }
+            }
+        }
+    }
+
     Void test_owned_components_and_configuration() {
         RealVariable x("x"), u("u");
         const auto make = [&]() {
@@ -532,6 +604,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_structured_lower_inclusion_preserves_switching_inputs);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_lower_preserves_unsplit_initial_enclosure);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_pointwise_interval_field_and_domain_rejection);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_coordinated_inclusion_continuations);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_owned_components_and_configuration);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_interval_bound_covers_the_selected_numerical_field);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

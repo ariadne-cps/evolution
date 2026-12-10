@@ -38,6 +38,10 @@ class ValidatedIntegrationStep;
 class OrdinaryDifferentialAlgebraicInclusion;
 class SelectedParametricMultifunctionIntegrator;
 class TaylorMultifunctionIntegrator;
+class IntegratorBase;
+class CoordinatedIntegrationController;
+class AdaptiveReconditioningPolicy;
+class ValidatedIntegrationRequest;
 
 namespace EvolutionDetail {
 /** @brief Match the ordinary/hybrid equation field's explicit state/time/parameter layout.
@@ -45,6 +49,22 @@ namespace EvolutionDetail {
  */
 EffectiveVectorMultivariateFunction prepare_equation_field(const EffectiveVectorMultivariateFunction&,
                                                            SizeType state_dimension, bool timed, SizeType parameter_count);
+/** @brief Shared numerical dispatch for a carried request, independently of field and semantics.
+ *  The source chart changes only after Integration certifies the step and plan.
+ */
+ValidatedIntegrationStep solve_coordinated_step(
+    Enclosure&, const IntegratorBase&, const ValidatedIntegrationRequest&,
+    CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
+
+/** @brief Construct and certify a prescribed inclusion request on the carried chart.
+ *  Keeps the borrowed field alive through numerical dispatch. Only preparation
+ *  of the field and certified bound differs from the equation request.
+ */
+ValidatedIntegrationStep compute_coordinated_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion&, Enclosure&,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase&, CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
+
 /** @brief Shared inclusion request/bound construction; no workload or Orbit is created. */
 ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, const Enclosure&,

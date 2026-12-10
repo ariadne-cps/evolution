@@ -95,12 +95,16 @@ ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDiffere
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion& system,
                                                            const SingleFlowIntegratorBase& integrator,
                                                            const InputApproximation& reach, const InputApproximation& evolve)
-    : _system(new SystemType(system)),
-      _inclusion_integrator(new SelectedParametricMultifunctionIntegrator(integrator, reach, evolve)),
-      _function_factory(integrator.function_factory()), _configuration(new ConfigurationType()) {
+    : ContinuousTimeEvolver(system, SelectedParametricMultifunctionIntegrator(integrator, reach, evolve)) {
     if (integrator.affine_preconditioning().has_value()) {
-        throw std::invalid_argument("Preconditioned continuous integration does not support inclusion input approximations");
+        throw std::invalid_argument("Configure affine inclusion on the selected multifunction integrator, not its local solver");
     }
+}
+
+ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(
+    const OrdinaryDifferentialAlgebraicInclusion& system, const SelectedParametricMultifunctionIntegrator& integrator)
+    : _system(new SystemType(system)), _inclusion_integrator(new SelectedParametricMultifunctionIntegrator(integrator)),
+      _function_factory(integrator.function_factory()), _configuration(new ConfigurationType()) {
     if (system.has_input_function() && system.number_of_inputs() == 0u) {
         throw std::invalid_argument("The selected high-order inclusion method requires free inputs; select a capable solver explicitly");
     }
@@ -111,6 +115,14 @@ ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDiffere
     : _system(new SystemType(system)), _taylor_inclusion_integrator(new TaylorMultifunctionIntegrator(integrator)),
       _function_factory(integrator.function_factory()),
       _configuration(new ConfigurationType()) {}
+
+const IntegratorBase* ContinuousTimeEvolver<ValidatedTag>::_native_integrator() const {
+    if (_inclusion_integrator)
+        return _inclusion_integrator.get();
+    if (_taylor_inclusion_integrator)
+        return _taylor_inclusion_integrator.get();
+    return dynamic_cast<const IntegratorBase*>(_integrator.get());
+}
 
 ValidatedIntegrationStep ContinuousTimeEvolver<ValidatedTag>::_inclusion_step(
     const EnclosureType& current, const TimeStepType& time, const StepSizeType& maximum_step) const {
@@ -151,10 +163,12 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
             throw std::invalid_argument("Unknown continuous inclusion semantics");
     }
     if (const auto& settings = configuration().coordinated_accuracy()) {
-        const auto* native = dynamic_cast<const IntegratorBase*>(this->_integrator.get());
-        if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) ||
-            this->system().inclusion() != nullptr || native == nullptr) {
-            throw std::invalid_argument("Coordinated continuous evolution currently requires validated equations");
+        const auto* native = _native_integrator();
+        if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) || native == nullptr) {
+            throw std::invalid_argument("Coordinated continuous evolution requires a supported validated integrator");
+        }
+        if (this->system().inclusion() != nullptr && settings->local) {
+            throw std::invalid_argument("Coordinated inclusions require prescribed steps without native local retuning");
         }
         if (native->directional_continuation_enabled() ||
             !std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy())) {
@@ -281,8 +295,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     LOGGING_PRINTLN("radius = " << current_set.euclidean_set().bounding_box().radius())
 
     const IntegratorInterface* integrator = this->_integrator.get();
-    const auto* native_integrator = dynamic_cast<const IntegratorBase*>(integrator);
-    const bool affine = native_integrator != nullptr && native_integrator->affine_preconditioning().has_value();
+    const auto* native_integrator = _native_integrator();
+    const bool affine = integrator != nullptr && native_integrator != nullptr &&
+                        native_integrator->affine_preconditioning().has_value();
 
     const auto& coordinated = configuration().coordinated_accuracy();
     // Legacy chart-changing reconditioning is never run on the coordinated
@@ -346,7 +361,55 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     SharedPointer<const ValidatedIntegrationStep> next_carried_step;
     SharedPointer<const CoordinatedIntegrationController> next_controller;
 
-    if (this->system().inclusion() != nullptr) {
+    if (coordinated) {
+        // Fork a private history before each step, independent of the model
+        // kind and semantics. Publish only after the enclosure bridge succeeds.
+        const auto& accepted = working_timed_set_model.controller;
+        auto controller = accepted
+                              ? std::make_shared<CoordinatedIntegrationController>(*accepted)
+                              : std::make_shared<CoordinatedIntegrationController>(*coordinated);
+        std::optional<AdaptiveReconditioningPolicy> policy;
+        if (configuration().enable_reconditioning()) {
+            policy.emplace(AdaptiveReconditioningConfiguration{
+                FloatDP(configuration().maximum_spacial_error(), dp),
+                configuration().maximum_reconditioning_parameters(), true});
+        }
+        const auto* reconditioning = policy ? &*policy : nullptr;
+        auto common_step = [&]() {
+            if (const auto* inclusion = this->system().inclusion()) {
+                return EvolutionDetail::compute_coordinated_inclusion_step(
+                    *inclusion, current_set, previous_carried_step.get(), maximum_step_size,
+                    *native_integrator, *controller, reconditioning);
+            }
+            const auto& field = this->system().equation()->function();
+            const SizeType parameter_count = _system->parameter_space().dimension();
+            const auto request = [&]() {
+                if (_system->has_explicit_time() || parameter_count != 0u) {
+                    const auto parameters = current_set.constant_parameter_function(parameter_count);
+                    return previous_carried_step
+                               ? ValidatedIntegrationRequest::with_conditioning(field, *previous_carried_step,
+                                     current_set.time_function(), parameters, suggest(maximum_step_size))
+                               : ValidatedIntegrationRequest::with_conditioning(field, current_set.state_function(),
+                                     current_set.time_function(), parameters, suggest(maximum_step_size));
+                }
+                return previous_carried_step
+                           ? ValidatedIntegrationRequest(field, *previous_carried_step, suggest(maximum_step_size))
+                           : ValidatedIntegrationRequest(field, current_set.state_function(), suggest(maximum_step_size), current_time);
+            }();
+            return EvolutionDetail::solve_coordinated_step(
+                current_set, *native_integrator, request, *controller, reconditioning);
+        }();
+        if (common_step.symbolic_continuation() == nullptr)
+            throw std::logic_error("Coordinated integration lost its native symbolic continuation");
+        step_size = common_step.time_step();
+        // Both equations and inclusions return carried maps, never compose
+        // them with the initial state again. The bridge appends any new
+        // uncertainty coordinates independently for reach and endpoint.
+        applied = EvolutionDetail::apply_integration_step(current_set, common_step,
+                                                          EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
+        next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
+        next_controller = std::move(controller);
+    } else if (this->system().inclusion() != nullptr) {
         const auto parameters = current_set.constant_parameter_function(this->system().parameter_space().dimension());
         const auto& model = *this->system().inclusion();
         const auto numerical = [&]() -> EvolutionDetail::AnchoredIntegrationStep {
@@ -365,72 +428,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     } else {
         const auto& equation_field = this->system().equation()->function();
         const SizeType parameter_count = _system->parameter_space().dimension();
-        const FunctionType dynamic = coordinated ? equation_field : EvolutionDetail::prepare_equation_field(
+        const FunctionType dynamic = EvolutionDetail::prepare_equation_field(
             equation_field, this->system().dimension(), this->system().has_explicit_time(), parameter_count);
-        if (coordinated) {
-            // Each work item has an immutable accepted snapshot; copy before
-            // the attempt so a failed step/bridge or a different continuation
-            // cannot change the prior history. Subdivision creates a fresh
-            // work item with neither a carried step nor a controller.
-            const auto& accepted = working_timed_set_model.controller;
-            auto controller = accepted
-                                  ? std::make_shared<CoordinatedIntegrationController>(*accepted)
-                                  : std::make_shared<CoordinatedIntegrationController>(*coordinated);
-            // Supply only the external horizon/configuration cap. A Ready
-            // reconditioning decision resets numerical history inside
-            // Integration; pre-clipping with the old proposal would defeat
-            // that reset. Integration dispatches and certifies the duration.
-            const auto& field = dynamic;
-            const auto request = [&]() {
-                // A genuinely conditioned field needs the actual physical
-                // clock and fixed-parameter maps, not an independent box
-                // or an artificial time state. Otherwise use the ordinary
-                // request. The controller and bridge below are identical.
-                if (_system->has_explicit_time() || parameter_count != 0u) {
-                    const auto parameters = current_set.constant_parameter_function(parameter_count);
-                    return previous_carried_step
-                               ? ValidatedIntegrationRequest::with_conditioning(field, *previous_carried_step,
-                                     current_set.time_function(), parameters, suggest(maximum_step_size))
-                               : ValidatedIntegrationRequest::with_conditioning(field, current_set.state_function(),
-                                     current_set.time_function(), parameters, suggest(maximum_step_size));
-                }
-                return previous_carried_step
-                           ? ValidatedIntegrationRequest(field, *previous_carried_step, suggest(maximum_step_size))
-                           : ValidatedIntegrationRequest(field, current_set.state_function(), suggest(maximum_step_size), current_time);
-            }();
-            auto common_step = [&]() {
-                if (!configuration().enable_reconditioning()) {
-                    return controller->step(*native_integrator, request);
-                }
-                const AdaptiveReconditioningPolicy policy(AdaptiveReconditioningConfiguration{
-                    FloatDP(configuration().maximum_spacial_error(), dp),
-                    configuration().maximum_reconditioning_parameters(), true});
-                auto accepted_step = controller->step_reconditioned(
-                    *native_integrator, request, policy, current_set.reconditioning_protected_axes());
-                if (!accepted_step.step) {
-                    throw std::runtime_error("Coordinated reconditioning could not certify a continuation");
-                }
-                if (accepted_step.decision.status == ReconditioningDecisionStatus::Ready) {
-                    const auto& plan = accepted_step.decision.plan.value();
-                    // Apply the SAME certified chart change, whether it
-                    // exposes errors, discards coordinates, or does both.
-                    // In a conditioned request the returned START maps
-                    // carry the actual clock/parameter error slots.
-                    current_set.apply_reconditioning_plan(plan, accepted_step.initial_clock, accepted_step.parameters);
-                }
-                return std::move(*accepted_step.step);
-            }();
-            if (common_step.symbolic_continuation() == nullptr) {
-                throw std::logic_error("Coordinated equation step lost its native symbolic continuation");
-            }
-            step_size = common_step.time_step();
-            // The maps already contain the carried state: composing them
-            // with the enclosure state again would change their meaning.
-            applied = EvolutionDetail::apply_integration_step(current_set, common_step,
-                                                              EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
-            next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
-            next_controller = std::move(controller);
-        } else if (_system->has_explicit_time()) {
+        if (_system->has_explicit_time()) {
             const auto parameters = current_set.constant_parameter_function(parameter_count);
             const auto numerical = EvolutionDetail::compute_clocked_equation_step(dynamic, current_set, parameters, maximum_step_size, *integrator);
             step_size = numerical.step.time_step();

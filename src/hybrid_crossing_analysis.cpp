@@ -302,11 +302,11 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
                             LOGGING_PRINTLN_AT(2, "Error in computing crossing time over reduced time interval for event " << *event_iter << ": " << e.what());
                             // Retain the maximum certificate to block continuous evolution at critical time.
                             crossings[event] = CrossingData(GuardMaximumCertificate(
-                                critical_time, guard_range_at_critical_time, evolve_bounds_at_critical_time));
+                                critical_time, guard_range_at_critical_time, evolve_bounds_at_critical_time, flow.result_size()));
                         }
                     } else {
                         crossings[event] = CrossingData(GuardMaximumCertificate(
-                            critical_time, guard_range_at_critical_time, evolve_bounds_at_critical_time));
+                            critical_time, guard_range_at_critical_time, evolve_bounds_at_critical_time, flow.result_size()));
                     }
                 } catch (const EquationSolverException& e) {
                     LOGGING_PRINTLN_AT(2, "Error in computing critical time for event " << *event_iter << ":\n  " << e.what());

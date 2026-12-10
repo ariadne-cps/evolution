@@ -407,3 +407,17 @@ Multi-slab event analysis must not assume a single complete tube. This
 increment does not enable coordinated accuracy in hybrid configuration or
 alter hybrid numerical policy. No defaults, gitlinks, Python bindings or
 format changes. Functional CI pending; no local compilation was run.
+
+### Guard maximum certificate on independent input and output charts
+
+The 53794b4 functional regression compiled and passed 58/59 executables.
+The carried crossing root was certified; constructing the concave maximum
+failed because GuardMaximumCertificate still equated the physical bounds
+dimension to the critical-time map's argument dimension. Require the
+producer to pass the expected physical output dimension explicitly. Both
+construction sites use flow.result_size(); preserve all finite/nonempty
+checks and the dimension mismatch rejection. Update all known direct test
+constructors, test smaller and larger output dimensions independently, and
+strengthen the carried maximum regression with physical bound and guard
+range checks. No change to the crossing or timing algorithms or tolerance.
+CI validation pending.

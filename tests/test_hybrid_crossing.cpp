@@ -118,12 +118,25 @@ class TestHybridCrossing : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
                                       GuardMaximumCertificate(time, UpperIntervalType(-1, 1), UpperBoxType({
                                                                                                   {0, 0}
-        })));
+        }), 2u));
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
                                       GuardMaximumCertificate(time, UpperIntervalType(1, -1), UpperBoxType({
                                                                                                   {0, 0},
                                                                                                   {0, 0}
-        })));
+        }), 2u));
+        // A maximum certificate's output chart is independent of its time
+        // map's input chart, in either direction. A wrong supplied output
+        // dimension still fails; finite/nonempty checks above still apply.
+        const UpperBoxType one_state({{0, 0}});
+        const UpperBoxType three_states({{0, 0}, {0, 0}, {0, 0}});
+        const GuardMaximumCertificate smaller(time, UpperIntervalType(0, 0), one_state, 1u);
+        const GuardMaximumCertificate larger(time, UpperIntervalType(0, 0), three_states, 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(smaller.time().argument_size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(smaller.state_bounds().dimension(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(larger.time().argument_size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(larger.state_bounds().dimension(), 3u);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      GuardMaximumCertificate(time, UpperIntervalType(0, 0), three_states, 2u));
         auto owned_map = time;
         const CrossingData crossing(CrossingGeometry::INCREASING, CrossingTimeCertificate(owned_map));
         owned_map = owned_map + 10;
@@ -184,7 +197,14 @@ class TestHybridCrossing : public Testing::ContextFixture {
         const auto concave = analyze(scenario.y - sqr(scenario.x))[scenario.event];
         ARIADNE_TESTING_EXPECT_EQUAL(concave.geometry(), CrossingGeometry::CONCAVE);
         ARIADNE_TESTING_REQUIRE(concave.guard_maximum() != nullptr);
-        const auto maximum_residual = concave.guard_maximum()->time() + source[0u];
+        const auto& maximum = *concave.guard_maximum();
+        ARIADNE_TESTING_EXPECT_EQUAL(maximum.time().domain(), domain);
+        ARIADNE_TESTING_EXPECT_EQUAL(maximum.state_bounds().dimension(), flow.result_size());
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(maximum.state_bounds()[0u]),
+                                     ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(maximum.guard_range()),
+                                     ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
+        const auto maximum_residual = maximum.time() + source[0u];
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(maximum_residual.range()),
                                      ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
     }

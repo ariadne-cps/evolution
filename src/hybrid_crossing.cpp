@@ -60,12 +60,13 @@ CrossingTimeCertificate::CrossingTimeCertificate(const ValidatedScalarMultivaria
 const ValidatedScalarMultivariateFunctionPatch& CrossingTimeCertificate::time() const { return _time; }
 
 GuardMaximumCertificate::GuardMaximumCertificate(const ValidatedScalarMultivariateFunctionPatch& time,
-                                                 const UpperIntervalType& guard_range, const UpperBoxType& state_bounds)
+                                                 const UpperIntervalType& guard_range, const UpperBoxType& state_bounds,
+                                                 SizeType physical_dimension)
     : _time(time), _guard_range(guard_range), _state_bounds(state_bounds) {
     validate_time_map(_time);
-    if (_state_bounds.dimension() != _time.argument_size() || cast_exact_box(_state_bounds).is_empty() ||
+    if (_state_bounds.dimension() != physical_dimension || cast_exact_box(_state_bounds).is_empty() ||
         !definitely(_state_bounds.is_bounded()) || cast_exact_interval(_guard_range).is_empty() || !definitely(_guard_range.is_bounded()))
-        throw std::invalid_argument("A guard maximum requires matching finite state bounds and a finite guard range");
+        throw std::invalid_argument("A guard maximum requires finite state bounds of the expected physical dimension and a finite guard range");
 }
 const ValidatedScalarMultivariateFunctionPatch& GuardMaximumCertificate::time() const { return _time; }
 const UpperIntervalType& GuardMaximumCertificate::guard_range() const { return _guard_range; }

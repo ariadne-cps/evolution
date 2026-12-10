@@ -71,9 +71,11 @@ class CrossingTimeCertificate {
 };
 
 /** @brief A certified concave guard maximum; it need not be a tangency.
- *  All three required data are owned on the numerical chart. The producer
- *  certifies their mathematical meaning; construction checks finite bounds and
- *  matching state-chart dimensions. Critical times may precede the step.
+ *  The time map is defined on the flow input chart. The state bounds
+ *  describe the physical output chart at that time, whose dimension may
+ *  differ from the input dimension. The producer supplies the expected
+ *  output dimension independently; construction checks it and finite
+ *  nonempty bounds. Critical times may precede the step.
  */
 class GuardMaximumCertificate {
     ValidatedScalarMultivariateFunctionPatch _time;
@@ -83,7 +85,8 @@ class GuardMaximumCertificate {
   public:
     GuardMaximumCertificate(const ValidatedScalarMultivariateFunctionPatch&,
                             const UpperIntervalType& guard_range,
-                            const UpperBoxType& state_bounds);
+                            const UpperBoxType& state_bounds,
+                            SizeType physical_dimension);
     const ValidatedScalarMultivariateFunctionPatch& time() const;
     const UpperIntervalType& guard_range() const;
     const UpperBoxType& state_bounds() const;

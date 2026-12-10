@@ -508,7 +508,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         auto critical_bounds = scenario.initial.state_bounding_box();
         critical_bounds[0u] = UpperIntervalType(0, 0);
         const CrossingData crossing(GuardMaximumCertificate(critical,
-                                                            scenario.factory.create_coordinate(scenario.initial.parameter_domain(), 1u).range(), critical_bounds));
+                                                            scenario.factory.create_coordinate(scenario.initial.parameter_domain(), 1u).range(), critical_bounds,
+                                                            scenario.flow.result_size()));
         const auto maximum_flow = flow_guard_capability(crossing, Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(maximum_flow.method, HybridFlowGuardMethod::MAXIMUM_SPLIT);
         ARIADNE_TESTING_EXPECT_EQUAL(maximum_flow.evidence, CrossingEvidenceKind::GUARD_MAXIMUM);
@@ -1365,7 +1366,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         auto critical_bounds = initial.state_bounding_box();
         critical_bounds[0u] = UpperIntervalType(0, 0);
         const CrossingData crossing(GuardMaximumCertificate(critical,
-                                                            factory.create_coordinate(flow.space_domain(), 1u).range(), critical_bounds));
+                                                            factory.create_coordinate(flow.space_domain(), 1u).range(), critical_bounds,
+                                                            flow.result_size()));
         apply_flow_guard(sets,
                          {initial, flow, transition, crossing, Semantics::UPPER, probe.function_factory()}, elapsed);
         // x only increases from x>=1, so y-x^2 stays strictly negative.

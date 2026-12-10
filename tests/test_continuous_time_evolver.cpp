@@ -163,7 +163,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         evolver.configuration().set_maximum_step_size(0.125);
         evolver.configuration().set_enable_reconditioning(false);
         evolver.configuration().set_coordinated_accuracy(settings);
-        const auto initial = RealVariablesBox({-0.125_x <= x <= 0.125_x, -0.125_x <= y <= 0.125_x});
+        const auto initial = RealVariablesBox({Real(-0.125_x) <= x <= Real(0.125_x), Real(-0.125_x) <= y <= Real(0.125_x)});
         // Separate orbit calls must start with the full cap even when the
         // preceding orbit has accepted a shorter step.
         for (unsigned run = 0u; run != 2u; ++run) {
@@ -182,7 +182,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             const auto value = final.state_function()(point);
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), value[0u]));
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.0625_x, dp), value[1u]));
-            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(value[1u]), ExactIntervalType(0.0625_x, 0.0625_x)));
+            ARIADNE_TESTING_PROVE(refines(value[1u], FloatDPBounds(0.0625_x, dp)));
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_function().range()), ExactIntervalType(0.1875_x, 0.1875_x)));
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_function().range()), ExactIntervalType(0.1875_x, 0.1875_x)));
         }
@@ -207,7 +207,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         const FloatDP budget(0x1p-19_x, dp);
         const std::vector<FloatDP> targets{budget, budget};
         evolver.configuration().set_coordinated_accuracy(
-            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u});
+            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
         auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}, {0, 0}}));
         const auto domain = initial.parameter_domain();
         const auto& factory = evolver.function_factory();
@@ -228,8 +228,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.2734375_x, dp), final.auxiliary_function()(point)[0u]));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.25_x, dp), final.time_function()(point)));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), final.dwell_time_function()(point)));
-        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(value[0u]), ExactIntervalType(0.25_x - 0x1p-16_x, 0.25_x + 0x1p-16_x)));
-        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(value[1u]), ExactIntervalType(0.0234375_x - 0x1p-16_x, 0.0234375_x + 0x1p-16_x)));
+        ARIADNE_TESTING_PROVE(refines(value[0u], FloatDPBounds(0.2499847412109375_x, 0.2500152587890625_x, dp)));
+        ARIADNE_TESTING_PROVE(refines(value[1u], FloatDPBounds(0.0234222412109375_x, 0.0234527587890625_x, dp)));
     }
 
     Void test_autonomous_constant_parameters_preserve_the_endpoint_map() {

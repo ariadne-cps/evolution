@@ -230,3 +230,21 @@ separate work. C++ opt-in only at this stage; Integration does not yet expose
 its coordinated settings to Python. Python configuration/tutorial parity and
 additional lifecycle/transactional regression coverage remain activity 18.
 No production defaults changed; no local build or apply-format was run.
+
+### Carried sweeper requirement for controlled composition
+
+The first functional run of b8bcaaf compiled and passed 58/59 test
+executables, with both newly added coordinated cases rejecting their
+ordinary carried sweeper. Composition accuracy targets require a carried
+DP Taylor model whose sweeper supports graded threshold trials; symbolic
+remainder policy alone does not provide that capability. The local solver
+and carried-map factory are distinct. These regressions explicitly supply
+a graded threshold carried factory (degree 6, threshold 2^-30) before
+constructing the evolver, following the public Integration controller tests.
+Keep the local solver, synthetic local radius, budgets, accepted-duration
+expectations and all analytic assertions unchanged. The external factory
+configuration does not enable native local retuning; neither test requests
+it. A caller requesting native retuning must select a compatible native
+solver/factory configuration instead. An externally supplied initial
+enclosure must itself have compatible carried properties. No implicit
+sweeper replacement is performed by Evolution. CI validation is pending.

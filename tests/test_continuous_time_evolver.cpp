@@ -153,6 +153,11 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         RealVariable x("x"), y("y");
         OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1, dot(y) = 1});
         RadiusIntegrator integrator;
+        // The carried map needs graded threshold trials for the controlled
+        // composition. Keep the synthetic local flow and its radius unchanged.
+        const Sweeper<FloatDP> carried = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        integrator.set_function_factory(ValidatedFunctionPatchFactory(make_taylor_function_patch_factory(carried)));
         integrator.set_remainder_policy(SymbolicRemainderPolicy(16u));
         ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
         const StepSizeType h(0.125_x), half(0.0625_x);
@@ -200,6 +205,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             List<DottedRealAssignment>{dot(x) = 1, dot(y) = x},
             List<RealAssignment>{let(output) = x + y});
         TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+        const Sweeper<FloatDP> carried = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        integrator.set_function_factory(ValidatedFunctionPatchFactory(make_taylor_function_patch_factory(carried)));
         integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
         ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
         evolver.configuration().set_enable_reconditioning(false);

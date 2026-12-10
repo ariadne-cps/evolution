@@ -149,8 +149,10 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
             };
             // Deliberately overlapping closed slabs. The next interval
             // must begin at the covered end, not at the second slab start.
-            reach.append(slab(ExactIntervalType(0u, h / 2u)));
-            reach.append(slab(ExactIntervalType(h / 4u, h)));
+            const auto half = h / 2u;
+            const auto quarter = half / 2u;
+            reach.append(slab(ExactIntervalType(0u, half)));
+            reach.append(slab(ExactIntervalType(quarter, h)));
             bounds = hull(UpperBoxType(reach[0u].range()), UpperBoxType(reach[1u].range()));
         }
         return ValidatedIntegrationStep(h, bounds, endpoint.range(), {}, reach,

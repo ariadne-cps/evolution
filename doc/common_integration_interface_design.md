@@ -550,3 +550,10 @@ Evaluate its time_function on its reduced_domain, exactly as
 HybridEnclosure::time_range does. The certified horizon predicate,
 prefix check and test scenarios are unchanged. Functional CI pending;
 no local build or format was performed.
+
+The 628e7d5 test execution exposed a shared fixture error in both
+multipatch cases: Dyadic division only accepts the divisor two. Compute
+the half and quarter durations by successive exact halvings. The overlap,
+step duration, analytic expectations and production code remain unchanged.
+The multipatch behavior still requires functional CI validation after this
+fixture correction. No local build or format was performed.

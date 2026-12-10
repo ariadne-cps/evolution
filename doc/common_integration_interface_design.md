@@ -459,3 +459,31 @@ certified lower bound returned by mig instead. Retain the exact 1/32
 threshold and the existing sign, clock, fixed-parameter, dwell and
 endpoint checks. No change to numerical code or tolerance; CI must
 confirm the lower-bound assertion.
+
+
+## 2026-12-10 — Activity 17: coordinated single-slab hybrid equations
+
+1e469ac and the pinned Integration 1d5fcc8 passed all five functional
+workflows. PR #38 is open. Remove directional-slabs from the six explicit
+push triggers; pull_request, main and Format workflow_dispatch remain.
+
+Introduce the opt-in controller in hybrid configuration, with the same
+optional reconditioning cap and native equation dispatch as continuous
+Evolution. Validate supported symbolic equation solvers, reject directional
+continuation and inclusion modes explicitly. Fork the accepted controller
+and use the native previous step, applying any prepared source chart to
+the private hybrid enclosure. Use a normalized carried single-slab map and
+identity input chart; clock/parameter outputs and creep source maps are
+constructed from the prepared source maps. Keep the existing event geometry,
+timing, guard restrictions and independent full endpoint. No numerical
+policy or default changes. Publish history only for an unfiltered full step
+with no crossings before the horizon; conservatively restart after any
+crossing, shortening, split, reset or recombination. Tree recombination
+clears both history fields explicitly. Configuration copies retain settings,
+not history. Multi-slab event analysis and coordinated inclusion modes
+remain open; further guard, transaction and lifecycle regressions needed.
+
+Add a real native equation orbit regression over both semantics, two full
+steps and a shortened horizon, repeated independent orbits, with analytic
+point, clock, dwell, auxiliary and domain checks. No local compilation,
+format or benchmarks; CI must verify this increment.

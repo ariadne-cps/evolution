@@ -114,6 +114,12 @@ ValidatedVectorMultivariateFunctionPatch local_equation_reach(
     const Enclosure&, const ValidatedIntegrationStep&,
     const ValidatedVectorMultivariateFunctionPatch& arguments, const Dyadic& maximum_step);
 
+/** @brief Normalize an already-carried single equation slab without composing it with the source state.
+ *  Require the exact prepared enclosure domain and an independent endpoint on that domain.
+ */
+ValidatedVectorMultivariateFunctionPatch carried_equation_reach(
+    const Enclosure&, const ValidatedIntegrationStep&, const Dyadic& maximum_step);
+
 /** @brief Whether the maps take physical states or existing enclosure parameters. */
 enum class IntegrationStepCoordinates { STATE,
                                         PARAMETERS };

@@ -43,6 +43,7 @@
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/hybrid_time.hpp"
+#include "integration/coordinated_accuracy.hpp"
 #include "logging/logging.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "utility/tuple.hpp"
@@ -227,6 +228,12 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
                         const Semantics& semantics,
                         HybridEvolutionStepResult& result,
                         std::optional<AdaptiveStepProposal> step_history = std::nullopt) const;
+
+    //! \brief Shared local dispatcher; coordinated history is supplied by the work item.
+    Void _evolution_step_impl(const HybridEnclosure&, const Real&, const Semantics&,
+                              HybridEvolutionStepResult&, std::optional<AdaptiveStepProposal>,
+                              const std::shared_ptr<const ValidatedIntegrationStep>&,
+                              const std::shared_ptr<const CoordinatedIntegrationController>&) const;
 
     //! \brief Extracts the transitions valid in \a location of \a system.
     //! \details For some systems, extracting the information about the
@@ -605,6 +612,8 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
 
     //! \brief Reuse accepted numerical step sizes along each continuous branch.
     Bool _enable_adaptive_step_proposal = true;
+    std::optional<CoordinatedAccuracyConfiguration> _coordinated_accuracy;
+    std::optional<SizeType> _maximum_reconditioning_parameters;
 
     //! \brief The maximum allowable radius of a basic set during integration.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
@@ -632,6 +641,16 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     //! \brief Enable history-based proposals; false always proposes the configured cap.
     Bool enable_adaptive_step_proposal() const { return _enable_adaptive_step_proposal; }
     Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
+
+    //! \brief Opt-in shared numerical controller for structured single-slab equations.
+    //! \details No directional continuation or inclusion modes; unsupported configurations fail explicitly.
+    const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
+    Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }
+    Void clear_coordinated_accuracy() { _coordinated_accuracy.reset(); }
+
+    //! \brief Optional parameter cap for the shared numerical reconditioning policy.
+    const std::optional<SizeType>& maximum_reconditioning_parameters() const { return _maximum_reconditioning_parameters; }
+    Void set_maximum_reconditioning_parameters(std::optional<SizeType> value) { _maximum_reconditioning_parameters = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

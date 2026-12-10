@@ -590,6 +590,25 @@ ValidatedVectorMultivariateFunctionPatch local_equation_reach(
     return flow;
 }
 
+ValidatedVectorMultivariateFunctionPatch carried_equation_reach(
+    const Enclosure& initial, const ValidatedIntegrationStep& step, const Dyadic& maximum_step) {
+    const auto m = initial.number_of_parameters();
+    if (step.time_step() <= StepSizeType(0u) || step.time_step() > maximum_step ||
+        step.reach_models().size() != 1u || !step.has_evolve_model() || !step.reach_time_index())
+        throw std::invalid_argument("Hybrid event analysis requires one structured carried equation reach patch and endpoint");
+    const auto& tube = step.reach_models()[0u];
+    if (*step.reach_time_index() >= tube.argument_size() ||
+        tube.argument_size() != m + 1u || tube.result_size() != initial.state_dimension())
+        throw std::invalid_argument("Hybrid carried reach patch has an incompatible coordinate layout");
+    const auto flow = local_reach(initial, tube, *step.reach_time_index(),
+                                  step.initial_time() - step.reach_time_offset());
+    if (flow.domain() != product(initial.parameter_domain(), ExactIntervalType(0u, step.time_step())) ||
+        step.evolve_model().domain() != initial.parameter_domain() ||
+        step.evolve_model().result_size() != initial.state_dimension())
+        throw std::invalid_argument("Hybrid carried equation maps must retain the prepared parameter domain and complete local time interval");
+    return flow;
+}
+
 AppliedIntegrationStep apply_integration_step(const Enclosure& initial, const ValidatedIntegrationStep& step,
                                               IntegrationStepCoordinates coordinates, Semantics semantics,
                                               IntegrationStepRepresentation representation) {

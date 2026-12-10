@@ -196,6 +196,7 @@ bool defer_endpoint_guard(const CrossingData&);
 struct HybridEquationGuardChart {
     const ValidatedVectorMultivariateFunctionPatch& physical_flow;
     const ValidatedVectorMultivariateFunctionPatch& initial_arguments;
+    bool carried = false; //!< Maps already parameterized on the prepared source enclosure.
 };
 
 /** @brief Borrowed immutable numerical data; no workload or backend is owned. */

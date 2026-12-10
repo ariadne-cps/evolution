@@ -34,6 +34,7 @@
 #include "../src/hybrid_transition_handlers.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "function/taylor_model.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
 #include "integration/validated_integration_step.hpp"
 #include "log_verbosity_scope.hpp"
@@ -597,6 +598,49 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(final.state_auxiliary_set().euclidean_set().dimension(), 2u);
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(2.5_x, 2.5_x)));
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(0.5_x, 0.5_x)));
+        }
+    }
+
+    void test_coordinated_equation_full_and_shortened_steps() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x"), output("output");
+        const RealSpace space({x});
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1}, {let(output) = 2 * x});
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorPicardIntegrator solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system, factory);
+        evolver.set_integrator(solver);
+        evolver.configuration().set_maximum_step_size(0.25);
+        evolver.configuration().set_enable_reconditioning(false);
+        const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
+        evolver.configuration().set_coordinated_accuracy(
+            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            for (auto horizon: {0.5_x, 0.625_x}) {
+                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({{-0.125_x, 0.125_x}})));
+                const auto orbit = evolver.orbit(initial, HybridTime(horizon, 1), semantics);
+                ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                ARIADNE_TESTING_PROVE(orbit.intermediate().size() >= 1u);
+                for (const auto& final: orbit.final()) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.location(), q);
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), initial.parameter_domain());
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.state_auxiliary_set().euclidean_set().dimension(), 2u);
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(horizon, horizon)));
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(horizon, horizon)));
+                    for (auto s: {-0.125_x, 0.125_x}) {
+                        const Vector<FloatDPBounds> point{FloatDPBounds(s, dp)};
+                        const auto value = final.state_function()(point)[0u];
+                        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(s, dp) + FloatDPBounds(horizon, dp), value));
+                        const auto residual = value - (FloatDPBounds(s, dp) + FloatDPBounds(horizon, dp));
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual), ExactIntervalType(-0x1p-16_x, 0x1p-16_x)));
+                    }
+                }
+            }
         }
     }
 
@@ -1410,6 +1454,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unresolved_geometry_preserves_upper_lower_rules);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_split_keeps_primary_and_additional_branch_order);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_full_steps_use_independent_endpoint_and_keep_hybrid_metadata);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_equation_full_and_shortened_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unsupported_step_shapes_are_rejected_before_publication);

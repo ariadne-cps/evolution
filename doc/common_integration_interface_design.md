@@ -111,3 +111,35 @@ it does not identify which internal retry stalls. Remove the unconditional
 full-orbit NOTE in single_trajectory, retaining all numerical assertions,
 plotting and the finite-time failure test unchanged. No local execution
 or format run; the targeted test and full CI must still verify recovery.
+
+## 2026-12-10 — Consume the reorganized Integration API
+
+The directional-slabs dependency alignment (Evolution 3ed49ef, Integration
+a72b4ef) exposed the removed validated_step_integrator.hpp header in Ubuntu
+Sanitizers. Include validated_integration_request.hpp at all five former
+include sites. The same Integration revision removed the specialized
+PreconditionedGradedTaylorSeriesIntegrator and its state/result types; use
+IntegratorBase's configured affine capability and the public common request
+and step instead. For ordinary autonomous carried affine continuation, keep
+the previous certified step in the work item, use it for the next request,
+and apply the returned physical maps in PARAMETERS coordinates. Do not
+compose the carried maps a second time or reconstruct a numerical certificate.
+Preserve the existing history reset on chart changes, reconditioning bypass
+for configured affine equations, and rejection of affine inclusion selection
+until the inclusion consumer is migrated. The existing clocked/parameterized
+and hybrid local-map bridges are otherwise unchanged in this increment.
+
+Migrate the consumer regressions to native GradedTaylorSeriesIntegrator with
+explicit affine configuration, TRANSLATE/QR, the former fixed orders 5/5 and
+unchanged step tolerances. The old specialized diagnostic-only probes and
+logging switches no longer exist; remove the comparative probes from the
+production orbit path, retaining the numerical assertions and the full
+2048-step stationary orbit regression (renamed to reflect its actual test).
+The new common configuration uses native bounding and endpoint evaluation;
+this is not a claim of exact legacy numerical equivalence. Adapt the limited
+integrator test to override the protected native step hook because the public
+step is now final; retain the exact proposal, cap and assertions.
+
+This is API migration needed for compilation, not adoption of the coordinated
+accuracy controller or a change to its policies. No local build or apply-format;
+new CI must verify both compilation and numerical regressions.

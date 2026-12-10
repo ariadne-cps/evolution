@@ -39,6 +39,7 @@
 #include "system/odae.hpp"
 #include "system/odai.hpp"
 
+#include "affine_series_test_integrator.hpp"
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -98,9 +99,8 @@ class TestGlobalTime : public Testing::ContextFixture {
 
     void test_clock_conditioning_retains_correlated_arrival_and_auxiliary() {
         check_clock_conditioning_retains_correlated_arrival_and_auxiliary(TaylorPicardIntegrator(step_maximum_error = 1e-7));
-        for (auto mode: {TaylorSeriesPreconditioning::IDENTITY, TaylorSeriesPreconditioning::QR}) {
-            PreconditionedGradedTaylorSeriesIntegrator preconditioned(step_maximum_error = 1e-7);
-            preconditioned.set_preconditioning(mode);
+        for (auto mode: {AffinePreconditioningStrategy::TRANSLATE, AffinePreconditioningStrategy::QR}) {
+            auto preconditioned = make_affine_series_test_integrator(step_maximum_error = 1e-7, mode);
             check_clock_conditioning_retains_correlated_arrival_and_auxiliary(preconditioned);
         }
     }

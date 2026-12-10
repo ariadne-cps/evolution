@@ -52,7 +52,7 @@
 #include "hybrid_transition_handlers.hpp"
 #include "integration/integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "numeric/numeric.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "system/odae.hpp"
@@ -331,7 +331,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const Integra
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::set_integrator(const SingleFlowIntegratorBase& base, const InputApproximation& reach,
                                                                    const InputApproximation& evolve) {
-    if (dynamic_cast<const PreconditionedGradedTaylorSeriesIntegrator*>(&base) != nullptr)
+    if (base.affine_preconditioning().has_value())
         throw std::invalid_argument("Hybrid inclusion input approximations do not support preconditioning");
     auto selected = std::make_shared<SelectedParametricMultifunctionIntegrator>(base, reach, evolve);
     this->set_integrator(static_cast<const IntegratorInterface&>(base));

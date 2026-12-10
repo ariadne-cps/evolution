@@ -65,8 +65,6 @@ using LockGuard = std::lock_guard<T>;
 /** @brief ContinuousTimeEvolverConfiguration<ValidatedTag>: validated evolvers for vector fields. */
 template<>
 class ContinuousTimeEvolverConfiguration<ValidatedTag>;
-/** @brief PreconditionedTaylorSeriesState: validated evolvers for vector fields. */
-class PreconditionedTaylorSeriesState;
 class ValidatedIntegrationStep;
 
 /** @brief RealExpressionBoundedConstraintSet: validated evolvers for vector fields. */
@@ -92,16 +90,16 @@ class ContinuousTimeEvolver<ValidatedTag>
     struct TimedEnclosureType {
         TimeStepType first;
         EnclosureType second;
-        SharedPointer<PreconditionedTaylorSeriesState> preconditioned_state;
+        SharedPointer<const ValidatedIntegrationStep> previous_affine_step;
         std::optional<AdaptiveStepProposal> step_history;
 
         TimedEnclosureType(
             const TimeStepType& time,
             const EnclosureType& enclosure,
-            SharedPointer<PreconditionedTaylorSeriesState> state = {},
+            SharedPointer<const ValidatedIntegrationStep> state = {},
             std::optional<AdaptiveStepProposal> history = std::nullopt)
             : first(time), second(enclosure),
-              preconditioned_state(std::move(state)), step_history(std::move(history)) {}
+              previous_affine_step(std::move(state)), step_history(std::move(history)) {}
     };
     typedef Orbit<EnclosureType> OrbitType;
     typedef ValidatedFunctionPatchFactory FunctionFactoryType;

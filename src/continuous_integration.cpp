@@ -35,7 +35,7 @@
 #include "function/function.hpp"
 #include "integration/integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "system/odai.hpp"
 
 namespace Ariadne::EvolutionDetail {

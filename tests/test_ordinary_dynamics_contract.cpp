@@ -38,6 +38,7 @@
 #include "system/odae.hpp"
 #include "system/odai.hpp"
 
+#include "affine_series_test_integrator.hpp"
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -103,7 +104,7 @@ class TestOrdinaryDynamicsContract : public Ariadne::Testing::ContextFixture {
             {dot(x) = p - x}, RealVariablesBox({0 <= p <= 1}), std::nullopt, {let(output) = p + x});
         ContinuousTimeEvolver<ValidatedTag> parameterised_output(parameterised_auxiliary, integrator);
         ARIADNE_TESTING_EXPECT_EQUAL(parameterised_output.system().auxiliary_space(), RealSpace({output}));
-        PreconditionedGradedTaylorSeriesIntegrator preconditioned(step_maximum_error = 1e-5);
+        auto preconditioned = make_affine_series_test_integrator(step_maximum_error = 1e-5);
         for (const auto& equation: {timed, parameterised, parameterised_auxiliary}) {
             ContinuousTimeEvolver<ValidatedTag> consumer(equation, preconditioned);
             consumer.configuration().set_maximum_step_size(0.03125);

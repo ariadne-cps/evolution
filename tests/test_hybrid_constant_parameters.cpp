@@ -31,6 +31,7 @@
 #include "logging/test_runner.hpp"
 
 #include "ariadne-evolution.hpp"
+#include "affine_series_test_integrator.hpp"
 #include "ariadne-testing.hpp"
 using namespace Ariadne;
 
@@ -106,7 +107,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                      (timed ? duration * duration / 2 : Real(0)));
                 zero(lower_final.auxiliary_function()[0u] - lower_final.state_function()[0u] -
                      physical - (timed ? lower_final.time_function() : 0 * lower_final.time_function()));
-                evolver.set_integrator(PreconditionedGradedTaylorSeriesIntegrator(step_maximum_error = 1e-6));
+                evolver.set_integrator(make_affine_series_test_integrator(step_maximum_error = 1e-6));
                 for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
                     const auto preconditioned = evolver.orbit(initial(evolver), HybridTime(0.125_x, 1), semantics);
                     ARIADNE_TESTING_REQUIRE(preconditioned.final().size() == 1u);

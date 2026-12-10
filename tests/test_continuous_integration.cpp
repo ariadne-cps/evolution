@@ -32,7 +32,7 @@
 #include "function/symbolic_function.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"

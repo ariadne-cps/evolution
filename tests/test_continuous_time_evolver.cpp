@@ -44,7 +44,7 @@
 #include "integration/exponential_series_integrator.hpp"
 #include "integration/integrator.hpp"
 #include "integration/posterior_taylor_integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/logging.hpp"
 #include "logging/test_runner.hpp"
@@ -52,6 +52,7 @@
 #include "set/list_set.hpp"
 #include "utility/tuple.hpp"
 
+#include "affine_series_test_integrator.hpp"
 #include "ariadne-testing.hpp"
 #include "expression-set/expression_set.hpp"
 
@@ -94,13 +95,13 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                 std::make_shared<std::vector<StepSizeType>>();
             using GradedTaylorSeriesIntegrator::GradedTaylorSeriesIntegrator;
             LimitedIntegrator* clone() const override { return new LimitedIntegrator(*this); }
-            ValidatedIntegrationStep step(const ValidatedIntegrationRequest& request) const override {
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
                 proposals->push_back(request.time_step());
                 const auto cap = request.time_step() < StepSizeType(0.125_x)
                                    ? request.time_step()
                                    : StepSizeType(0.125_x);
                 const auto* field = request.field_as<ValidatedVectorMultivariateFunction>();
-                return GradedTaylorSeriesIntegrator::step(
+                return GradedTaylorSeriesIntegrator::_unconditioned_step(
                     ValidatedIntegrationRequest(*field, request.initial(), suggest(cap), request.initial_time()));
             }
         };
@@ -322,10 +323,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         LogVerbosityScope logging(100u);
         RealVariable x("x"), other("other");
         OrdinaryDifferentialAlgebraicEquation field(List<DottedRealAssignment>{dot(x) = 1});
-        for (auto mode: {TaylorSeriesPreconditioning::IDENTITY, TaylorSeriesPreconditioning::QR}) {
-            PreconditionedGradedTaylorSeriesIntegrator integrator(step_maximum_error = 1e-6);
-            integrator.set_preconditioning(mode);
-            integrator.set_diagnostics(true);
+        for (auto mode: {AffinePreconditioningStrategy::TRANSLATE, AffinePreconditioningStrategy::QR}) {
+            auto integrator = make_affine_series_test_integrator(step_maximum_error = 1e-6, mode);
             ContinuousTimeEvolver<ValidatedTag> evolver(field, integrator);
             evolver.configuration().set_maximum_step_size(0.03125);
             evolver.configuration().set_enable_reconditioning(false);
@@ -349,11 +348,10 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         }
     }
 
-    Void test_carried_expansion_diagnostics_checkpoints() {
+    Void test_long_carried_preconditioned_orbit() {
         RealVariable x("x");
         OrdinaryDifferentialAlgebraicEquation field(List<DottedRealAssignment>{dot(x) = 0});
-        PreconditionedGradedTaylorSeriesIntegrator integrator(step_maximum_error = 1e-6);
-        integrator.set_carried_expansion_diagnostics(true);
+        auto integrator = make_affine_series_test_integrator(step_maximum_error = 1e-6);
         ContinuousTimeEvolver<ValidatedTag> evolver(field, integrator);
         evolver.configuration().set_maximum_step_size(1.0 / 2048.0);
         auto result = evolver.orbit(RealVariablesBox({0.9_dec <= x <= 1.1_dec}), Real(1), Semantics::UPPER);
@@ -542,7 +540,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_subdivide_initially);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_subdivide_along_evolution);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_components_and_preconditioned_orbits);
-    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_carried_expansion_diagnostics_checkpoints);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_long_carried_preconditioned_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_constrained_initial_subdivision_and_tiny_horizon);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_binary64_step_limits);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_common_native_solver_orbits);

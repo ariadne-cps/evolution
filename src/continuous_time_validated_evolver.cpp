@@ -29,7 +29,6 @@
 #include "evolution/continuous_time_validated_evolver.hpp"
 
 #include <algorithm>
-#include <array>
 #include <stdexcept>
 
 #include "algebra/vector.hpp"
@@ -42,7 +41,7 @@
 #include "function/functional.hpp"
 #include "function/taylor_function.hpp"
 #include "integration/integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "logging/logging.hpp"
 #include "symbolic/assignment.hpp"
 #include "symbolic/space.hpp"
@@ -69,70 +68,6 @@ List<ES> subdivide(const ES& enclosure) {
     result.append(split.first);
     result.append(split.second);
     return result;
-}
-
-struct CarriedExpansionSnapshot {
-    static constexpr std::size_t degree_slots = 32u;
-    std::array<unsigned long long, degree_slots> below_tight_count{};
-    std::array<unsigned long long, degree_slots> bridge_count{};
-    std::array<unsigned long long, degree_slots> above_loose_count{};
-    std::array<double, degree_slots> below_tight_abs_mass{};
-    std::array<double, degree_slots> bridge_abs_mass{};
-    std::array<double, degree_slots> above_loose_abs_mass{};
-};
-
-CarriedExpansionSnapshot
-    carried_expansion_snapshot(const ValidatedVectorMultivariateTaylorFunctionModelDP& mapping) {
-    CarriedExpansionSnapshot profile;
-    for (SizeType component = 0u; component != mapping.result_size(); ++component) {
-        const auto component_mapping = mapping[component];
-        const auto& expansion = component_mapping.model().expansion();
-        for (const auto& term: expansion) {
-            auto bucket_degree = static_cast<std::size_t>(term.index().degree());
-            if (bucket_degree >= CarriedExpansionSnapshot::degree_slots) {
-                bucket_degree = CarriedExpansionSnapshot::degree_slots - 1u;
-            }
-            const double magnitude = std::abs(term.coefficient().get_d());
-            if (magnitude < 3e-14) {
-                ++profile.below_tight_count[bucket_degree];
-                profile.below_tight_abs_mass[bucket_degree] += magnitude;
-            } else if (magnitude < 1e-12) {
-                ++profile.bridge_count[bucket_degree];
-                profile.bridge_abs_mass[bucket_degree] += magnitude;
-            } else {
-                ++profile.above_loose_count[bucket_degree];
-                profile.above_loose_abs_mass[bucket_degree] += magnitude;
-            }
-        }
-    }
-    return profile;
-}
-
-Void log_carried_expansion_snapshot(
-    const String& stage,
-    SizeType step,
-    const ValidatedVectorMultivariateTaylorFunctionModelDP& mapping,
-    const Sweeper<FloatDP>& sweeper) {
-    const auto profile = carried_expansion_snapshot(mapping);
-    for (std::size_t bucket_degree = 0u;
-         bucket_degree != CarriedExpansionSnapshot::degree_slots; ++bucket_degree) {
-        const auto total_count =
-            profile.below_tight_count[bucket_degree] + profile.bridge_count[bucket_degree] + profile.above_loose_count[bucket_degree];
-        if (total_count == 0u) {
-            continue;
-        }
-        LOGGING_PRINTLN_AT(1, "[CarriedExpansionSnapshot]"
-                                  << " sweeper=" << sweeper
-                                  << " stage=" << stage
-                                  << " step=" << step
-                                  << " degree=" << bucket_degree
-                                  << " below_3e-14_count=" << profile.below_tight_count[bucket_degree]
-                                  << " bridge_3e-14_to_1e-12_count=" << profile.bridge_count[bucket_degree]
-                                  << " above_1e-12_count=" << profile.above_loose_count[bucket_degree]
-                                  << " below_3e-14_abs_mass=" << profile.below_tight_abs_mass[bucket_degree]
-                                  << " bridge_3e-14_to_1e-12_abs_mass=" << profile.bridge_abs_mass[bucket_degree]
-                                  << " above_1e-12_abs_mass=" << profile.above_loose_abs_mass[bucket_degree]);
-    }
 }
 
 } // namespace
@@ -162,7 +97,7 @@ ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDiffere
     : _system(new SystemType(system)),
       _inclusion_integrator(new SelectedParametricMultifunctionIntegrator(integrator, reach, evolve)),
       _function_factory(integrator.function_factory()), _configuration(new ConfigurationType()) {
-    if (dynamic_cast<const PreconditionedGradedTaylorSeriesIntegrator*>(&integrator) != nullptr) {
+    if (integrator.affine_preconditioning().has_value()) {
         throw std::invalid_argument("Preconditioned continuous integration does not support inclusion input approximations");
     }
     if (system.has_input_function() && system.number_of_inputs() == 0u) {
@@ -317,8 +252,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
 
     EnclosureType current_set = working_timed_set_model.second;
     TimeStepType current_time = working_timed_set_model.first;
-    SharedPointer<PreconditionedTaylorSeriesState> carried_preconditioned_state =
-        working_timed_set_model.preconditioned_state;
+    const auto& previous_affine_step = working_timed_set_model.previous_affine_step;
     LOGGING_PRINTLN_AT(1, "working_timed_set_model time = " << current_time)
 
     LOGGING_PRINTLN("current_time = " << current_time)
@@ -328,8 +262,8 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     LOGGING_PRINTLN("radius = " << current_set.euclidean_set().bounding_box().radius())
 
     const IntegratorInterface* integrator = this->_integrator.get();
-    const auto* preconditioned_integrator =
-        dynamic_cast<const PreconditionedGradedTaylorSeriesIntegrator*>(integrator);
+    const auto* native_integrator = dynamic_cast<const IntegratorBase*>(integrator);
+    const bool affine = native_integrator != nullptr && native_integrator->affine_preconditioning().has_value();
 
     // The preconditioned integrator carries the local-initial Taylor mapping
     // across steps. Standard reconditioning would deliberately discard part of
@@ -340,7 +274,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         protected_parameters;
     const bool too_many_parameters = this->system().inclusion() != nullptr &&
                                      current_set.number_of_parameters() > parameter_limit;
-    if (preconditioned_integrator == nullptr && this->_configuration->enable_reconditioning() &&
+    if (!affine && this->_configuration->enable_reconditioning() &&
         (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error()))) {
         current_set.recondition();
         // Reconditioning changes the numerical chart; start a fresh proposal.
@@ -387,7 +321,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
 
     StepSizeType step_size;
     EvolutionDetail::AppliedIntegrationStep applied{{}, current_set, false};
-    SharedPointer<PreconditionedTaylorSeriesState> next_preconditioned_state;
+    SharedPointer<const ValidatedIntegrationStep> next_affine_step;
 
     if (this->system().inclusion() != nullptr) {
         const auto parameters = current_set.constant_parameter_function(this->system().parameter_space().dimension());
@@ -438,111 +372,17 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(
                 current_set, common_step, join(current_set.state_function(), parameters), semantics);
-        } else if (preconditioned_integrator != nullptr) {
-            if (preconditioned_integrator->diagnostics() && result->reach_size() == 1u && preconditioned_integrator->preconditioning() == TaylorSeriesPreconditioning::QR) {
-                PreconditionedGradedTaylorSeriesIntegrator identity_probe =
-                    *preconditioned_integrator;
-                identity_probe.set_preconditioning(TaylorSeriesPreconditioning::IDENTITY);
-                identity_probe.set_diagnostics(true);
-
-                PreconditionedGradedTaylorSeriesIntegrator qr_probe =
-                    *preconditioned_integrator;
-                qr_probe.set_preconditioning(TaylorSeriesPreconditioning::QR);
-                qr_probe.set_diagnostics(true);
-
-                auto identity_state =
-                    identity_probe.precondition(current_set.state_function());
-                auto qr_state =
-                    qr_probe.precondition(current_set.state_function());
-
-                LOGGING_PRINTLN_AT(1, "[PreconditionedSecondStepState]"
-                                          << " physical_error=" << current_set.state_function().error()
-                                          << " physical_range=" << current_set.state_function().range()
-                                          << " identity_domy=" << identity_state.local_domain()
-                                          << " identity_A=" << identity_state.linear_map()
-                                          << " identity_normalized_error=" << identity_state.normalised_mapping().error()
-                                          << " qr_domy=" << qr_state.local_domain()
-                                          << " qr_A=" << qr_state.linear_map()
-                                          << " qr_normalized_error=" << qr_state.normalised_mapping().error());
-
-                auto identity_step =
-                    identity_probe.preconditioned_step(dynamic, identity_state, suggest(maximum_step_size));
-                auto qr_step =
-                    qr_probe.preconditioned_step(dynamic, qr_state, suggest(maximum_step_size));
-
-                LOGGING_PRINTLN_AT(1, "[PreconditionedSecondStepResult]"
-                                          << " identity_h=" << identity_step.time_step()
-                                          << " identity_flow_error=" << identity_step.flowpipe_mapping().error()
-                                          << " qr_h=" << qr_step.time_step()
-                                          << " qr_flow_error=" << qr_step.flowpipe_mapping().error());
-            }
-
-            PreconditionedTaylorSeriesState local_state =
-                carried_preconditioned_state
-                    ? *carried_preconditioned_state
-                    : preconditioned_integrator->precondition(current_set.state_function());
-
-            const SizeType diagnostic_step = result->reach_size() + 1u;
-            const bool carried_snapshot_step =
-                diagnostic_step == 500u || diagnostic_step == 1000u || diagnostic_step == 1500u || diagnostic_step == 2000u;
-            if (preconditioned_integrator->carried_expansion_diagnostics() && carried_snapshot_step) {
-                log_carried_expansion_snapshot(
-                    "input", diagnostic_step,
-                    dynamic_cast<const ValidatedVectorMultivariateTaylorFunctionModelDP&>(
-                        local_state.normalised_mapping().reference()),
-                    preconditioned_integrator->sweeper());
-            }
-
-            PreconditionedTaylorSeriesStep local_step =
-                preconditioned_integrator->preconditioned_step(
-                    dynamic, local_state, suggest(maximum_step_size));
-
-            if (preconditioned_integrator->carried_expansion_diagnostics() && carried_snapshot_step) {
-                log_carried_expansion_snapshot(
-                    "output", diagnostic_step,
-                    dynamic_cast<const ValidatedVectorMultivariateTaylorFunctionModelDP&>(
-                        local_step.final_state().normalised_mapping().reference()),
-                    preconditioned_integrator->sweeper());
-            }
-
-            step_size = local_step.time_step();
-
-            const ValidatedVectorMultivariateFunctionPatch& final_mapping = local_step.evolved_mapping();
-            const ValidatedIntegrationStep common_step(
-                step_size, local_step.flowpipe_mapping().range(), final_mapping.range(),
-                {}, {local_step.flowpipe_mapping()}, final_mapping, current_time,
-                local_step.flowpipe_mapping().argument_size() - 1u, false, ExactBoxType(0u), current_time);
+        } else if (affine) {
+            // The common step owns its affine continuation and returns maps
+            // already expressed on the enclosure's parameter domain.
+            const auto request = previous_affine_step
+                                     ? ValidatedIntegrationRequest(dynamic, *previous_affine_step, suggest(maximum_step_size))
+                                     : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(maximum_step_size), current_time);
+            auto common_step = integrator->step(request);
+            step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(current_set, common_step,
                                                               EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
-            next_preconditioned_state =
-                std::make_shared<PreconditionedTaylorSeriesState>(
-                    local_step.final_state());
-
-            // Temporary diagnostic: compare endpoint-first composition with the
-            // old endpoint-after-full-flowpipe ordering.
-            if (preconditioned_integrator->diagnostics() && result->reach_size() < 20u) {
-                const auto& final_state = local_step.final_state();
-                ValidatedVectorMultivariateFunctionPatch old_order_endpoint =
-                    partial_evaluate(
-                        local_step.flowpipe_mapping(),
-                        local_step.flowpipe_mapping().argument_size() - 1u,
-                        step_size);
-                LOGGING_PRINTLN_AT(1, "[PreconditionedStepDiagnostic]"
-                                          << " step=" << result->reach_size()
-                                          << " carried_state=" << (carried_preconditioned_state ? 1 : 0)
-                                          << " t=" << current_time
-                                          << " h=" << step_size
-                                          << " state_error=" << current_set.state_function().error()
-                                          << " normalized_error=" << local_state.normalised_mapping().error()
-                                          << " normalized_range=" << local_state.normalised_mapping().range()
-                                          << " A=" << local_state.linear_map()
-                                          << " flowpipe_error=" << local_step.flowpipe_mapping().error()
-                                          << " old_order_endpoint_error=" << old_order_endpoint.error()
-                                          << " final_mapping_error=" << final_mapping.error()
-                                          << " final_normalized_error=" << final_state.normalised_mapping().error()
-                                          << " final_normalized_range=" << final_state.normalised_mapping().range()
-                                          << " final_A=" << final_state.linear_map());
-            }
+            next_affine_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
         } else {
             const auto common_step = integrator->step(ValidatedIntegrationRequest(
                 dynamic, current_set_bounds, suggest(maximum_step_size), current_time));
@@ -560,7 +400,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     EnclosureType next_set(applied.evolved, current_set.state_space(), current_set.auxiliary_space());
     result->adjoin_intermediate(next_set);
     EvolutionDetail::observe_adaptive_step(step_history, configured_step_size, maximum_step_size, step_size);
-    workload.append({next_time, next_set, std::move(next_preconditioned_state), std::move(step_history)});
+    workload.append({next_time, next_set, std::move(next_affine_step), std::move(step_history)});
 }
 
 ContinuousTimeEvolverConfiguration<ValidatedTag>::ContinuousTimeEvolverConfiguration() {

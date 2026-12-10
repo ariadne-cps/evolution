@@ -542,3 +542,11 @@ remain to be checked explicitly. Replace the old multipatch rejection with
 positive analytic overlapping-slab tests for endpoint independence, horizon
 shortening, integration count and cross-window urgent-event ordering, in
 both semantics. No local compilation, formatting or dependency changes.
+
+The Ubuntu Clang 16 compilation diagnostic for 4d579fa identifies a
+wrong-layer time query in the LOWER internal-window prefix check:
+AppliedIntegrationStep::evolved is an Enclosure, not a HybridEnclosure.
+Evaluate its time_function on its reduced_domain, exactly as
+HybridEnclosure::time_range does. The certified horizon predicate,
+prefix check and test scenarios are unchanged. Functional CI pending;
+no local build or format was performed.

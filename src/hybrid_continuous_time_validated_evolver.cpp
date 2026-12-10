@@ -1127,7 +1127,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                     const auto applied = EvolutionDetail::apply_integration_step(
                         source.continuous_set(), window, EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
                     prefix_certified = EvolutionDetail::lower_flow_step_certified(source, applied, transitions) &&
-                                       definitely(applied.evolved.time_range().upper_bound() <= final_time);
+                                       definitely(apply(applied.evolved.time_function(), applied.evolved.reduced_domain()).upper_bound() <= final_time);
                 }
                 for (auto& contribution: publication.contributions)
                     completed.contributions.push_back(std::move(contribution));

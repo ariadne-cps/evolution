@@ -381,23 +381,11 @@ Void ContinuousTimeEvolver<ValidatedTag>::
                     *inclusion, current_set, previous_carried_step.get(), maximum_step_size,
                     *native_integrator, *controller, reconditioning);
             }
-            const auto& field = this->system().equation()->function();
-            const SizeType parameter_count = _system->parameter_space().dimension();
-            const auto request = [&]() {
-                if (_system->has_explicit_time() || parameter_count != 0u) {
-                    const auto parameters = current_set.constant_parameter_function(parameter_count);
-                    return previous_carried_step
-                               ? ValidatedIntegrationRequest::with_conditioning(field, *previous_carried_step,
-                                     current_set.time_function(), parameters, suggest(maximum_step_size))
-                               : ValidatedIntegrationRequest::with_conditioning(field, current_set.state_function(),
-                                     current_set.time_function(), parameters, suggest(maximum_step_size));
-                }
-                return previous_carried_step
-                           ? ValidatedIntegrationRequest(field, *previous_carried_step, suggest(maximum_step_size))
-                           : ValidatedIntegrationRequest(field, current_set.state_function(), suggest(maximum_step_size), current_time);
-            }();
-            return EvolutionDetail::solve_coordinated_step(
-                current_set, *native_integrator, request, *controller, reconditioning);
+            return EvolutionDetail::compute_coordinated_equation_step(
+                this->system().equation()->function(), _system->has_explicit_time(),
+                _system->parameter_space().dimension(), current_set,
+                previous_carried_step.get(), current_time, maximum_step_size,
+                *native_integrator, *controller, reconditioning);
         }();
         if (common_step.symbolic_continuation() == nullptr)
             throw std::logic_error("Coordinated integration lost its native symbolic continuation");

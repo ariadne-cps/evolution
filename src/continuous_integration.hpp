@@ -56,6 +56,16 @@ ValidatedIntegrationStep solve_coordinated_step(
     Enclosure&, const IntegratorBase&, const ValidatedIntegrationRequest&,
     CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
 
+/** @brief Prepare an adaptive equation request on the original carried chart.
+ *  Both ordinary and hybrid evolution use the physical field and its actual
+ *  clock/parameter maps, with numerical dispatch and reconditioning shared.
+ */
+ValidatedIntegrationStep compute_coordinated_equation_step(
+    const EffectiveVectorMultivariateFunction&, bool timed, SizeType parameter_count,
+    Enclosure&, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase&,
+    CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
+
 /** @brief Construct and certify a prescribed inclusion request on the carried chart.
  *  Keeps the borrowed field alive through numerical dispatch. Only preparation
  *  of the field and certified bound differs from the equation request.

@@ -131,10 +131,10 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
     const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
     const EquationSolverInterface& solver) {
     LOGGING_SCOPE_CREATE;
-    if (flow.argument_size() != flow.result_size() + 1u ||
+    if (flow.argument_size() == 0u ||
         dynamic.argument_size() != flow.result_size() ||
         dynamic.result_size() != flow.result_size() ||
-        initial_arguments.result_size() != flow.result_size() ||
+        initial_arguments.result_size() != flow.argument_size() - 1u ||
         initial_arguments.domain() != initial_set.parameter_domain())
         throw std::invalid_argument("Incompatible equation crossing chart");
 
@@ -278,9 +278,14 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
                             initial_set.parameter_domain(), cast_exact(reduced_critical_time.range().upper_bound()));
                         const auto upper_chart = chart_at(flow, initial_arguments, upper_elapsed);
                         const auto reduced_domain = initial_set.continuous_set().reduced_domain();
-                        LOGGING_PRINTLN_AT(2, "guard_range_at_initial_time=" << apply(compose(guard, initial_arguments), reduced_domain));
+                        // Input coordinates need not be physical states. Read
+                        // the physical chart at elapsed zero for diagnostics.
+                        const auto source_elapsed = initial_set.continuous_set().configuration().function_factory().create_constant(
+                            initial_set.parameter_domain(), Real(0));
+                        const auto source_chart = chart_at(flow, initial_arguments, source_elapsed);
+                        LOGGING_PRINTLN_AT(2, "guard_range_at_initial_time=" << apply(compose(guard, source_chart), reduced_domain));
                         LOGGING_PRINTLN_AT(2, "guard_range_at_reduced_critical_time=" << apply(compose(guard, reduced_chart), reduced_domain));
-                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_initial_time=" << apply(compose(guard_derivative, initial_arguments), reduced_domain));
+                        LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_initial_time=" << apply(compose(guard_derivative, source_chart), reduced_domain));
                         LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_upper_reduced_critical_time=" << apply(compose(guard_derivative, upper_chart), reduced_domain));
                         LOGGING_PRINTLN_AT(2, "guard_derivative_range_at_reduced_critical_time=" << apply(compose(guard_derivative, reduced_chart), reduced_domain));
                         UpperIntervalType crossing_flow_time_range(0, critical_time_range.upper_bound());

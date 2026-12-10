@@ -378,3 +378,32 @@ checks the local continuation and the reconstructed physical result. The
 interval Taylor adapter retains its actual model domain. No test expectations,
 budgets, step sizes or local certification checks are changed. This corrects
 the observed domain exception; subsequent CI must verify the whole matrix.
+
+## 2026-12-10 — Hybrid chart prerequisite for the common coordinated path
+
+36f03e4 passed all five functional workflows. Audit the existing hybrid
+algorithm before enabling coordinated requests. The physical flow may be
+expressed on a carried parameter domain whose dimension differs from the
+state/clock/physical-parameter output dimension. Crossing analysis and
+hybrid timing previously assumed these dimensions were identical. The
+implicit solver operates on flow inputs; physical Lie derivatives operate
+on flow outputs. Separate those contracts. Creep compares a guard with
+its actual initial physical chart, supplied explicitly, rather than a
+projection of input coordinates. Existing local-chart callers supply the
+identity; carried-chart callers supply the physical source map. The same
+crossing, timing, horizon and unwind algorithms are retained. The ordinary
+coordinated equation request/dispatch is also extracted into the existing
+continuous integration adapter for reuse by the hybrid consumer.
+
+Add a crossing regression with a genuine extra non-state parameter and
+parameterize the existing clocked timing regression over both the local
+and carried chart (fewer inputs than outputs). Keep root, maximum, creep,
+horizon and unwind checks. Do not substitute conservative whole-tube event
+publication for the equation crossing/timing machinery. Full hybrid
+adoption still requires a general carried guard-chart bridge, preserving
+constraints and independent endpoints, and continuation ownership through
+full steps versus shortened steps, resets, splits and chart changes.
+Multi-slab event analysis must not assume a single complete tube. This
+increment does not enable coordinated accuracy in hybrid configuration or
+alter hybrid numerical policy. No defaults, gitlinks, Python bindings or
+format changes. Functional CI pending; no local compilation was run.

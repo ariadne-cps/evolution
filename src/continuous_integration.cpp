@@ -460,6 +460,27 @@ ValidatedIntegrationStep solve_coordinated_step(
     return std::move(*accepted.step);
 }
 
+ValidatedIntegrationStep compute_coordinated_equation_step(
+    const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
+    Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase& solver,
+    CoordinatedIntegrationController& controller, const AdaptiveReconditioningPolicy* policy) {
+    const auto request = [&]() {
+        if (timed || parameter_count != 0u) {
+            const auto parameters = current.constant_parameter_function(parameter_count);
+            return previous
+                       ? ValidatedIntegrationRequest::with_conditioning(field, *previous,
+                             current.time_function(), parameters, suggest(maximum_step))
+                       : ValidatedIntegrationRequest::with_conditioning(field, current.state_function(),
+                             current.time_function(), parameters, suggest(maximum_step));
+        }
+        return previous
+                   ? ValidatedIntegrationRequest(field, *previous, suggest(maximum_step))
+                   : ValidatedIntegrationRequest(field, current.state_function(), suggest(maximum_step), time);
+    }();
+    return solve_coordinated_step(current, solver, request, controller, policy);
+}
+
 ValidatedIntegrationStep compute_coordinated_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
     const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,

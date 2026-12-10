@@ -1007,7 +1007,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
     TimingData timing_data = clocked
                                ? EvolutionDetail::estimate_hybrid_timing(
                                      Real(final_time), flow_model, crossings, transitions, starting_set, physical,
-                                     numerical.arguments, dynamic, guard_functions, this->function_factory(), *this->_solver_ptr,
+                                     numerical.arguments, this->function_factory().create_identity(flow_model.space_domain()),
+                                     dynamic, guard_functions, this->function_factory(), *this->_solver_ptr,
                                      ALLOW_CREEP, ALLOW_UNWIND)
                                : this->_estimate_timing(active_events, Real(final_time), flow_model, crossings, transitions, starting_set);
     LOGGING_PRINTLN_AT(1, "timing_data: " << timing_data);

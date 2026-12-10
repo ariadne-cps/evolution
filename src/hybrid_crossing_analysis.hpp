@@ -64,8 +64,11 @@ Map<DiscreteEvent, CrossingData> analyze_crossings(
     const ValidatedVectorMultivariateFunctionPatch& flow,
     const HybridEnclosure& initial, const EquationSolverInterface& solver);
 /** @brief Same geometry and implicit solver on an explicit numerical chart.
- *  The local elapsed-time axis is last. Initial arguments retain the
- *  original enclosure's parameter domain and correlations.
+ *  The local elapsed-time axis is last. The number of input coordinates
+ *  need not equal the physical chart dimension: a carried flow may have
+ *  fewer or more parameters than state/clock/parameter components.
+ *  Initial arguments map the original enclosure domain to the flow inputs.
+ *  Lie derivatives act on the output (physical) chart, not on its inputs.
  */
 Map<DiscreteEvent, CrossingData> analyze_crossings(
     const Set<DiscreteEvent>& active_events,

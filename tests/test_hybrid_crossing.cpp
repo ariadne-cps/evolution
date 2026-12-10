@@ -149,6 +149,46 @@ class TestHybridCrossing : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(decreasing.crossing_time() == nullptr && decreasing.guard_maximum() == nullptr);
     }
 
+    void test_crossing_on_carried_parameter_chart() {
+        AnalyticFlow scenario(ExactBoxType({{-1, -0.75_x}, {0, 0}}));
+        auto initial = scenario.initial;
+        auto continuous = initial.continuous_set();
+        continuous.adjoin_parameters(ExactBoxType(1u, ExactIntervalType(-1, 1)), EnclosureVariableKind::ERROR);
+        initial.replace_continuous_set(continuous);
+        const auto domain = initial.parameter_domain();
+        const auto arguments = scenario.factory.create_identity(domain);
+        const auto source = initial.state_function();
+        const auto time_domain = ExactIntervalType(0, 2);
+        const auto elapsed = scenario.factory.create_coordinate(product(domain, time_domain), domain.dimension());
+        auto flow = embed(source, time_domain);
+        flow[0u] = flow[0u] + elapsed;
+        IntervalNewtonSolver solver(1e-8, 32u);
+        const auto analyze = [&](const RealExpression& guard) {
+            const Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards{
+                {scenario.event, make_function(scenario.space, guard)}};
+            return analyze_crossings(Set<DiscreteEvent>{scenario.event}, scenario.dynamic,
+                                     guards, flow, initial, arguments, solver);
+        };
+        // The extra parameter is not a state coordinate. The same implicit
+        // solve and physical Lie derivative must certify the original root.
+        ARIADNE_TESTING_EXPECT_EQUAL(flow.argument_size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(flow.result_size(), 2u);
+        const auto increasing = analyze(scenario.x)[scenario.event];
+        ARIADNE_TESTING_EXPECT_EQUAL(increasing.geometry(), CrossingGeometry::INCREASING);
+        ARIADNE_TESTING_REQUIRE(increasing.crossing_time() != nullptr);
+        const auto root = increasing.crossing_time()->time();
+        ARIADNE_TESTING_EXPECT_EQUAL(root.domain(), domain);
+        const auto residual = root + source[0u];
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
+                                     ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
+        const auto concave = analyze(scenario.y - sqr(scenario.x))[scenario.event];
+        ARIADNE_TESTING_EXPECT_EQUAL(concave.geometry(), CrossingGeometry::CONCAVE);
+        ARIADNE_TESTING_REQUIRE(concave.guard_maximum() != nullptr);
+        const auto maximum_residual = concave.guard_maximum()->time() + source[0u];
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(maximum_residual.range()),
+                                     ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
+    }
+
     void test_concave_maximum_and_exclusion() {
         IntervalNewtonSolver solver(1e-8, 32u);
         AnalyticFlow uncertain(ExactBoxType({
@@ -227,6 +267,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_hybrid_crossing");
     ARIADNE_TESTING_ADD_TEST(TestHybridCrossing, test_certificate_invariants);
     ARIADNE_TESTING_ADD_TEST(TestHybridCrossing, test_increasing_root_and_decreasing_geometry);
+    ARIADNE_TESTING_ADD_TEST(TestHybridCrossing, test_crossing_on_carried_parameter_chart);
     ARIADNE_TESTING_ADD_TEST(TestHybridCrossing, test_concave_maximum_and_exclusion);
     ARIADNE_TESTING_ADD_TEST(TestHybridCrossing, test_solver_fallbacks_preserve_available_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridCrossing, test_concave_first_entry_and_provenance);

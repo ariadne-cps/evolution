@@ -465,7 +465,7 @@ ValidatedIntegrationStep compute_coordinated_inclusion_step(
     const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
     const IntegratorBase& solver, CoordinatedIntegrationController& controller,
     const AdaptiveReconditioningPolicy* policy) {
-    const auto& remainder = std::get<SymbolicRemainderPolicy>(solver.remainder_policy());
+    const auto remainder = std::get<SymbolicRemainderPolicy>(solver.remainder_policy());
     const auto parameters = current.constant_parameter_function(model.parameter_space().dimension());
     const auto clock = current.time_function();
     const auto origin = symbolic_domain(join(clock, parameters), SymbolicRemainderPolicy(0u));

@@ -441,7 +441,7 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
         const EffectiveVectorMultivariateFunction& dynamic,
         const Map<DiscreteEvent, TransitionData>& transitions, const Semantics& semantics,
         HybridEvolutionStepResult& result,
-        const EvolutionDetail::HybridEquationGuardChart* chart) const;
+        const EvolutionDetail::HybridEquationGuardChart* chart, bool internal_window = false) const;
 
     //! \brief Output a one-line summary of the current evolution state to the logging stream.
     virtual Void

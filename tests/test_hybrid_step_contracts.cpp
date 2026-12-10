@@ -110,10 +110,12 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
   public:
     enum class Shape { STRUCTURED,
                        MULTIPATCH,
+                       MULTIPATCH_EXACT,
                        BOX_ENDPOINT,
                        INPUT_COORDINATE };
     Shape shape = Shape::STRUCTURED;
     mutable std::optional<ExactBoxType> certified_domain;
+    mutable SizeType integrations = 0u;
     using HybridContinuousTimeEvolver<ValidatedTag>::HybridContinuousTimeEvolver;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step;
 
@@ -122,6 +124,7 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
                                                        const ExactBoxType& initial,
                                                        const StepSizeType& maximum_step) const override {
         certified_domain = initial;
+        ++integrations;
         const auto h = min(maximum_step, StepSizeType(0.25_x));
         auto domain = product(initial, ExactIntervalType(0u, h));
         if (shape == Shape::INPUT_COORDINATE) {
@@ -134,10 +137,23 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
         const auto endpoint = ValidatedVectorMultivariateFunctionPatch(1u,
                                                                        factory.create_coordinate(initial, 0u) + Real(h));
         List<ValidatedVectorMultivariateFunctionPatch> reach{tube};
-        if (shape == Shape::MULTIPATCH) {
-            reach.append(tube);
+        UpperBoxType bounds(tube.range());
+        if (shape == Shape::MULTIPATCH || shape == Shape::MULTIPATCH_EXACT) {
+            reach.clear();
+            const auto slab = [&](const ExactIntervalType& time) {
+                const auto chart = product(initial, time);
+                const auto error = shape == Shape::MULTIPATCH_EXACT
+                                       ? FloatDPBounds(0u, dp) : FloatDPBounds(-0.0625_x, 0.0625_x, dp);
+                return ValidatedVectorMultivariateFunctionPatch(1u,
+                    factory.create_coordinate(chart, 0u) + factory.create_coordinate(chart, 1u) + error);
+            };
+            // Deliberately overlapping closed slabs. The next interval
+            // must begin at the covered end, not at the second slab start.
+            reach.append(slab(ExactIntervalType(0u, h / 2u)));
+            reach.append(slab(ExactIntervalType(h / 4u, h)));
+            bounds = hull(UpperBoxType(reach[0u].range()), UpperBoxType(reach[1u].range()));
         }
-        return ValidatedIntegrationStep(h, tube.range(), endpoint.range(), {}, reach,
+        return ValidatedIntegrationStep(h, bounds, endpoint.range(), {}, reach,
                                         shape == Shape::BOX_ENDPOINT ? std::nullopt : std::optional(endpoint), StepSizeType(0u), 1u);
     }
 };
@@ -787,6 +803,80 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         }
     }
 
+    void test_multipatch_equation_windows_preserve_native_endpoint() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x");
+        const RealSpace space({x});
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1});
+        CertificateProbe probe(system);
+        probe.shape = CertificateProbe::Shape::MULTIPATCH;
+        probe.configuration().set_maximum_step_size(0.25);
+        probe.configuration().set_enable_reconditioning(false);
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            probe.integrations = 0u;
+            const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({{0, 0}})));
+            const auto orbit = probe.orbit(initial, HybridTime(0.5_x, 1), semantics);
+            ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.intermediate().size(), 1u);
+            ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+            const auto& final = orbit.final()[0u];
+            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.5_x, 0.5_x),
+                                         cast_exact_interval(final.state_function()[0u].range())));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.state_function()[0u].range()),
+                                         ExactIntervalType(0.4990234375_x, 0.5009765625_x)));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.5_x, 0.5_x)));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(0.5_x, 0.5_x)));
+            ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), initial.parameter_domain());
+
+            probe.integrations = 0u;
+            const auto shortened = probe.orbit(initial, HybridTime(0.1875_x, 1), semantics);
+            ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(shortened.reach().size(), 2u);
+            ARIADNE_TESTING_REQUIRE(shortened.final().size() == 1u);
+            const auto& at_horizon = shortened.final()[0u];
+            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.1875_x, 0.1875_x),
+                                         cast_exact_interval(at_horizon.state_function()[0u].range())));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(at_horizon.time_range()), ExactIntervalType(0.1875_x, 0.1875_x)));
+        }
+    }
+
+    void test_multipatch_equation_events_respect_prefix() {
+        const DiscreteLocation q(1), target(2);
+        const RealVariable x("x");
+        const RealSpace space({x});
+        const DiscreteEvent early("early"), late("late");
+        for (bool competing: {false, true}) {
+            ContinuousTimeHybridAutomaton system;
+            system.new_mode(q, {dot(x) = 1});
+            system.new_mode(target, {dot(x) = 0});
+            system.new_transition(q, late, target, {next(x) = x + 2}, x >= Real(0.1875_x), EventKind::URGENT);
+            if (competing)
+                system.new_transition(q, early, target, {next(x) = x + 1}, x >= Real(0.0625_x), EventKind::URGENT);
+            CertificateProbe probe(system);
+            probe.shape = CertificateProbe::Shape::MULTIPATCH_EXACT;
+            probe.configuration().set_maximum_step_size(0.25);
+            probe.configuration().set_enable_reconditioning(false);
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                probe.integrations = 0u;
+                const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({{0, 0}})));
+                const auto orbit = probe.orbit(initial, HybridTime(0.25_x, 1), semantics);
+                ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
+                ARIADNE_TESTING_REQUIRE(orbit.final().size() > 0u);
+                for (const auto& final: orbit.final()) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                    ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().front(), competing ? early : late);
+                    const auto contact = competing ? 0.0625_x : 0.1875_x;
+                    const auto reset = competing ? 1.0625_x : 2.1875_x;
+                    ARIADNE_TESTING_PROVE(subset(ExactIntervalType(contact, contact), cast_exact_interval(final.time_range())));
+                    ARIADNE_TESTING_PROVE(subset(ExactIntervalType(reset, reset), cast_exact_interval(final.state_function()[0u].range())));
+                }
+            }
+        }
+    }
+
     void test_unsupported_step_shapes_are_rejected_before_publication() {
         const DiscreteLocation q(1);
         const RealVariable x("x");
@@ -797,7 +887,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                                                    x
         }),
                                                             ExactBoxType({{0, 0}})));
-        for (auto shape: {CertificateProbe::Shape::MULTIPATCH, CertificateProbe::Shape::BOX_ENDPOINT,
+        for (auto shape: {CertificateProbe::Shape::BOX_ENDPOINT,
                           CertificateProbe::Shape::INPUT_COORDINATE}) {
             probe.shape = shape;
             HybridEvolutionStepResult result;
@@ -1545,6 +1635,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_equation_windows_preserve_native_endpoint);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_equation_events_respect_prefix);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unsupported_step_shapes_are_rejected_before_publication);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constant_and_decreasing_guard_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_invariant_rejects_initial_jump_and_empty_split_halves);

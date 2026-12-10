@@ -73,7 +73,7 @@ bool restrict_to_final_time(HybridEnclosure&, const Real&);
  */
 HybridStepPublication publish_step_contributions(
     List<HybridEnclosure>& reach_sets, HybridEndpointBranches& branches,
-    const TimingData&, HybridEvolutionStepResult&);
+    const TimingData&, HybridEvolutionStepResult&, bool internal_window = false);
 
 } // namespace Ariadne::EvolutionDetail
 #endif

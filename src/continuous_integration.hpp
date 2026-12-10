@@ -120,6 +120,18 @@ ValidatedVectorMultivariateFunctionPatch local_equation_reach(
 ValidatedVectorMultivariateFunctionPatch carried_equation_reach(
     const Enclosure&, const ValidatedIntegrationStep&, const Dyadic& maximum_step);
 
+/** @brief Partition a structured equation certificate into chronological processing windows.
+ *  Each window is a view on the original source parameter chart, with a rebased
+ *  local time. No integration is performed. Overlap is consumed only once.
+ *  Intermediate endpoints are reach sections; the last uses the independent
+ *  numerical endpoint. Local numerical charts are composed with the ORIGINAL
+ *  arguments, never the state of a previously processed window.
+ */
+List<ValidatedIntegrationStep> equation_step_windows(
+    const Enclosure&, const ValidatedIntegrationStep&,
+    const ValidatedVectorMultivariateFunctionPatch& original_arguments,
+    const Dyadic& maximum_step, bool carried);
+
 /** @brief Whether the maps take physical states or existing enclosure parameters. */
 enum class IntegrationStepCoordinates { STATE,
                                         PARAMETERS };

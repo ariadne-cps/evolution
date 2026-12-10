@@ -68,7 +68,7 @@ bool restrict_to_final_time(HybridEnclosure& enclosure, const Real& horizon) {
 
 HybridStepPublication publish_step_contributions(
     List<HybridEnclosure>& reach_sets, HybridEndpointBranches& branches,
-    const TimingData& timing_data, HybridEvolutionStepResult& result) {
+    const TimingData& timing_data, HybridEvolutionStepResult& result, bool internal_window) {
     LOGGING_SCOPE_CREATE;
     HybridStepPublication publication;
     if (timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME) {
@@ -102,8 +102,12 @@ HybridStepPublication publish_step_contributions(
                 if (!definitely(evolve_set.is_empty())) {
                     LOGGING_PRINTLN_AT(1, "evolve_set=" << evolve_set);
                     LOGGING_PRINTLN_AT(1, "next_working_set=" << next_working_set);
-                    result.continue_with(next_working_set);
-                    result.record_intermediate(evolve_set);
+                    // Within one accepted certificate the next slab must
+                    // inherit every earlier guard restriction. Only a true
+                    // numerical checkpoint uses the legacy unbounded copy.
+                    result.continue_with(internal_window ? evolve_set : next_working_set);
+                    if (!internal_window)
+                        result.record_intermediate(evolve_set);
                     publication.progress = true;
                 }
             } else {
@@ -117,8 +121,12 @@ HybridStepPublication publish_step_contributions(
                 if (!definitely(evolve_set.is_empty())) {
                     LOGGING_PRINTLN_AT(1, "evolve_set=" << evolve_set);
                     LOGGING_PRINTLN_AT(1, "next_working_set=" << next_working_set);
-                    result.continue_with(next_working_set);
-                    result.record_intermediate(evolve_set);
+                    // Within one accepted certificate the next slab must
+                    // inherit every earlier guard restriction. Only a true
+                    // numerical checkpoint uses the legacy unbounded copy.
+                    result.continue_with(internal_window ? evolve_set : next_working_set);
+                    if (!internal_window)
+                        result.record_intermediate(evolve_set);
                     publication.progress = true;
                 }
             }

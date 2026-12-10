@@ -609,6 +609,65 @@ ValidatedVectorMultivariateFunctionPatch carried_equation_reach(
     return flow;
 }
 
+List<ValidatedIntegrationStep> equation_step_windows(
+    const Enclosure& initial, const ValidatedIntegrationStep& step,
+    const ValidatedVectorMultivariateFunctionPatch& original_arguments,
+    const Dyadic& maximum_step, bool carried) {
+    if (step.time_step() <= StepSizeType(0u) || step.time_step() > maximum_step ||
+        !step.has_reach_models() || !step.has_evolve_model() || !step.reach_time_index() ||
+        original_arguments.domain() != initial.parameter_domain())
+        throw std::invalid_argument("Hybrid equation windows require a structured step and original argument map");
+    const auto& factory = initial.configuration().function_factory();
+    const auto source_domain = initial.parameter_domain();
+    const SizeType m = original_arguments.result_size();
+    const auto argument_bounds = cast_exact_box(UpperBoxType(original_arguments.range()));
+    const auto& endpoint = step.evolve_model();
+    const auto compatible = [&](const ExactBoxType& domain) {
+        return carried ? domain == source_domain : subset(argument_bounds, domain);
+    };
+    if (endpoint.argument_size() != m || endpoint.result_size() != initial.state_dimension() ||
+        !compatible(endpoint.domain()))
+        throw std::invalid_argument("Hybrid equation endpoint has incompatible original coordinates");
+    const auto original_endpoint = carried ? endpoint : compose(cast_unrestricted(endpoint), original_arguments);
+    List<ValidatedIntegrationStep> windows;
+    StepSizeType covered(0u);
+    for (const auto& tube: step.reach_models()) {
+        if (*step.reach_time_index() >= tube.argument_size() ||
+            tube.argument_size() != m + 1u || tube.result_size() != initial.state_dimension())
+            throw std::invalid_argument("Hybrid equation slab has incompatible original coordinates");
+        const auto flow = local_reach(initial, tube, *step.reach_time_index(),
+                                      step.initial_time() - step.reach_time_offset());
+        const auto space = ExactBoxType(project(flow.domain(), range(0u, m)));
+        if (!compatible(space))
+            throw std::invalid_argument("Hybrid equation slab does not cover the original argument chart");
+        const auto interval = flow.domain()[m];
+        const StepSizeType lower(interval.lower_bound()), upper(interval.upper_bound());
+        if (upper <= covered)
+            continue; // An overlapping or point slab adds no positive-duration window.
+        if (lower > covered || upper > step.time_step())
+            throw std::invalid_argument("Hybrid equation windows do not cover the certified duration");
+        const auto duration = upper - covered;
+        const ExactIntervalType local_time(0u, duration);
+        const auto domain = product(source_domain, local_time);
+        const auto time = factory.create_coordinate(domain, source_domain.dimension());
+        // The only transformation of an already-carried map is the local
+        // time restriction/rebase; the original parameter identity remains.
+        const auto patch = compose(cast_unrestricted(flow),
+                                   join(embed(original_arguments, local_time), time + covered));
+        const auto end = upper == step.time_step()
+                             ? original_endpoint
+                             : partial_evaluate(patch, patch.argument_size() - 1u, duration);
+        windows.append(ValidatedIntegrationStep(
+            duration, UpperBoxType(patch.range()), UpperBoxType(end.range()), {},
+            List<ValidatedVectorMultivariateFunctionPatch>{patch}, end,
+            StepSizeType(0u), source_domain.dimension()));
+        covered = upper;
+    }
+    if (covered != step.time_step())
+        throw std::invalid_argument("Hybrid equation windows have incomplete temporal coverage");
+    return windows;
+}
+
 AppliedIntegrationStep apply_integration_step(const Enclosure& initial, const ValidatedIntegrationStep& step,
                                               IntegrationStepCoordinates coordinates, Semantics semantics,
                                               IntegrationStepRepresentation representation) {

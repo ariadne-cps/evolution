@@ -513,3 +513,32 @@ both semantics and backend implementations with NONE, TRANSLATE and QR,
 including independent full endpoints and a shortened final horizon.
 Analytic state, auxiliary, clock, dwell and fixed parameter contracts
 remain the same. No local compilation or format was performed.
+
+
+## 2026-12-10 — Process multiple equation slabs as ordinary geometric windows
+
+Remove the equation consumer's single-patch rejection at dispatch, for both
+ordinary and coordinated evolution. Reuse the existing geometric crossing,
+timing and guard machinery; no new numerical solves or outer-box event
+fallback. Prepare chronological windows over the ORIGINAL argument chart,
+clip overlaps to the unprocessed suffix, and rebase elapsed time locally.
+Intermediate boundary sections are not independent numerical endpoints.
+The last window receives the independent original endpoint. Internal
+windows keep the reported guard restrictions on the next source (unlike
+the legacy deferred unbounded work item), without publishing extra orbit
+intermediates or scheduling integrations. Disable creep/unwind at internal
+boundaries so the next native chart retains its actual fixed origin;
+keep them at the final window. LOWER guarded internal continuations require
+the existing whole-tube prefix certificate rather than selecting a witness
+from an uncertain restriction. Resets and horizon contributions stay
+independent. Publish the entire computed result transactionally; retain
+only the original native step/controller after an unfiltered full step.
+The ordinary single-patch dispatch remains unchanged. This first increment
+accepts multiple structured equation slabs on the original equation chart
+(local domains may differ while covering the original arguments); additional
+unproven input coordinates and absent endpoints remain rejected. The broader
+heterogeneous uncertainty-axis and coordinated native multi-slab regression
+remain to be checked explicitly. Replace the old multipatch rejection with
+positive analytic overlapping-slab tests for endpoint independence, horizon
+shortening, integration count and cross-window urgent-event ordering, in
+both semantics. No local compilation, formatting or dependency changes.

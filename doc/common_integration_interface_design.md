@@ -363,3 +363,18 @@ correlations and contain analytically reachable extremes. First-order velocity
 axes are absorbed in the native symbolic remainder; high-order fresh input
 axes are carried. No defaults, gitlinks, Python bindings, or hybrid event
 logic changed. No local compilation or apply-format; CI validation pending.
+
+### Separate effective field domain from the physical tube bound
+
+The d613f21 build passed and 58/59 test executables passed. The new
+coordinated inclusion matrix stopped in the affine chart check with
+"Local inclusion domain exceeds physical field domain". The input-function
+adapter had incorrectly declared the Euler tube bound as its state validity
+domain. An inverse affine box transformation can wrap out of that bound.
+An effective input function has no declared finite state box in ODAI;
+use the entire state box as its evaluation domain, while retaining exactly
+the same certified finite physical bound in the request. Integration still
+checks the local continuation and the reconstructed physical result. The
+interval Taylor adapter retains its actual model domain. No test expectations,
+budgets, step sizes or local certification checks are changed. This corrects
+the observed domain exception; subsequent CI must verify the whole matrix.

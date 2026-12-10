@@ -505,7 +505,16 @@ ValidatedIntegrationStep compute_coordinated_inclusion_step(
     auto bounded = bounder.compute(clocked_field(field, model.dimension()), initial, StepSizeType(0u),
                                    product(origin, model.inputs()), suggest(maximum_step));
     pad_inclusion_bound(bounded.second);
-    const ValidatedTimedInputFieldBoxAdapterDP adapter(field, cast_exact_box(bounded.second),
+    // The effective state field has no model-declared finite state domain.
+    // The certified physical tube bound is a separate request property:
+    // an affine local box mapped back to physical coordinates can exceed it
+    // through interval wrapping, even when the actual flow does not.
+    // Allow validated evaluation on the full state chart; Integration still
+    // certifies the local tube and checks the physical result against the
+    // unchanged supplied bound. Interval Taylor fields above retain their
+    // actual finite model domain.
+    const ExactBoxType field_domain(model.dimension(), ExactIntervalType(EntireInterval{}));
+    const ValidatedTimedInputFieldBoxAdapterDP adapter(field, field_domain,
         time_domain(bounded.first), parameter_domain, model.inputs());
     return solve(adapter, bounded);
 }

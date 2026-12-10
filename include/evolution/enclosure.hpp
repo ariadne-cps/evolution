@@ -31,6 +31,7 @@
 
 #include <iosfwd>
 #include <optional>
+#include <vector>
 
 #include "algebra/vector.hpp"
 #include "drawing/drawer_interface.hpp"
@@ -53,6 +54,7 @@ class ValidatedConstrainedImageSet;
 class ValidatedAffineConstrainedImageSet;
 /** @brief BoundedConstraintSet: validated enclosures for continuous dynamics. */
 class BoundedConstraintSet;
+class ReconditioningPlan;
 
 template<class BS>
 class ListSet;
@@ -379,6 +381,22 @@ class Enclosure
     Void reduce() const;
     //! \brief Reconditions the set to give an over-approximation with a simpler representation.
     Void recondition();
+
+    //! \brief Protect dependencies of carried non-state maps from independent abstraction.
+    //! \details Preserve physical parameters, current inputs needed by auxiliaries,
+    //! and every coordinate used by the clock, dwell or constraints.
+    std::vector<bool> reconditioning_protected_axes() const;
+
+    //! \brief Apply an Integration-certified parameter-domain change to all maps.
+    //! \details This changes the chart, not the physical time. Optional clock and
+    //! fixed-parameter maps are the controller's transformed START maps on the
+    //! target domain; use them instead of independently abstracting those maps.
+    //! The state is abstracted conservatively for this temporary enclosure;
+    //! a subsequent carried integration result replaces it independently.
+    Void apply_reconditioning_plan(
+        const ReconditioningPlan& plan,
+        const std::optional<ValidatedScalarMultivariateFunctionPatch>& clock = std::nullopt,
+        const std::optional<ValidatedVectorMultivariateFunctionPatch>& parameters = std::nullopt);
     //! \brief Changes uniform errors in state, absolute time and dwell time into independent variables.
     Void uniform_error_recondition();
     //! \brief Simplifies the representation by choosing most significant independent variables to keep, and merging the rest into a single error for each component.

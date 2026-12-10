@@ -152,21 +152,20 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
     }
     if (const auto& settings = configuration().coordinated_accuracy()) {
         const auto* native = dynamic_cast<const IntegratorBase*>(this->_integrator.get());
-        if (semantics != Semantics::UPPER || this->system().inclusion() != nullptr ||
-            this->system().has_explicit_time() || this->system().parameter_space().dimension() != 0u ||
-            native == nullptr) {
-            throw std::invalid_argument("Coordinated continuous evolution initially requires autonomous unparameterized UPPER equations");
+        if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) ||
+            this->system().inclusion() != nullptr || native == nullptr) {
+            throw std::invalid_argument("Coordinated continuous evolution currently requires validated equations");
         }
-        if (native->affine_preconditioning().has_value() || native->directional_continuation_enabled() ||
+        if (native->directional_continuation_enabled() ||
             !std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy())) {
-            throw std::invalid_argument("Coordinated continuous evolution requires a non-affine, non-directional symbolic integrator");
+            throw std::invalid_argument("Coordinated continuous evolution requires a supported symbolic integrator without directional continuation");
         }
         // Validate numerical settings even for a zero-duration orbit, without
         // storing mutable history on the evolver or its configuration.
         (void)CoordinatedIntegrationController(*settings);
         if (configuration().enable_reconditioning()) {
             (void)AdaptiveReconditioningPolicy(AdaptiveReconditioningConfiguration{
-                FloatDP(configuration().maximum_spacial_error(), dp), std::nullopt, true});
+                FloatDP(configuration().maximum_spacial_error(), dp), configuration().maximum_reconditioning_parameters(), true});
         }
     }
     EnclosureType initial = initial_set;
@@ -364,8 +363,10 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         // fresh velocity/input coordinates are not selected input samples.
         applied = EvolutionDetail::apply_integration_step(current_set, numerical.step, numerical.arguments, semantics);
     } else {
-        const FunctionType dynamic = EvolutionDetail::prepare_equation_field(this->system().equation()->function(), this->system().dimension(), this->system().has_explicit_time(), this->system().parameter_space().dimension());
+        const auto& equation_field = this->system().equation()->function();
         const SizeType parameter_count = _system->parameter_space().dimension();
+        const FunctionType dynamic = coordinated ? equation_field : EvolutionDetail::prepare_equation_field(
+            equation_field, this->system().dimension(), this->system().has_explicit_time(), parameter_count);
         if (coordinated) {
             // Each work item has an immutable accepted snapshot; copy before
             // the attempt so a failed step/bridge or a different continuation
@@ -379,42 +380,43 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             // reconditioning decision resets numerical history inside
             // Integration; pre-clipping with the old proposal would defeat
             // that reset. Integration dispatches and certifies the duration.
-            const auto request = previous_carried_step
-                                     ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(maximum_step_size))
-                                     : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(maximum_step_size), current_time);
+            const auto& field = dynamic;
+            const auto request = [&]() {
+                // A genuinely conditioned field needs the actual physical
+                // clock and fixed-parameter maps, not an independent box
+                // or an artificial time state. Otherwise use the ordinary
+                // request. The controller and bridge below are identical.
+                if (_system->has_explicit_time() || parameter_count != 0u) {
+                    const auto parameters = current_set.constant_parameter_function(parameter_count);
+                    return previous_carried_step
+                               ? ValidatedIntegrationRequest::with_conditioning(field, *previous_carried_step,
+                                     current_set.time_function(), parameters, suggest(maximum_step_size))
+                               : ValidatedIntegrationRequest::with_conditioning(field, current_set.state_function(),
+                                     current_set.time_function(), parameters, suggest(maximum_step_size));
+                }
+                return previous_carried_step
+                           ? ValidatedIntegrationRequest(field, *previous_carried_step, suggest(maximum_step_size))
+                           : ValidatedIntegrationRequest(field, current_set.state_function(), suggest(maximum_step_size), current_time);
+            }();
             auto common_step = [&]() {
                 if (!configuration().enable_reconditioning()) {
                     return controller->step(*native_integrator, request);
                 }
-                // Initially retain every old coordinate, exposing only
-                // native symbolic directions. The spatial threshold has
-                // one consumer: Integration's adaptive policy.
                 const AdaptiveReconditioningPolicy policy(AdaptiveReconditioningConfiguration{
-                    FloatDP(configuration().maximum_spacial_error(), dp), std::nullopt, true});
+                    FloatDP(configuration().maximum_spacial_error(), dp),
+                    configuration().maximum_reconditioning_parameters(), true});
                 auto accepted_step = controller->step_reconditioned(
-                    *native_integrator, request, policy,
-                    std::vector<bool>(current_set.number_of_parameters(), true));
+                    *native_integrator, request, policy, current_set.reconditioning_protected_axes());
                 if (!accepted_step.step) {
                     throw std::runtime_error("Coordinated reconditioning could not certify a continuation");
                 }
                 if (accepted_step.decision.status == ReconditioningDecisionStatus::Ready) {
                     const auto& plan = accepted_step.decision.plan.value();
-                    const auto source = current_set.parameter_domain();
-                    ExactBoxType added(plan.error_axes());
-                    for (SizeType i = 0u; i != added.dimension(); ++i)
-                        added[i] = ExactIntervalType(-1, 1);
-                    if (plan.source_domain() != source ||
-                        plan.retained_axes().size() != source.dimension() ||
-                        plan.target_domain() != product(source, added) ||
-                        accepted_step.step->evolve_model().domain() != plan.target_domain()) {
-                        throw std::logic_error("Unexpected parameter chart for exposure-only coordinated reconditioning");
-                    }
-                    // Extend ALL enclosure maps, constraints, reduced domain
-                    // and variable kinds together. The old materialized
-                    // state is only a bridge source on the new chart: the
-                    // independent certified reach and endpoint replace it
-                    // below, never feed it back into the numerical solver.
-                    current_set.adjoin_parameters(added, EnclosureVariableKind::ERROR);
+                    // Apply the SAME certified chart change, whether it
+                    // exposes errors, discards coordinates, or does both.
+                    // In a conditioned request the returned START maps
+                    // carry the actual clock/parameter error slots.
+                    current_set.apply_reconditioning_plan(plan, accepted_step.initial_clock, accepted_step.parameters);
                 }
                 return std::move(*accepted_step.step);
             }();

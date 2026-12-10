@@ -53,6 +53,7 @@
 #include "function/procedure.hpp"
 #include "function/taylor_function.hpp"
 #include "geometry/box.hpp"
+#include "integration/reconditioning.hpp"
 #include "logging/logging.hpp"
 #include "logging/progress_indicator.hpp"
 #include "numeric/numeric.hpp"
@@ -460,6 +461,79 @@ List<Bool> Enclosure::_protected_parameter_axes() const {
                         result[i] = true;
     }
     return result;
+}
+
+std::vector<bool> Enclosure::reconditioning_protected_axes() const {
+    const auto fixed = _protected_parameter_axes();
+    std::vector<bool> result(number_of_parameters(), false);
+    for (SizeType i = 0u; i != number_of_parameters(); ++i)
+        result[i] = fixed[i];
+
+    const auto protect = [&](const ValidatedScalarMultivariateFunctionPatch& map) {
+        const auto* native = dynamic_cast<const ReconditioningPlan::ScalarPatch*>(&map.reference());
+        if (native == nullptr)
+            throw std::invalid_argument("Coordinated reconditioning requires native DP enclosure maps");
+        for (const auto& term: native->model().expansion()) {
+            if (term.coefficient() != FloatDP(0u, dp)) {
+                for (SizeType i = 0u; i != result.size(); ++i) {
+                    if (term.index()[i] != 0u)
+                        result[i] = true;
+                }
+            }
+        }
+    };
+    protect(_time_function);
+    protect(_dwell_time_function);
+    for (const auto& constraint: _constraints)
+        protect(constraint.function());
+    return result;
+}
+
+Void Enclosure::apply_reconditioning_plan(
+    const ReconditioningPlan& plan,
+    const std::optional<ValidatedScalarMultivariateFunctionPatch>& clock,
+    const std::optional<ValidatedVectorMultivariateFunctionPatch>& parameters) {
+    if (plan.source_domain() != _domain)
+        throw std::invalid_argument("Reconditioning plan does not match the enclosure chart");
+    const auto target = plan.target_domain();
+    const auto protected_axes = reconditioning_protected_axes();
+    std::vector<bool> retained(_domain.dimension(), false);
+    for (const auto axis: plan.retained_axes())
+        retained[axis] = true;
+    for (SizeType i = 0u; i != retained.size(); ++i) {
+        if (protected_axes[i] && !retained[i])
+            throw std::invalid_argument("Reconditioning plan discards a protected enclosure coordinate");
+    }
+    if (clock && clock->domain() != target)
+        throw std::invalid_argument("Transformed clock has the wrong reconditioning domain");
+    if (parameters) {
+        if (parameters->domain() != target || parameters->result_size() != constant_parameter_count())
+            throw std::invalid_argument("Transformed fixed parameters have the wrong reconditioning chart");
+    }
+    const auto scalar = [&](const ValidatedScalarMultivariateFunctionPatch& map) {
+        return ValidatedScalarMultivariateFunctionPatch(
+            plan.apply(dynamic_cast<const ReconditioningPlan::ScalarPatch&>(map.reference())));
+    };
+    const auto vector = [&](const ValidatedVectorMultivariateFunctionPatch& map) {
+        return ValidatedVectorMultivariateFunctionPatch(
+            plan.apply(dynamic_cast<const ReconditioningPlan::VectorPatch&>(map.reference())));
+    };
+    // Prepare the complete enclosure privately. No map or coordinate kind
+    // changes in the accepted enclosure if any transformation throws.
+    Enclosure replacement = *this;
+    replacement._domain = target;
+    replacement._reduced_domain = plan.transform_domain(_reduced_domain);
+    replacement._state_function = vector(_state_function);
+    replacement._time_function = clock ? *clock : scalar(_time_function);
+    replacement._dwell_time_function = scalar(_dwell_time_function);
+    if (_constant_parameters)
+        replacement._constant_parameters->function = parameters ? *parameters : vector(_constant_parameters->function);
+    for (auto& constraint: replacement._constraints)
+        constraint.set_function(scalar(constraint.function()));
+    replacement._variable_kinds = List<EnclosureVariableKind>(target.dimension(), EnclosureVariableKind::ERROR);
+    for (SizeType i = 0u; i != plan.retained_axes().size(); ++i)
+        replacement._variable_kinds[i] = _variable_kinds[plan.retained_axes()[i]];
+    *this = std::move(replacement);
 }
 
 SizeType Enclosure::number_of_protected_parameters() const {

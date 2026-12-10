@@ -283,3 +283,44 @@ supported case. Parameter-cap-driven abstraction, correlated fixed model
 parameters, QR and hybrid paths remain subsequent work; this is not full
 completion of activity 16. No production default is changed, and neither
 local compilation nor apply-format was run.
+
+## 2026-12-10 — One coordinated equation continuation, not a Cartesian product of paths
+
+387e22c passed all five functional workflows. At preparation time af33871
+was still in functional CI. The earlier UPPER/autonomous/non-affine restriction
+was a staging choice, not a numerical contract. Remove it: UPPER and LOWER
+use precisely the same controller, native continuation, reconditioning and
+reach/endpoint bridge. Evolution still owns subdivision eligibility, radius
+termination and outward/inward representable horizon selection. Integration
+already dispatches compatible affine and non-affine backends and retains the
+frame; do not add Evolution-level branches for QR or TRANSLATE. Only request
+construction distinguishes an equation needing actual clock/parameter maps
+from an ordinary autonomous equation; use with_conditioning with the original
+field and correlated maps, without lifting a parameter-only field in Evolution.
+Directional continuation remains unsupported by the public controller itself.
+Inclusion requests still need a separately audited prescribed certified bound
+and field lifetime, not a different controller or a semantics-specific solver.
+
+Replace the exposure-only enclosure update by one common plan executor.
+Integration decides the retained axes and error slots, using the existing
+spatial threshold and an optional explicit parameter cap (absent by default).
+Evolution supplies a protection mask for all dependencies of the clock, dwell,
+constraints, fixed parameter bindings and current inputs needed by auxiliary
+maps. The plan transforms the full source enclosure and its reduced domain;
+conditioned clock/parameter maps returned by the controller replace the START
+maps so exposed slots are not lost. Non-state constraints remain certified and
+auxiliary expressions keep their argument metadata. The intermediate abstracted
+state is never supplied back to the solver: the actual certified physical
+reach and independent endpoint replace it. The same executor works for pure
+exposure, pure abstraction or both. Blocked decisions are not downgraded.
+No production defaults or legacy paths changed.
+
+Parameterize the existing retry, reconditioning and analytic regressions over
+both semantics instead of duplicating tests. Exercise supported affine modes
+with the same analytic checks. Add a conditioned regression over parameter-only
+and explicitly timed fields, both semantics and all three affine settings,
+with an unused initial coordinate that must be removed under a hard cap;
+check retained clock and fixed-parameter correlation and the analytic endpoint.
+No local compilation or apply-format. The functional CI must verify this
+increment. Hybrid event publication, certified inclusion requests, Python
+parity, failed-step and branching lifecycle regressions remain to be audited.

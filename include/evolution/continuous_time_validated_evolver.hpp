@@ -241,6 +241,9 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Explicit opt-in; absence retains the established evolution path.
     std::optional<CoordinatedAccuracyConfiguration> _coordinated_accuracy;
 
+    //! \brief Optional hard parameter cap for Integration's reconditioning policy.
+    std::optional<SizeType> _maximum_reconditioning_parameters;
+
     //! \brief The maximum allowable radius of a basic set during integration.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
     RealType _maximum_enclosure_radius;
@@ -265,15 +268,21 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
 
     //! \brief Optional numerical controller settings, without trajectory history.
-    //! \details Initially supported for autonomous, unparameterized UPPER
-    //! equations with symbolic remainder policy, no affine/directional
-    //! continuation. When enabled, reconditioning uses the existing spatial
-    //! threshold as an Integration policy input; initially it exposes the
-    //! native symbolic remainder without discarding existing coordinates.
+    //! \details Shared by UPPER and LOWER equations, with or without external
+    //! clock/parameter conditioning or a supported affine frame. Requires a
+    //! symbolic integrator and no directional continuation. Integration owns
+    //! the numerical decisions, including the optional reconditioning plan.
     //! The controller's duration settings replace the legacy adaptive proposal.
     const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
     Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }
     Void clear_coordinated_accuracy() { _coordinated_accuracy.reset(); }
+
+    //! \brief Optional hard cap on the reconditioned parameter domain.
+    //! \details Applies to the coordinated policy when reconditioning is
+    //! enabled; absence leaves its dimension uncapped. No legacy policy
+    //! or default is changed.
+    const std::optional<SizeType>& maximum_reconditioning_parameters() const { return _maximum_reconditioning_parameters; }
+    Void set_maximum_reconditioning_parameters(std::optional<SizeType> value) { _maximum_reconditioning_parameters = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

@@ -447,3 +447,15 @@ and retain an unused fixed binding, clock and dwell time. These changes
 are prerequisites to the hybrid dispatcher and work-item history; they do
 not yet enable hybrid coordinated accuracy. Both new commits need CI.
 No format invocation or main changes.
+
+### Certify the minimum exposed-direction separation with mignitude
+
+The ac00e61 macOS run passed 58/59 executables, with one inconclusive
+assertion in the new reconditioned source map regression. All other
+checks, including the independent endpoint and guard chart regressions,
+passed. The assertion used mag(difference), an upper bound on the
+absolute difference, to prove a lower-bound inequality. Use the raw
+certified lower bound returned by mig instead. Retain the exact 1/32
+threshold and the existing sign, clock, fixed-parameter, dwell and
+endpoint checks. No change to numerical code or tolerance; CI must
+confirm the lower-bound assertion.

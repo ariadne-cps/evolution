@@ -87,7 +87,8 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         const auto difference = source.state_function()(right)[0u] - source.state_function()(left)[0u];
         // The two ends must really select different points on the exposed
         // direction. A uniform-error placeholder would contain zero here.
-        ARIADNE_TESTING_PROVE(mag(difference) >= FloatDP(0.03125_x, dp));
+        // A lower bound, not mag's upper bound, certifies separation.
+        ARIADNE_TESTING_PROVE(mig(difference).raw() >= FloatDP(0.03125_x, dp));
         ARIADNE_TESTING_PROVE(definitely(difference > 0) || definitely(difference < 0));
         for (const auto& point: {left, right}) {
             ARIADNE_TESTING_PROVE(refines(source.time_function()(point), FloatDPBounds(2u, dp)));

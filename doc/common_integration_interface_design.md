@@ -163,3 +163,33 @@ assertions to the new independent velocity axes (rather than ERROR axes or
 physical input values); retain analytic, event and horizon assertions. No
 changes to Integration or gitlinks. No local compilation or apply-format;
 CI must validate the migration and the event regressions.
+
+## 2026-12-10 — Triage the first post-migration functional regressions
+
+The macOS CTest run of 42fa731 compiled and passed 55/59 executables. Two
+consumer regressions (hybrid constant parameters and ordinary dynamics)
+raised "Preconditioned flow exceeds the supplied physical bound". The old
+consumer chart first asks Euler for a physical box and then prescribes that
+box to the affine solver. Its widened affine chart and reconstructed maps
+need not fit that earlier bound; the new contract correctly rejects them.
+Use the adaptive timed request for affine equations on the existing local
+state/clock/parameter chart. Integration owns the bound, local certification
+and accepted duration. Preserve the non-affine prescribed path and all
+analytic tolerances. The hybrid consumer still uses its local-map chart,
+not a carried endpoint or coordinated controller.
+
+The hybrid inclusion horizon/copy regression now receives a structured
+Taylor reach map rather than a constant outer box. The existing final-time
+equality contracts the feasible parameter domain through is_empty(), but
+the state bounding box evaluates the full model domain. Restrict only the
+published final reach slice to the certified reduced domain, preserving its
+state, clock, dwell, parameter and constraint maps via Enclosure::restrict.
+Do not change the horizon, bounds or test expectations. This is the inferred
+cause of the precision failure; the next CI must confirm the fix.
+
+The multipatch bridge regression supplied reverse-ordered slabs, incompatible
+with the new chronological covering contract. Keep that case as an explicit
+rejection test; run the original reach/endpoint correlation and mixed-box
+assertions in chronological order with identical patches and point samples.
+No numerical tolerances or physical scenarios changed. No local compilation
+or apply-format; CI validation remains pending.

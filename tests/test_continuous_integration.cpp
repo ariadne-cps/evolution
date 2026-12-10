@@ -70,8 +70,12 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         const UpperBoxType bound({
             {-2.0_x, 2.0_x}
         });
-        // Deliberately unsorted, with different reach/endpoint input domains.
-        const ValidatedIntegrationStep step(h, bound, bound, {}, {second, first}, endpoint,
+        // The current public contract requires chronological, covering slabs.
+        // Keep a negative regression for the formerly accepted reverse order.
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      (void)ValidatedIntegrationStep(h, bound, bound, {}, {second, first}, endpoint,
+                                                                     StepSizeType(2u), 1u, true));
+        const ValidatedIntegrationStep step(h, bound, bound, {}, {first, second}, endpoint,
                                             StepSizeType(2u), 1u, true);
         const auto applied = apply_integration_step(source, step, IntegrationStepCoordinates::PARAMETERS, Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(applied.reach.size(), 2u);
@@ -79,27 +83,27 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         for (SizeType i = 0u; i != applied.reach.size(); ++i) {
             const auto& reach = applied.reach[i];
             const ExactIntervalType expected_time = i == 0u
-                                                      ? ExactIntervalType(0.0625_x, 0.125_x)
-                                                      : ExactIntervalType(0.0_x, 0.0625_x);
+                                                      ? ExactIntervalType(0.0_x, 0.0625_x)
+                                                      : ExactIntervalType(0.0625_x, 0.125_x);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.parameter_domain()[2u], expected_time);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.variable_kinds()[1u], EnclosureVariableKind::INPUT);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.variable_kinds()[2u], EnclosureVariableKind::TEMPORAL);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.number_of_constraints(), source.number_of_constraints());
-            const ExactDouble tau = i == 0u ? 0.09375_x : 0.03125_x;
+            const ExactDouble tau = i == 0u ? 0.03125_x : 0.09375_x;
             const Vector<FloatDPBounds> point({FloatDPBounds(0.25_x, dp), FloatDPBounds(0.5_x, dp), FloatDPBounds(tau, dp)});
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.25_x, dp) + FloatDPBounds(0.5_x, dp) * FloatDPBounds(tau, dp),
                                           reach.state_function()(point)[0u]));
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2, dp) + FloatDPBounds(tau, dp), reach.time_function()(point)));
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(tau, dp), reach.dwell_time_function()(point)));
         }
-        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[0u].parameter_domain()[1u], ExactIntervalType(-1.0_x, 1.0_x));
-        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[1u].parameter_domain()[1u], ExactIntervalType(-0.5_x, 0.5_x));
+        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[0u].parameter_domain()[1u], ExactIntervalType(-0.5_x, 0.5_x));
+        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[1u].parameter_domain()[1u], ExactIntervalType(-1.0_x, 1.0_x));
         ARIADNE_TESTING_EXPECT_EQUAL(applied.evolved.parameter_domain(), endpoint_domain);
         const Vector<FloatDPBounds> endpoint_point({FloatDPBounds(0, dp), FloatDPBounds(0.125_x, dp)});
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), applied.evolved.state_function()(endpoint_point)[0u]));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.125_x, dp), applied.evolved.time_function()(endpoint_point)));
 
-        const ValidatedIntegrationStep boxed_endpoint(h, bound, bound, {}, {second, first}, std::nullopt,
+        const ValidatedIntegrationStep boxed_endpoint(h, bound, bound, {}, {first, second}, std::nullopt,
                                                       StepSizeType(2u), 1u, true);
         const auto mixed = apply_integration_step(source, boxed_endpoint, IntegrationStepCoordinates::PARAMETERS,
                                                   Semantics::UPPER, IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES);

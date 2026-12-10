@@ -209,8 +209,17 @@ HybridEvolutionStepResult publish_outer_step(const HybridEnclosure& initial,
         EvolutionDetail::publish_outer_jump_candidates(reach, invariants, final_time, completed);
         if (!at_horizon && possibly(reach.time_range().upper_bound() >= final_time)) {
             auto final_slice = reach;
-            if (restrict_to_final_time(final_slice, final_time))
+            if (restrict_to_final_time(final_slice, final_time)) {
+                // The horizon equality contracts the feasible parameter box,
+                // but bounding_box() uses the full map domain. Materialize
+                // the certified contraction for this final reach slice only.
+                // Keep all maps, variable kinds and constraints together.
+                const auto reduced = final_slice.continuous_set().reduced_domain();
+                if (reduced != final_slice.parameter_domain()) {
+                    final_slice.restrict(reduced);
+                }
                 completed.record_final(final_slice);
+            }
         }
         if (possibly(reach.time_range().upper_bound() > final_time))
             reach.bound_time(final_time);

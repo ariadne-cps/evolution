@@ -368,6 +368,16 @@ AnchoredIntegrationStep clocked_step(
     if (origin.is_empty() || !origin.is_bounded())
         throw std::invalid_argument("Clocked integration requires a finite global time chart");
     const auto dynamic = clocked_field(field, n);
+    // The affine solver must bound its widened local initial chart itself.
+    // The ordinary Euler bound is not a certificate for that chart or for
+    // the reconstructed physical Taylor maps. Retain the same conditioning
+    // coordinates and maximum duration, but let Integration accept the step.
+    const auto* native = dynamic_cast<const IntegratorBase*>(equation);
+    if (native != nullptr && native->affine_preconditioning().has_value()) {
+        auto step = equation->step(ValidatedIntegrationRequest(
+            dynamic, initial, StepSizeType(0u), suggest(maximum_step), origin));
+        return {std::move(step), join(join(current.state_function(), current.time_function()), model_parameters)};
+    }
     EulerBounder bounder;
     auto bounded = bounder.compute(dynamic, initial, StepSizeType(0u), product(origin, inputs), suggest(maximum_step));
     if (equation == nullptr) {

@@ -351,17 +351,25 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             // Bound the equation over absolute time and its fixed-parameter domain.
             // In particular, the bound is a certified enclosure, not an
             // unverified estimate constructed from the initial-state box.
-            EulerBounder bounder;
-            StepSizeType bounded_step;
-            UpperBoxType bounding_box;
             const auto parameters = current_set.constant_parameter_function(parameter_count);
             const auto parameter_domain = cast_exact_box(UpperBoxType(parameters.range()));
-            make_lpair(bounded_step, bounding_box) = bounder.compute(
-                dynamic, current_set_bounds, current_time, parameter_domain,
-                suggest(maximum_step_size));
-            const auto common_step = integrator->step(ValidatedIntegrationRequest(
-                dynamic, current_set_bounds, current_time, bounded_step,
-                parameter_domain, bounding_box));
+            const auto common_step = [&]() {
+                if (affine) {
+                    // The configured solver owns bounding in the widened
+                    // affine chart and may shorten its adaptive step.
+                    return integrator->step(ValidatedIntegrationRequest(
+                        dynamic, current_set_bounds, current_time, suggest(maximum_step_size), parameter_domain));
+                }
+                EulerBounder bounder;
+                StepSizeType bounded_step;
+                UpperBoxType bounding_box;
+                make_lpair(bounded_step, bounding_box) = bounder.compute(
+                    dynamic, current_set_bounds, current_time, parameter_domain,
+                    suggest(maximum_step_size));
+                return integrator->step(ValidatedIntegrationRequest(
+                    dynamic, current_set_bounds, current_time, bounded_step,
+                    parameter_domain, bounding_box));
+            }();
             step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(
                 current_set, common_step, join(current_set.state_function(), parameters), semantics);

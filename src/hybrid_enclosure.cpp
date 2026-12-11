@@ -210,6 +210,10 @@ UpperIntervalType
     return this->_set.range_of(g, arguments);
 }
 
+UpperIntervalType HybridEnclosure::range_of(const RealExpression& expression) const {
+    return this->_set.range_of(expression);
+}
+
 UpperIntervalType
     HybridEnclosure::time_range() const {
     return apply(this->time_function(), this->_set.reduced_domain());
@@ -548,6 +552,14 @@ ListSet<HybridEnclosure::ContinuousStateSetType>
         }
     }
     return result;
+}
+
+UpperIntervalType ListSet<HybridEnclosure>::range_of(const EffectiveScalarMultivariateFunction& f, EnclosureFunctionArguments arguments) const {
+    return Ariadne::range_of(*this, f, arguments);
+}
+
+UpperIntervalType ListSet<HybridEnclosure>::range_of(const RealExpression& expression) const {
+    return Ariadne::range_of(*this, expression);
 }
 
 Void ListSet<HybridEnclosure>::draw(CanvasInterface& cnvs, const Set<DiscreteLocation>& locs, const Variables2d& vars) const {

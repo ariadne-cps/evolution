@@ -27,6 +27,7 @@
  */
 
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include "evolution/continuous_time_approximate_evolver.hpp"
@@ -66,7 +67,16 @@ Void export_semantics(pybind11::module& module) {
 
 Void export_enclosure(pybind11::module& module) {
     pybind11::class_<Enclosure, pybind11::bases<Drawable2dInterface>> enclosure_class(module, "Enclosure");
+    pybind11::enum_<EnclosureFunctionArguments>(module, "EnclosureFunctionArguments")
+        .value("STATE", EnclosureFunctionArguments::STATE)
+        .value("STATE_TIME", EnclosureFunctionArguments::STATE_TIME)
+        .value("STATE_PARAMETERS", EnclosureFunctionArguments::STATE_PARAMETERS)
+        .value("STATE_TIME_PARAMETERS", EnclosureFunctionArguments::STATE_TIME_PARAMETERS)
+        .value("STATE_INPUTS", EnclosureFunctionArguments::STATE_INPUTS)
+        .value("STATE_AUXILIARY", EnclosureFunctionArguments::STATE_AUXILIARY)
+        .value("STATE_TIME_AUXILIARY", EnclosureFunctionArguments::STATE_TIME_AUXILIARY);
     enclosure_class.def("bounding_box", &Enclosure::bounding_box);
+    enclosure_class.def("range_of", &Enclosure::range_of, pybind11::arg("function"), pybind11::arg("arguments") = EnclosureFunctionArguments::STATE);
     enclosure_class.def("state_set", &Enclosure::state_set);
     enclosure_class.def("state_auxiliary_set", &Enclosure::state_auxiliary_set);
     enclosure_class.def("state_time_auxiliary_set", &Enclosure::state_time_auxiliary_set);
@@ -74,6 +84,8 @@ Void export_enclosure(pybind11::module& module) {
     module.def("recombine", [](const std::vector<Enclosure>& enclosures) { return recombine(List<Enclosure>(enclosures)); }, pybind11::arg("enclosures"), "Construct an outer enclosure of a nonempty source list.");
     pybind11::class_<LabelledEnclosure, pybind11::bases<LabelledDrawable2dInterface, Enclosure>> labelled_enclosure_class(module, "LabelledEnclosure");
     labelled_enclosure_class.def("bounding_box", &LabelledEnclosure::bounding_box);
+    labelled_enclosure_class.def("range_of", [](const LabelledEnclosure& e, const RealExpression& g) { return e.range_of(g); });
+    labelled_enclosure_class.def("range_of", [](const LabelledEnclosure& e, const EffectiveScalarMultivariateFunction& g, EnclosureFunctionArguments a) { return e.range_of(g, a); }, pybind11::arg("function"), pybind11::arg("arguments") = EnclosureFunctionArguments::STATE);
     labelled_enclosure_class.def("__str__", &__cstr__<LabelledEnclosure>);
 }
 
@@ -123,6 +135,10 @@ Void export_list_set(pybind11::module& module, const char* name) {
     list_set_class.def("__getitem__", &__getitem__<ListSet<T>, SizeType>);
     list_set_class.def("__iter__", [](const ListSet<T>& l) { return pybind11::make_iterator(l); });
     list_set_class.def("__str__", &__cstr__<ListSet<T>>);
+    if constexpr (std::is_same_v<T, LabelledEnclosure>) {
+        list_set_class.def("range_of", [](const ListSet<T>& e, const RealExpression& g) { return e.range_of(g); });
+        list_set_class.def("range_of", [](const ListSet<T>& e, const EffectiveScalarMultivariateFunction& g, EnclosureFunctionArguments a) { return e.range_of(g, a); }, pybind11::arg("function"), pybind11::arg("arguments") = EnclosureFunctionArguments::STATE);
+    }
 }
 
 template<class ORB>
@@ -326,6 +342,8 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("location", &HybridEnclosure::location, reference_internal)
         .def("state_space", &HybridEnclosure::state_space)
         .def("state_bounding_box", &HybridEnclosure::state_bounding_box)
+        .def("range_of", [](const HybridEnclosure& e, const RealExpression& g) { return e.range_of(g); })
+        .def("range_of", [](const HybridEnclosure& e, const EffectiveScalarMultivariateFunction& g, EnclosureFunctionArguments a) { return e.range_of(g, a); }, pybind11::arg("function"), pybind11::arg("arguments") = EnclosureFunctionArguments::STATE)
         .def("time_range", &HybridEnclosure::time_range)
         .def("dwell_time_range", &HybridEnclosure::dwell_time_range)
         .def("previous_events", [](const HybridEnclosure& enclosure) {
@@ -337,6 +355,8 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
     using HybridEnclosureList = ListSet<HybridEnclosure>;
     pybind11::class_<HybridEnclosureList>(module, "HybridEnclosureListSet")
         .def("size", &HybridEnclosureList::size)
+        .def("range_of", [](const HybridEnclosureList& e, const RealExpression& g) { return e.range_of(g); })
+        .def("range_of", [](const HybridEnclosureList& e, const EffectiveScalarMultivariateFunction& g, EnclosureFunctionArguments a) { return e.range_of(g, a); }, pybind11::arg("function"), pybind11::arg("arguments") = EnclosureFunctionArguments::STATE)
         .def("__len__", &HybridEnclosureList::size)
         .def("__getitem__", [](const HybridEnclosureList& enclosures, SizeType index) -> const HybridEnclosure& {
             if (index >= enclosures.size())

@@ -943,3 +943,17 @@ existing adaptive duration proposals and chart-changing reconditioning remain
 available; a replacement chart, subdivision or hybrid event invalidates the
 old continuation under the existing rules. A standalone symbolic request must
 return native symbolic evidence rather than silently fall back to a local flow.
+
+## 2026-12-11 — Validated observable ranges
+
+`range_of` accepts positional effective scalar functions and, on labelled and
+hybrid enclosures, real expressions converted with `make_function` in the
+local ordered variable space. The smallest supported layout covering all
+names is selected from state, time and auxiliary coordinates. Unknown names
+are rejected. Evaluation reuses the correlated reduced-domain composition and
+physical directional evidence, never the bounding box alone. Collections take
+the hull of individual validated ranges; empty collections yield an empty
+interval. Hybrid expressions are resolved per location. The free `range_of`
+operation also covers the generic Euclidean `ListSet<Enclosure>` without
+changing the Set dependency; labelled and hybrid collections additionally
+provide member overloads. Python exposes the same labelled/hybrid overloads.

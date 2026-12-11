@@ -617,6 +617,8 @@ ValidatedVectorMultivariateFunctionPatch Enclosure::argument_function(EnclosureF
             return join(_state_function, input_parameter_function(parameter_count));
         case EnclosureFunctionArguments::STATE_AUXILIARY:
             return this->state_auxiliary_function();
+        case EnclosureFunctionArguments::STATE_TIME_AUXILIARY:
+            return this->state_time_auxiliary_function();
         default:
             throw std::invalid_argument("Unknown enclosure function argument layout");
     }
@@ -1070,6 +1072,8 @@ UpperIntervalType Enclosure::range_of(const EffectiveScalarMultivariateFunction&
                                       EnclosureFunctionArguments arguments) const {
     const auto map = argument_function(arguments,
                                        enclosure_has_parameter_arguments(arguments) ? constant_parameter_count() : 0u);
+    if (definitely(reduced_domain().is_empty()))
+        return UpperIntervalType(EmptyInterval{});
     auto bounds = apply(compose(g, map), reduced_domain());
     if (_state_direction_slabs.empty())
         return bounds;
@@ -1830,6 +1834,31 @@ const ValidatedVectorMultivariateFunctionPatch LabelledEnclosure::state_time_aux
     return this->Enclosure::state_time_auxiliary_function();
 }
 
+UpperIntervalType LabelledEnclosure::range_of(const RealExpression& expression) const {
+    const auto names = Ariadne::arguments(expression);
+    const auto contains_all = [&](const RealSpace& space) {
+        for (const auto& name: names)
+            if (!space.contains(RealVariable(name)))
+                return false;
+        return true;
+    };
+    const auto state = state_space();
+    if (contains_all(state))
+        return Enclosure::range_of(make_function(state, expression));
+    if (!state.contains(time_variable())) {
+        const auto state_time = join(state, time_variable());
+        if (contains_all(state_time))
+            return Enclosure::range_of(make_function(state_time, expression), EnclosureFunctionArguments::STATE_TIME);
+    }
+    const auto state_auxiliary = state_auxiliary_space();
+    if (contains_all(state_auxiliary))
+        return Enclosure::range_of(make_function(state_auxiliary, expression), EnclosureFunctionArguments::STATE_AUXILIARY);
+    const auto all = state_time_auxiliary_space();
+    if (!contains_all(all))
+        throw std::invalid_argument("Observable contains a variable not defined by the enclosure");
+    return Enclosure::range_of(make_function(all, expression), EnclosureFunctionArguments::STATE_TIME_AUXILIARY);
+}
+
 const RealSpace LabelledEnclosure::space() const {
     return this->state_time_auxiliary_space();
 }
@@ -1940,6 +1969,14 @@ const ListSet<LabelledSet<UpperBoxType>> ListSet<LabelledEnclosure>::bounding_bo
         boxes.adjoin(LabelledSet((*this)[i].state_space(), (*this)[i].euclidean_set().bounding_box()));
     }
     return boxes;
+}
+
+UpperIntervalType ListSet<LabelledEnclosure>::range_of(const EffectiveScalarMultivariateFunction& f, EnclosureFunctionArguments arguments) const {
+    return Ariadne::range_of(*this, f, arguments);
+}
+
+UpperIntervalType ListSet<LabelledEnclosure>::range_of(const RealExpression& expression) const {
+    return Ariadne::range_of(*this, expression);
 }
 
 ListSet<LabelledEnclosure>* ListSet<LabelledEnclosure>::clone() const {

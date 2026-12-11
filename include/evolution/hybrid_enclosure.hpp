@@ -303,6 +303,8 @@ class HybridEnclosure
     HybridUpperBoxType bounding_box() const;
     //! \brief Returns an over-approximation to the range of \a g over the set.
     UpperIntervalType range_of(const EffectiveScalarMultivariateFunction& g, EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) const;
+    /** @brief Validated range of a named expression in this location. */
+    UpperIntervalType range_of(const RealExpression&) const;
     //! \brief Tests whether the set is disjoint from the box \a hbx.
     ValidatedLowerKleenean separated(const HybridExactBox& hbx) const;
     //! \brief Tests whether the set is a subset of the interior of the box \a hbx.
@@ -388,6 +390,10 @@ class ListSet<HybridEnclosure>
     ListSet<HybridEnclosure::ContinuousStateSetType> operator[](const DiscreteLocation& loc) const;
     /** @brief Perform the specified evolution operation. */
     VariablesUpperBoxType bounding_box() const;
+    /** @brief Hull of ranges on the individual enclosures. */
+    UpperIntervalType range_of(const EffectiveScalarMultivariateFunction&, EnclosureFunctionArguments = EnclosureFunctionArguments::STATE) const;
+    /** @brief Hull of ranges, resolving observable names in each location. */
+    UpperIntervalType range_of(const RealExpression&) const;
     Void reduce() {
         for (auto& set: _list) {
             set.reduce();
@@ -422,6 +428,17 @@ class ListSet<HybridEnclosure>
   private:
     List<HybridEnclosure> _list;
 };
+
+/** @brief Validated range of a positional observable in one hybrid enclosure. */
+inline UpperIntervalType range_of(const HybridEnclosure& enclosure, const EffectiveScalarMultivariateFunction& f,
+                                  EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) {
+    return enclosure.range_of(f, arguments);
+}
+
+/** @brief Validated range of a named observable in one hybrid enclosure. */
+inline UpperIntervalType range_of(const HybridEnclosure& enclosure, const RealExpression& expression) {
+    return enclosure.range_of(expression);
+}
 
 } // namespace Ariadne
 

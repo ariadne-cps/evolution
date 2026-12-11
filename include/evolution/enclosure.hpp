@@ -103,7 +103,8 @@ enum class EnclosureFunctionArguments : std::uint8_t { STATE,
                                                        STATE_PARAMETERS,
                                                        STATE_TIME_PARAMETERS,
                                                        STATE_INPUTS,
-                                                       STATE_AUXILIARY };
+                                                       STATE_AUXILIARY,
+                                                       STATE_TIME_AUXILIARY };
 
 constexpr Bool enclosure_has_time_argument(EnclosureFunctionArguments arguments) {
     return arguments == EnclosureFunctionArguments::STATE_TIME || arguments == EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
@@ -525,6 +526,7 @@ Enclosure apply(const ValidatedVectorMultivariateFunction& function, const Enclo
 Enclosure unchecked_apply(const ValidatedVectorMultivariateFunctionPatch& function, const Enclosure& set);
 } // namespace Ariadne
 
+#include "symbolic/expression.hpp"
 #include "symbolic/space.hpp"
 
 #include "expression-set/expression_set.hpp"
@@ -579,6 +581,9 @@ class LabelledEnclosure
     /** @brief Return the requested evolution property. */
     const RealSpace space() const;
     const Enclosure& euclidean_set() const { return *this; }
+    using Enclosure::range_of;
+    /** @brief Validated range of a named state, time or auxiliary expression. */
+    UpperIntervalType range_of(const RealExpression&) const;
     /** @brief Perform the specified evolution operation. */
     Pair<LabelledEnclosure, LabelledEnclosure> split() const;
     /** @brief Perform the specified evolution operation. */
@@ -666,6 +671,10 @@ class ListSet<LabelledEnclosure> : public LabelledDrawable2dInterface {
     LabelledUpperBoxType bounding_box() const;
     /** @brief Perform the specified evolution operation. */
     const ListSet<LabelledSet<UpperBoxType>> bounding_boxes() const;
+    /** @brief Hull of validated ranges on the individual enclosures. */
+    UpperIntervalType range_of(const EffectiveScalarMultivariateFunction&, EnclosureFunctionArguments = EnclosureFunctionArguments::STATE) const;
+    /** @brief Hull of validated ranges, resolving names separately in each enclosure. */
+    UpperIntervalType range_of(const RealExpression&) const;
 
     /** @brief Perform the specified evolution operation. */
     virtual ListSet<LabelledEnclosure>* clone() const;
@@ -673,6 +682,45 @@ class ListSet<LabelledEnclosure> : public LabelledDrawable2dInterface {
     /** @brief Perform the specified evolution operation. */
     virtual Void draw(CanvasInterface&, const Variables2d&) const override;
 };
+
+/** @brief Validated observable range on a single Euclidean enclosure. */
+inline UpperIntervalType range_of(const Enclosure& enclosure, const EffectiveScalarMultivariateFunction& f,
+                                  EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) {
+    return enclosure.range_of(f, arguments);
+}
+
+/** @brief Validated observable range on a labelled enclosure. */
+inline UpperIntervalType range_of(const LabelledEnclosure& enclosure, const RealExpression& expression) {
+    return enclosure.range_of(expression);
+}
+
+/** @brief Hull of observable ranges on a list of enclosures; an empty list has empty range.
+ *  @details The generic ListSet is owned by Set, so this operation is also
+ *  provided as a free function rather than changing that dependency.
+ */
+template<class E>
+UpperIntervalType range_of(const ListSet<E>& enclosures, const EffectiveScalarMultivariateFunction& f,
+                           EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) {
+    UpperIntervalType result(EmptyInterval{});
+    for (const auto& enclosure: enclosures) {
+        const auto bounds = enclosure.range_of(f, arguments);
+        if (!definitely(bounds.is_empty()))
+            result = hull(result, bounds);
+    }
+    return result;
+}
+
+/** @brief Hull of named observable ranges on a list of labelled enclosures. */
+template<class E>
+UpperIntervalType range_of(const ListSet<E>& enclosures, const RealExpression& expression) {
+    UpperIntervalType result(EmptyInterval{});
+    for (const auto& enclosure: enclosures) {
+        const auto bounds = enclosure.range_of(expression);
+        if (!definitely(bounds.is_empty()))
+            result = hull(result, bounds);
+    }
+    return result;
+}
 
 } // namespace Ariadne
 

@@ -101,6 +101,9 @@ def test_ordinary_equation_consumers():
     assert orbit.final().size() > 0
     assert orbit.final()[0].state_set().dimension() == 1
     assert orbit.final()[0].state_auxiliary_set().dimension() == 2
+    assert orbit.final()[0].range_of(output - 2*x) is not None
+    assert orbit.final().range_of(output - 2*x) is not None
+    assert orbit.reach().range_of(x + 0) is not None
     for solver in (a.ExponentialSeriesIntegrator(tolerance=1e-6),
                    a.PosteriorTaylorIntegrator(tolerance=1e-6)):
         native = a.ContinuousTimeEvolver[a.ValidatedTag](equation, solver)
@@ -234,6 +237,8 @@ def test_hybrid_continuous_access():
     orbit = validated.orbit(box, termination, a.Semantics.UPPER)
     assert len(orbit.final()) > 0
     assert orbit.final()[0].location() == location
+    assert orbit.final()[0].range_of(x + 0) is not None
+    assert orbit.final().range_of(x + 0) is not None
 
     constraints = a.RealExpressionBoundedConstraintSet([(0 <= x) & (x <= 0)], [])
     bounded = a.HybridBoundedConstraintSet(location, constraints)

@@ -749,3 +749,12 @@ as part of Activity 18. General coverage work is delegated to Mistral;
 only regressions associated with newly implemented behavior are added
 here. No local build, apply-format, dependency updates or benchmarks.
 Functional CI must qualify this increment.
+
+### Activity 18 — Clock-only inclusion adapter fix
+
+The new hybrid full-step regression exposed an Integration assertion in
+ClockedTimedInclusion::evaluate when the physical parameter space is
+zero-dimensional. Integration commit 0f48f4c686f03d49b9e0ecd946adbe989c353e52 handles the empty
+parameter suffix without invoking the nonempty generator constructor.
+Update only the Integration gitlink; retain the regression unchanged.
+Functional CI must qualify this dependency update.

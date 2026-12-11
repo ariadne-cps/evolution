@@ -28,12 +28,14 @@
 
 #include "../src/continuous_integration.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/hybrid_enclosure.hpp"
 #include "function/function.hpp"
 #include "function/symbolic_function.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
 #include "integration/validated_integration_request.hpp"
 #include "integration/coordinated_integration_controller.hpp"
+#include "integration/symbolic_flow_step.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"
@@ -50,6 +52,56 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
     const StepSizeType h{0.125_x};
     TaylorPicardIntegrator integrator{StepMaximumError(1e-6)};
     EnclosureConfiguration config{integrator.function_factory()};
+
+    Void test_directional_enclosure_guard_ranges() {
+        // The carried symbolic state has an antisymmetric correlated error.
+        // Its physical Taylor materialization loses that correlation, but
+        // the independently integrated sum retains it.
+        using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
+        const ExactBoxType chart({{1.0_x, 1.125_x}, {0.0_x, 0.125_x}});
+        const FloatDP zero(0u, dp), radius(0.03125_x, dp);
+        Matrix<FloatDP> generators(2u, 1u, radius);
+        generators[1u][0u] = -radius;
+        const SymbolicRemainderPolicy policy(16u);
+        const SymbolicTaylorState state(
+            P::identity(chart, TrivialSweeper<FloatDP>(dp)),
+            SymbolicTaylorState::Remainder(Vector<FloatDP>(2u, zero), generators, Vector<FloatDP>(2u, zero)),
+            policy);
+        const auto x = EffectiveScalarMultivariateFunction::coordinate(2u, 0u);
+        const auto y = EffectiveScalarMultivariateFunction::coordinate(2u, 1u);
+        const auto guard = x + y - Real(1.28125_x);
+        const EffectiveVectorMultivariateFunction field({-x, x});
+        TaylorSeriesIntegrator solver(step_maximum_error = 1e-6, order = 8);
+        solver.set_remainder_policy(policy);
+        solver.set_directional_directions(Matrix<FloatDPBounds>(1u, 2u, FloatDPBounds(1u, dp)));
+        Enclosure source(chart, ValidatedVectorMultivariateFunctionPatch(state.materialize()),
+                         EnclosureConfiguration(solver.function_factory()));
+        const UpperBoxType bound({{-2, 2}, {-2, 2}});
+        const auto step = solver.step(ValidatedIntegrationRequest(field, state, h, bound, StepSizeType(0u)));
+        ARIADNE_TESTING_REQUIRE(step.directional_continuations().size() == 1u);
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto applied = apply_integration_step(source, step, IntegrationStepCoordinates::PARAMETERS, semantics);
+            const auto check = [&](const Enclosure& enclosure) {
+                ARIADNE_TESTING_EXPECT_EQUAL(enclosure.number_of_certified_state_directions(), 1u);
+                const auto ordinary = apply(compose(guard, enclosure.state_function()), enclosure.reduced_domain());
+                const auto refined = enclosure.range_of(guard);
+                ARIADNE_TESTING_PROVE(ordinary.upper_bound() > 0);
+                ARIADNE_TESTING_PROVE(refined.upper_bound() < 0);
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(-0.28125_x, -0.03125_x, dp), cast_singleton(refined)));
+                const HybridEnclosure hybrid(DiscreteLocation(1), RealSpace({RealVariable("x"), RealVariable("y")}), enclosure);
+                const auto hybrid_range = hybrid.range_of(guard);
+                ARIADNE_TESTING_PROVE(hybrid_range.upper_bound() < 0);
+            };
+            for (const auto& reach: applied.reach)
+                check(reach);
+            check(applied.evolved);
+            auto reset = applied.evolved;
+            reset.apply_map(EffectiveVectorMultivariateFunction({x + 1, y}));
+            ARIADNE_TESTING_EXPECT_EQUAL(reset.number_of_certified_state_directions(), 0u);
+            ARIADNE_TESTING_PROVE(reset.range_of(guard).lower_bound() > 0);
+            ARIADNE_TESTING_EXPECT_EQUAL(source.number_of_certified_state_directions(), 0u);
+        }
+    }
 
     Void test_reconditioned_source_map_retains_exposed_directions() {
         using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
@@ -479,6 +531,7 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_continuous_integration");
+    ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_directional_enclosure_guard_ranges);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_reconditioned_source_map_retains_exposed_directions);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_multipatch_reach_keeps_local_intervals_and_independent_inputs);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_box_only_inclusion_continuation_uses_outer_enclosures);

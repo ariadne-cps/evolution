@@ -320,8 +320,10 @@ AppliedIntegrationStep apply_step(const Enclosure& initial, const ValidatedInteg
         }
     }
     AppliedIntegrationStep result{{}, initial, boxes};
-    for (const auto& patch: step.reach_models()) {
-        result.reach.append(apply_reach_model(initial, patch, step, coordinates, argument_map));
+    for (SizeType i = 0u; i != step.reach_models().size(); ++i) {
+        auto reach = apply_reach_model(initial, step.reach_models()[i], step, coordinates, argument_map);
+        retain_directional_bounds(reach, step, i);
+        result.reach.append(std::move(reach));
     }
     if (!step.has_reach_models()) {
         result.reach.append(apply_box(initial, step.reach(), step.time_step(), true));
@@ -329,9 +331,51 @@ AppliedIntegrationStep apply_step(const Enclosure& initial, const ValidatedInteg
     result.evolved = step.has_evolve_model()
                        ? apply_endpoint_model(initial, step, coordinates, argument_map)
                        : apply_box(initial, step.evolve(), step.time_step(), false);
+    if (step.has_evolve_model())
+        retain_directional_bounds(result.evolved, step, std::nullopt);
     return result;
 }
+
+void attach_observable_range(Enclosure& enclosure, const DirectionalContinuation& observable,
+                             const UpperIntervalType& bounds) {
+    if (observable.direction.row_size() != 1u ||
+        observable.direction.column_size() != enclosure.state_dimension())
+        throw std::invalid_argument("Invalid directional observable dimension");
+    Vector<FloatDPBounds> direction(enclosure.state_dimension(), FloatDPBounds(0u, dp));
+    for (SizeType i = 0u; i != direction.size(); ++i)
+        direction[i] = observable.direction[0u][i];
+    enclosure.add_certified_state_direction(direction, bounds);
+}
 } // namespace
+
+Void retain_directional_bounds(Enclosure& enclosure, const ValidatedIntegrationStep& step,
+                               std::optional<SizeType> slab) {
+    for (const auto& observable: step.directional_continuations()) {
+        if (observable.reach_models.size() != step.reach_models().size() ||
+            (slab && *slab >= observable.reach_models.size()))
+            throw std::invalid_argument("Directional observable and physical slab partitions disagree");
+        const auto& model = slab ? observable.reach_models[*slab] : observable.evolve_model;
+        const auto& physical = slab ? step.reach_models()[*slab] : step.evolve_model();
+        if (model.domain() != physical.domain())
+            throw std::invalid_argument("Directional observable and physical certificate charts disagree");
+        attach_observable_range(enclosure, observable, model.range());
+    }
+}
+
+Void retain_directional_reach_hull(Enclosure& enclosure, const ValidatedIntegrationStep& step) {
+    for (const auto& observable: step.directional_continuations()) {
+        if (observable.reach_models.empty() ||
+            observable.reach_models.size() != step.reach_models().size())
+            throw std::invalid_argument("Directional observable and physical slab partitions disagree");
+        UpperIntervalType bounds = observable.reach_models.front().range();
+        for (SizeType i = 0u; i != observable.reach_models.size(); ++i) {
+            if (observable.reach_models[i].domain() != step.reach_models()[i].domain())
+                throw std::invalid_argument("Directional observable and physical certificate charts disagree");
+            bounds = hull(bounds, observable.reach_models[i].range());
+        }
+        attach_observable_range(enclosure, observable, bounds);
+    }
+}
 
 ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion& inclusion, const Enclosure& current,

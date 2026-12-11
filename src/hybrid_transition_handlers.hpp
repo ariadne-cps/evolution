@@ -33,6 +33,8 @@
 
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 
+namespace Ariadne { class ValidatedIntegrationStep; }
+
 namespace Ariadne::EvolutionDetail {
 
 /** @brief Event policy independent of crossing geometry and numerical solver. */
@@ -197,6 +199,7 @@ struct HybridEquationGuardChart {
     const ValidatedVectorMultivariateFunctionPatch& physical_flow;
     const ValidatedVectorMultivariateFunctionPatch& initial_arguments;
     bool carried = false; //!< Maps already parameterized on the prepared source enclosure.
+    const ValidatedIntegrationStep* native_step = nullptr; //!< Original numerical certificate, including derived windows.
 };
 
 /** @brief Borrowed immutable numerical data; no workload or backend is owned. */

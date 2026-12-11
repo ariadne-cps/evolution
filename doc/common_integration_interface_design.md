@@ -882,3 +882,35 @@ original source coordinate and all chart, clock, parameter, dwell and
 analytic enclosure assertions. This is a test-domain correction, not a
 numerical defect or tolerance change. No source or dependency changes;
 functional CI pending.
+
+## 2026-12-11 — Consume directional certificates in geometric range queries
+
+The sample correction e4ac351 passed Ubuntu and macOS; other functional
+workflows were still running at preparation. Retain independently certified
+physical linear observable ranges on the corresponding enclosure. Require
+singleton finite coefficients; non-singleton directions are conservatively
+ignored. Each original reach slab uses its own range and the full endpoint
+its independent certificate. Derived hybrid equation windows and shortened
+endpoints use the hull of the native reach certificates, never a later
+endpoint bound. At the final full window the independent endpoint is valid.
+No coordinate is added and the physical state function is unchanged.
+
+Refine an enclosure predicate by intersecting the ordinary carried range
+with the directional bound plus a rigorously evaluated residual on the
+physical argument box (also the opposite sign). Thus affine aligned guards
+benefit from the independently certified correlation; nonlinear and clocked
+predicates retain their residual terms. Axis-aligned unit directions refine
+Cartesian component bounds. Other enclosure representations remain outer
+approximations. Copying/restricting the same physical set may retain bounds;
+state replacement, reconditioning and recombination discard them unless a
+new numerical certificate is attached. Hybrid range queries and existing
+whole-source guard checks use this evidence; no change to guard admission,
+LOWER witness obligations, timing or default solver policies. The ordinary
+range remains available if extra residual evaluation fails.
+
+Regression: a native symbolic equation with antisymmetric carried error
+conserves x+y. Require both reach and endpoint to exclude a guard whose
+ordinary physical map range straddles zero, in both semantics; verify the
+analytic range and that a reset invalidates the old directional certificate.
+No change to Function, Integration or gitlinks; no apply-format, coverage
+campaign or local build. CI qualification remains required.

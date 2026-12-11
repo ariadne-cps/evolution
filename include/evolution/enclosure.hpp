@@ -142,6 +142,13 @@ class Enclosure
     EnclosureFunctionArguments _auxiliary_arguments = EnclosureFunctionArguments::STATE;
     SizeType _auxiliary_parameter_count = 0u;
     ValidatedVectorMultivariateFunctionPatch _state_function;
+    // Independent outer bounds for exact physical linear observables.
+    // These are certificates, not new state or parameter coordinates.
+    struct StateDirectionSlab {
+        Vector<FloatDPBounds> direction;
+        UpperIntervalType bounds;
+    };
+    std::vector<StateDirectionSlab> _state_direction_slabs;
     ValidatedScalarMultivariateFunctionPatch _time_function;
     ValidatedScalarMultivariateFunctionPatch _dwell_time_function;
     struct ConstantParameterBinding {
@@ -369,6 +376,17 @@ class Enclosure
     DimensionType state_dimension() const;
     //! \brief The number of parameters i.e. the dimension of the parameter domain.
     SizeType number_of_parameters() const;
+    //! \brief Retain an independently certified bound for an exact physical linear observable.
+    //! \details The caller must certify the bound for every represented trajectory.
+    //! It refines range queries but does not replace the state map or add a chart axis.
+    //! Non-singleton directions or unbounded evidence are ignored.
+    Void add_certified_state_direction(const Vector<FloatDPBounds>& direction, const UpperIntervalType& bounds);
+    //! \brief Number of retained physical directional slabs.
+    SizeType number_of_certified_state_directions() const { return _state_direction_slabs.size(); }
+    //! \brief Evaluate a state/clock/parameter predicate using available directional evidence.
+    UpperIntervalType range_of(const EffectiveScalarMultivariateFunction&,
+                               EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) const;
+
     //! \brief A bounding box for the set.
     UpperBoxType bounding_box() const;
     //! \brief A point in the image of the <em>unconstrained</em> parameter domain.

@@ -207,9 +207,7 @@ UpperBoxType
 
 UpperIntervalType
     HybridEnclosure::range_of(const EffectiveScalarMultivariateFunction& g, EnclosureFunctionArguments arguments) const {
-    return apply(compose(g, this->_set.argument_function(arguments,
-                                                         enclosure_has_parameter_arguments(arguments) ? this->_set.constant_parameter_count() : 0u)),
-                 this->_set.reduced_domain());
+    return this->_set.range_of(g, arguments);
 }
 
 UpperIntervalType

@@ -174,6 +174,17 @@ struct AppliedIntegrationStep {
     bool used_box_enclosure = false;
 };
 
+/** @brief Attach physical observable bounds from one certified reach slab.
+ * A null slab index selects the independently certified endpoint.
+ * Only call for an enclosure obtained from that certificate or a restriction.
+ */
+Void retain_directional_bounds(Enclosure&, const ValidatedIntegrationStep&, std::optional<SizeType> slab);
+
+/** @brief Retain the union of native reach ranges on a derived equation window.
+ * Such windows may have abstracted or rebased the native parameter charts.
+ */
+Void retain_directional_reach_hull(Enclosure&, const ValidatedIntegrationStep&);
+
 /** @brief Apply a validated step without mutating the source enclosure.
  *  Preserves available structure, constraints, outputs, time and fixed parameters.
  *  New input coordinates are appended independently for reach and endpoint.

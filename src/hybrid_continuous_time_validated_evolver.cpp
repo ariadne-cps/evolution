@@ -705,6 +705,8 @@ Set<DiscreteEvent> HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_activ
         const auto duration = this->function_factory().create_constant(
             starting_set.parameter_domain(), flow.domain()[flow.argument_size() - 1u].upper_bound());
         continuous.apply_parameter_reach_step(chart->physical_flow, duration, chart->initial_arguments);
+        if (chart->native_step != nullptr)
+            EvolutionDetail::retain_directional_reach_hull(continuous, *chart->native_step);
         reach_set.replace_continuous_set(continuous);
     } else {
         reach_set.apply_full_reach_step(flow);
@@ -1100,7 +1102,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
         if (!carried && !clocked && (!subset(integration_domain, flow_model.space_domain()) ||
                          !subset(integration_domain, window.evolve_model().domain())))
             throw std::invalid_argument("Hybrid equation maps do not cover the autonomous integration domain");
-        const EvolutionDetail::HybridEquationGuardChart chart{physical, arguments, static_cast<bool>(carried)};
+        const EvolutionDetail::HybridEquationGuardChart chart{physical, arguments, static_cast<bool>(carried), &step};
         const bool use_chart = clocked || static_cast<bool>(carried);
         LOGGING_PRINTLN_AT(1, "flow_model.domain()=" << flow_model.domain() << " flow_model.range()=" << flow_model.range());
 
@@ -1405,8 +1407,9 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     const auto elapsed = timing_data.parameter_dependent_evolution_time.range();
     const FloatDP full_duration(step.time_step(), dp);
     const bool unrestricted_clocked_lower = chart && semantics == Semantics::LOWER && crossings.empty();
-    if ((semantics == Semantics::UPPER || unrestricted_clocked_lower) &&
-        elapsed.lower_bound().raw() == full_duration && elapsed.upper_bound().raw() == full_duration) {
+    const bool independent_endpoint = (semantics == Semantics::UPPER || unrestricted_clocked_lower) &&
+        elapsed.lower_bound().raw() == full_duration && elapsed.upper_bound().raw() == full_duration;
+    if (independent_endpoint) {
         // At the certified endpoint use its independent map, rather than a
         // slice of a possibly wider tube. With no crossings, the same
         // endpoint transports the clocked LOWER witness without filtering.
@@ -1436,6 +1439,23 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
             _apply_reach_step(reach_sets.front(), flow, timing_data);
             _apply_evolve_step(evolve_sets.front(), flow, timing_data);
         }
+    }
+
+    // A derived window or a shortened endpoint has no independent native
+    // directional endpoint of its own. Use the original reach hull, except
+    // at the final full window where the original endpoint is certified.
+    // Direct full steps already attached their precise slab/endpoint bounds.
+    if (chart && chart->native_step != nullptr &&
+        (!independent_endpoint || chart->native_step != &step)) {
+        auto reach = reach_sets.front().continuous_set();
+        EvolutionDetail::retain_directional_reach_hull(reach, *chart->native_step);
+        reach_sets.front().replace_continuous_set(reach);
+        auto evolved = evolve_sets.front().continuous_set();
+        if (independent_endpoint && !internal_window)
+            EvolutionDetail::retain_directional_bounds(evolved, *chart->native_step, std::nullopt);
+        else
+            EvolutionDetail::retain_directional_reach_hull(evolved, *chart->native_step);
+        evolve_sets.front().replace_continuous_set(evolved);
     }
 
     // This one continuous computation can publish several outputs or successors.

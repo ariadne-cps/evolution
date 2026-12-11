@@ -667,3 +667,14 @@ with definitely(), consistently with existing certified domain checks.
 The dimension rejection, exact carried-prefix equality, local argument
 coverage and all regression expectations are unchanged. No local build,
 dependency or format changes.
+
+The 042c594 arm64 Debug compilation rejects arithmetic on ExactDouble
+literals in the correlated-clock regression: the two expressions have
+ApproximateDouble type, which is not an ExactIntervalType endpoint.
+Use exact hexadecimal literals 0x1.7ff8p-3_x and 0x1.8008p-3_x, equal to
+3/16 minus and plus 2^-16 respectively. The same certified containment
+and tolerance are tested. In the same commit, update ss/int from
+1d5fcc897bdf0a3aa39b884b204966a08e670fda to
+75308ba4b03c0e1c4cfeefc380ecd255f469fcfb (Integration directional-slabs
+HEAD, Apply format), as requested. No other dependency changes, local
+compilation or apply-format in Evolution.

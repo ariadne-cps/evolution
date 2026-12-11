@@ -622,30 +622,51 @@ List<ValidatedIntegrationStep> equation_step_windows(
     const SizeType m = original_arguments.result_size();
     const auto argument_bounds = cast_exact_box(UpperBoxType(original_arguments.range()));
     const auto& endpoint = step.evolve_model();
+    if (carried ? m != source_domain.dimension()
+                : m != initial.state_dimension() + step.constant_parameter_domain().dimension())
+        throw std::invalid_argument("Hybrid equation windows have incompatible original arguments");
     const auto compatible = [&](const ExactBoxType& domain) {
-        return carried ? domain == source_domain : subset(argument_bounds, domain);
+        if (domain.dimension() < m)
+            return false;
+        const ExactBoxType prefix(project(domain, range(0u, m)));
+        return carried ? prefix == source_domain : subset(argument_bounds, prefix);
     };
-    if (endpoint.argument_size() != m || endpoint.result_size() != initial.state_dimension() ||
-        !compatible(endpoint.domain()))
+    // These are numerical uncertainty axes of a single-valued equation,
+    // not additional physical inputs. Enclose their entire contribution
+    // pointwise on the original chart. A suffix from another slab or the
+    // endpoint has no certified coordinate-wise relationship to this one.
+    const auto abstract_suffix = [&](ValidatedVectorMultivariateFunctionPatch patch, bool has_time) {
+        const SizeType nt = has_time ? 1u : 0u;
+        while (patch.argument_size() > m + nt) {
+            const SizeType axis = patch.argument_size() - 1u - nt;
+            const auto interval = patch.domain()[axis];
+            patch = partial_evaluate(patch, axis,
+                                     FloatDPBounds(interval.lower_bound(), interval.upper_bound()));
+        }
+        return patch;
+    };
+    if (endpoint.result_size() != initial.state_dimension() || !compatible(endpoint.domain()))
         throw std::invalid_argument("Hybrid equation endpoint has incompatible original coordinates");
-    const auto original_endpoint = carried ? endpoint : compose(cast_unrestricted(endpoint), original_arguments);
+    const auto bounded_endpoint = abstract_suffix(endpoint, false);
+    const auto original_endpoint = carried ? bounded_endpoint : compose(cast_unrestricted(bounded_endpoint), original_arguments);
     List<ValidatedIntegrationStep> windows;
     StepSizeType covered(0u);
     for (const auto& tube: step.reach_models()) {
         if (*step.reach_time_index() >= tube.argument_size() ||
-            tube.argument_size() != m + 1u || tube.result_size() != initial.state_dimension())
+            tube.argument_size() < m + 1u || tube.result_size() != initial.state_dimension())
             throw std::invalid_argument("Hybrid equation slab has incompatible original coordinates");
-        const auto flow = local_reach(initial, tube, *step.reach_time_index(),
-                                      step.initial_time() - step.reach_time_offset());
-        const auto space = ExactBoxType(project(flow.domain(), range(0u, m)));
+        const auto native_flow = local_reach(initial, tube, *step.reach_time_index(),
+                                             step.initial_time() - step.reach_time_offset());
+        const auto space = ExactBoxType(project(native_flow.domain(), range(0u, native_flow.argument_size() - 1u)));
         if (!compatible(space))
             throw std::invalid_argument("Hybrid equation slab does not cover the original argument chart");
-        const auto interval = flow.domain()[m];
+        const auto interval = native_flow.domain()[native_flow.argument_size() - 1u];
         const StepSizeType lower(interval.lower_bound()), upper(interval.upper_bound());
         if (upper <= covered)
             continue; // An overlapping or point slab adds no positive-duration window.
         if (lower > covered || upper > step.time_step())
             throw std::invalid_argument("Hybrid equation windows do not cover the certified duration");
+        const auto flow = abstract_suffix(native_flow, true);
         const auto duration = upper - covered;
         const ExactIntervalType local_time(0u, duration);
         const auto domain = product(source_domain, local_time);

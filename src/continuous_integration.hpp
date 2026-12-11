@@ -121,11 +121,17 @@ ValidatedVectorMultivariateFunctionPatch carried_equation_reach(
     const Enclosure&, const ValidatedIntegrationStep&, const Dyadic& maximum_step);
 
 /** @brief Partition a structured equation certificate into chronological processing windows.
- *  Each window is a view on the original source parameter chart, with a rebased
- *  local time. No integration is performed. Overlap is consumed only once.
- *  Intermediate endpoints are reach sections; the last uses the independent
- *  numerical endpoint. Local numerical charts are composed with the ORIGINAL
- *  arguments, never the state of a previously processed window.
+ *  Each local chart must cover the original numerical arguments; a carried
+ *  chart must retain the exact original parameter-domain prefix.
+ *  A single-valued equation has no independent physical input beyond these
+ *  arguments. Additional numerical uncertainty coordinates are enclosed
+ *  by interval substitution over their entire individual domains, not
+ *  identified across slabs or treated as freely selectable trajectories.
+ *  Every window retains the original source chart and rebases local time.
+ *  Overlap is consumed only once, since each slab encloses the same complete
+ *  deterministic flow on its interval. Intermediate endpoints are reach
+ *  sections; the last uses the independent numerical endpoint. No integration
+ *  or mutation of the native certificate is performed.
  */
 List<ValidatedIntegrationStep> equation_step_windows(
     const Enclosure&, const ValidatedIntegrationStep&,

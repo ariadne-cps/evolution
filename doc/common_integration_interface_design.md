@@ -623,3 +623,39 @@ preserve the exact ordering assertions and the new recombination regression.
 No production changes, local build or format. Review the full translation
 unit for identifier conflicts when introducing new headers in subsequent
 aggregated regression increments.
+
+
+## 2026-12-11 — Aggregated equation multipatch chart and timing completion
+
+The c62ef87 macOS and Ubuntu workflows passed, including the actual tree
+recombination regression; remaining functional jobs were still running.
+Generalize the structured deterministic equation consumer: retain the
+original argument prefix, permit different full-source local domains and
+independent suffix dimensions, normalize numerical time offsets and axis
+positions, and use validated interval substitution over the entire domain
+of each additional numerical uncertainty coordinate. The extra axes do not
+represent physical controls of an equation or certified correlations
+between different slab representations; selecting their midpoint or
+identifying their values across slabs would be unjustified. The native
+certificate is unchanged, and the original source coordinates, constraints,
+clock, dwell and fixed parameters remain correlated. The independent
+endpoint is transformed separately. This deterministic-equation adapter
+must not be used to marginalize actual inclusion input trajectories. A
+slab which does not cover the original arguments remains an invalid
+certificate for this consumer; overlapping full-source slabs (including
+equal starts and point sections) can be processed once by uniqueness of
+the equation flow. Structured maps with missing endpoints remain rejected.
+
+Restore the ordinary geometric creep and unwind decisions within each
+window. Transfer internal guard constraints only on a full fixed-duration
+advance; any genuine shortened continuation becomes an ordinary numerical
+checkpoint and discards the unused native tail. Do not attach the original
+controller history to a different endpoint domain. Correct the no-creep
+horizon classification for a positive remaining interval straddling a full
+step. Add one aggregated set of regressions: heterogeneous original domains
+and independent suffixes, nonzero time offset, point and nested overlaps,
+endpoint independence, correlated clocks/constraints/auxiliaries, previously
+rejected redundant suffix, invalid uncovered source, exact internal-boundary
+urgent contact and true clock creep before a subsequent slab. Preserve
+previous coverage and expectations. No dependency changes, apply-format or
+local build. CI must validate the aggregate.

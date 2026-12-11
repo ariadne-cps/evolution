@@ -993,11 +993,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                 starting_set.state_function()};
     }();
     const auto& step = numerical.step;
-    // Preserve the original autonomous producer's stronger layout
-    // contract; only the clocked numerical producer needs normalization.
-    if (!coordinated && !clocked && (step.has_explicit_time() || step.constant_parameter_domain().dimension() != 0u ||
-                     step.initial_time() != StepSizeType(0u) || step.reach_time_offset() != StepSizeType(0u) ||
-                     step.reach_time_index() != std::optional<SizeType>(dimension)))
+    // The field's declared conditioning layout must agree with the
+    // producer. Numerical time origins and time-axis positions are
+    // representation details normalized by the common chart adapter.
+    if (!coordinated && !clocked && (step.has_explicit_time() || step.constant_parameter_domain().dimension() != 0u))
         throw std::invalid_argument("Hybrid event analysis requires an autonomous local state flow");
     if (!coordinated && clocked && (!step.has_explicit_time() || step.constant_parameter_domain().dimension() != parameter_count + 1u))
         throw std::invalid_argument("Hybrid event analysis requires the original clock and parameter conditioning coordinates");
@@ -1018,6 +1017,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
     // The geometric consumer is independent of the numerical producer.
     // A window already on the source parameters uses the very same chart
     // as coordinated continuation, even on the ordinary integrator path.
+    struct WindowConsumption {
+        bool unfiltered_full_step;
+        bool advance_window;
+    };
     const auto consume = [&](const HybridEnclosure& source, const ValidatedIntegrationStep& window,
                              const ValidatedVectorMultivariateFunctionPatch& arguments,
                              const StepSizeType& window_cap, bool carried, bool internal_window,
@@ -1077,27 +1080,37 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                                          Real(final_time), flow_model, crossings, transitions, source, physical,
                                          arguments, source_chart,
                                          dynamic, guard_functions, this->function_factory(), *this->_solver_ptr,
-                                         ALLOW_CREEP && !internal_window, ALLOW_UNWIND && !internal_window)
+                                         ALLOW_CREEP, ALLOW_UNWIND)
                                    : this->_estimate_timing(active_events, Real(final_time), flow_model, crossings, transitions, source);
         LOGGING_PRINTLN_AT(1, "timing_data: " << timing_data);
 
-        // Apply the time window
+        // A genuine geometric shortening (including clock creep/unwind)
+        // cannot advance to the next native slab's fixed origin. Publish
+        // its ordinary checkpoint and discard the unused certificate tail.
+        const auto elapsed = timing_data.parameter_dependent_evolution_time.range();
+        const FloatDP full(window.time_step(), dp);
+        const bool full_duration = elapsed.lower_bound().raw() == full && elapsed.upper_bound().raw() == full;
+        const bool advance_window = internal_window && full_duration &&
+                                    timing_data.finishing_kind != FinishingKind::AT_FINAL_TIME;
         if (use_chart)
             this->_apply_evolution_step(source, window, flow_model, timing_data, crossings,
-                                        dynamic, transitions, semantics, publication, &chart, internal_window);
+                                        dynamic, transitions, semantics, publication, &chart, advance_window);
         else
             this->_apply_evolution_step(source, window, flow_model, timing_data, crossings,
                                         dynamic, transitions, semantics, publication);
-        const auto elapsed = timing_data.parameter_dependent_evolution_time.range();
-        const FloatDP full(window.time_step(), dp);
-        return no_crossings && timing_data.finishing_kind == FinishingKind::BEFORE_FINAL_TIME &&
-               elapsed.lower_bound().raw() == full && elapsed.upper_bound().raw() == full;
+        return WindowConsumption{
+            no_crossings && timing_data.finishing_kind == FinishingKind::BEFORE_FINAL_TIME && full_duration,
+            advance_window};
     };
 
     bool unfiltered_full_step = false;
-    if (step.reach_models().size() == 1u) {
+    const auto argument_count = numerical.arguments.result_size();
+    const bool simple_chart = step.reach_models().size() == 1u && step.has_evolve_model() &&
+                              step.reach_models().front().argument_size() == argument_count + 1u &&
+                              step.evolve_model().argument_size() == argument_count;
+    if (simple_chart) {
         unfiltered_full_step = consume(starting_set, step, numerical.arguments, maximum_step,
-                                       static_cast<bool>(coordinated), false, result);
+                                       static_cast<bool>(coordinated), false, result).unfiltered_full_step;
     } else {
         const auto windows = EvolutionDetail::equation_step_windows(
             starting_set.continuous_set(), step, numerical.arguments, maximum_step, static_cast<bool>(coordinated));
@@ -1115,15 +1128,15 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
             for (const auto& source: pending) {
                 HybridEvolutionStepResult publication;
                 const auto arguments = this->function_factory().create_identity(source.parameter_domain());
-                const bool full = consume(source, window, arguments, window.time_step(),
-                                          true, internal_window, publication);
-                unfiltered_full_step = unfiltered_full_step && full;
+                const auto consumed = consume(source, window, arguments, window.time_step(),
+                                              true, internal_window, publication);
+                unfiltered_full_step = unfiltered_full_step && consumed.unfiltered_full_step;
                 processed = std::max(processed, publication.continuous_evolution_time);
                 // LOWER may not select a witness from an uncertain filtered
                 // prefix. Reuse the existing whole-tube flow certificate
                 // before transferring an internally guarded continuation.
                 bool prefix_certified = true;
-                if (internal_window && semantics == Semantics::LOWER && !full) {
+                if (consumed.advance_window && semantics == Semantics::LOWER && !consumed.unfiltered_full_step) {
                     const auto applied = EvolutionDetail::apply_integration_step(
                         source.continuous_set(), window, EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
                     prefix_certified = EvolutionDetail::lower_flow_step_certified(source, applied, transitions) &&
@@ -1132,7 +1145,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                 for (auto& contribution: publication.contributions)
                     completed.contributions.push_back(std::move(contribution));
                 for (auto& successor: publication.successors) {
-                    if (internal_window && successor.kind == HybridEvolutionSuccessorKind::CONTINUATION) {
+                    if (consumed.advance_window && successor.kind == HybridEvolutionSuccessorKind::CONTINUATION) {
                         if (prefix_certified)
                             next.append(std::move(successor.work.enclosure));
                     } else {
@@ -1158,7 +1171,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
             const auto native_step = std::make_shared<ValidatedIntegrationStep>(step);
             for (auto& successor: result.successors) {
                 if (successor.kind == HybridEvolutionSuccessorKind::CONTINUATION &&
-                    successor.work.enclosure.parameter_domain() == starting_set.parameter_domain()) {
+                    successor.work.enclosure.parameter_domain() == starting_set.parameter_domain() &&
+                    step.evolve_model().domain() == successor.work.enclosure.parameter_domain()) {
                     successor.work.previous_carried_step = native_step;
                     successor.work.controller = controller;
                 }

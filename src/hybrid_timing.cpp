@@ -109,10 +109,14 @@ ValidatedScalarMultivariateFunctionPatch select_temporal_evolution(
             sf = hlf(sf);
         }
         temporal_evolution_time = FloatDPBounds(sf) * (final_time_bounds - time_identity);
-    } else { // remaining_time_range.lower_bound()>step_size)
-        // As far as timing goes, perform the evolution over a full time step
+    } else {
+        // With creep disabled a full step may straddle the closed horizon
+        // even though all starting times precede it. Preserve its terminal
+        // slice instead of silently classifying that step as before it.
         result.step_kind = StepKind::CONSTANT_EVOLUTION_TIME;
-        result.finishing_kind = FinishingKind::BEFORE_FINAL_TIME;
+        result.finishing_kind = possibly(remaining_time_range.lower_bound() <= step_size)
+                                    ? FinishingKind::STRADDLE_FINAL_TIME
+                                    : FinishingKind::BEFORE_FINAL_TIME;
         temporal_evolution_time = result.step_size;
     }
 

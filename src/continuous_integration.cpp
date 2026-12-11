@@ -33,9 +33,12 @@
 
 #include "evolution_time.hpp"
 #include "function/function.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
+#include "integration/multifunction_integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/symbolic_flow_step.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "system/odai.hpp"
 
 namespace Ariadne::EvolutionDetail {
@@ -54,6 +57,25 @@ EffectiveVectorMultivariateFunction prepare_equation_field(const EffectiveVector
 }
 
 namespace {
+
+// Use the original field with a time argument that is ignored. This is
+// an argument adapter, not a synthetic dynamical-system state.
+EffectiveVectorMultivariateFunction with_ignored_clock(
+    const EffectiveVectorMultivariateFunction& field, SizeType n) {
+    const auto coordinates = EffectiveScalarMultivariateFunction::coordinates(field.argument_size() + 1u);
+    List<EffectiveScalarMultivariateFunction> arguments;
+    for (SizeType i = 0u; i != field.argument_size(); ++i)
+        arguments.append(coordinates[i < n ? i : i + 1u]);
+    return compose(field, EffectiveVectorMultivariateFunction(arguments));
+}
+
+void pad_inclusion_bound(UpperBoxType& bound) {
+    for (SizeType i = 0u; i != bound.dimension(); ++i) {
+        const FloatDPUpperBound padding = cast_positive(mag(bound[i]) + FloatDPUpperBound(1u, dp)) *
+                                          cast_positive(FloatDPUpperBound(0x1p-40_x, dp));
+        bound[i] = widen(bound[i], padding);
+    }
+}
 
 ValidatedIntegrationStep at_autonomous_time(const ValidatedIntegrationStep& step, const StepSizeType& time) {
     // Autonomous fields are time-translation invariant. Keep the numerical
@@ -99,7 +121,7 @@ ValidatedIntegrationStep inclusion_step_impl(
     const ValidatedVectorMultivariateFunctionPatch& parameters,
     const StepSizeType& time, const StepSizeType& maximum_step,
     const SelectedParametricMultifunctionIntegrator* selected,
-    const FirstOrderMultifunctionIntegrator* boxes) {
+    const TaylorMultifunctionIntegrator* taylor) {
     const auto initial = hull(cast_exact_box(current.bounding_box()),
                               cast_exact_box(UpperBoxType(current.state_function().range())));
     if (parameters.domain() != current.parameter_domain() ||
@@ -110,7 +132,7 @@ ValidatedIntegrationStep inclusion_step_impl(
         if (selected) {
             return selected->step(request);
         }
-        return boxes->step(request);
+        return taylor->step(request);
     };
     if (!inclusion.has_input_function()) {
         const ValidatedIntervalTaylorBoxMultifunctionDP field(inclusion.interval_taylor_multifunction());
@@ -126,23 +148,12 @@ ValidatedIntegrationStep inclusion_step_impl(
                      : bounder.compute(inclusion.function(), initial, uncertain_arguments, suggest(maximum_step));
     // Refinement can make Euler's bound coincide with the tube. The chosen
     // inclusion solver still verifies strict containment on this padded box.
-    for (SizeType i = 0u; i != bounded.second.dimension(); ++i) {
-        const FloatDPUpperBound padding = cast_positive(mag(bounded.second[i]) + FloatDPUpperBound(1u, dp)) *
-                                          cast_positive(FloatDPUpperBound(0x1p-40_x, dp));
-        bounded.second[i] = widen(bounded.second[i], padding);
-    }
+    pad_inclusion_bound(bounded.second);
     // The timed box capability also accepts a zero-dimensional input domain.
     if (inclusion.has_explicit_time() || np != 0u || inclusion.number_of_inputs() == 0u) {
-        auto function = inclusion.function();
-        if (!inclusion.has_explicit_time()) {
-            const SizeType n = inclusion.dimension();
-            const auto coordinates = EffectiveScalarMultivariateFunction::coordinates(function.argument_size() + 1u);
-            List<EffectiveScalarMultivariateFunction> arguments;
-            for (SizeType i = 0u; i != function.argument_size(); ++i) {
-                arguments.append(coordinates[i < n ? i : i + 1u]);
-            }
-            function = compose(function, EffectiveVectorMultivariateFunction(arguments));
-        }
+        const auto function = inclusion.has_explicit_time()
+                                ? inclusion.function()
+                                : with_ignored_clock(inclusion.function(), inclusion.dimension());
         const ValidatedTimedInputFieldBoxAdapterDP field(
             function, cast_exact_box(bounded.second), IntervalDomainType(time, time + bounded.first),
             parameter_domain, inclusion.inputs());
@@ -309,8 +320,10 @@ AppliedIntegrationStep apply_step(const Enclosure& initial, const ValidatedInteg
         }
     }
     AppliedIntegrationStep result{{}, initial, boxes};
-    for (const auto& patch: step.reach_models()) {
-        result.reach.append(apply_reach_model(initial, patch, step, coordinates, argument_map));
+    for (SizeType i = 0u; i != step.reach_models().size(); ++i) {
+        auto reach = apply_reach_model(initial, step.reach_models()[i], step, coordinates, argument_map);
+        retain_directional_bounds(reach, step, i);
+        result.reach.append(std::move(reach));
     }
     if (!step.has_reach_models()) {
         result.reach.append(apply_box(initial, step.reach(), step.time_step(), true));
@@ -318,9 +331,51 @@ AppliedIntegrationStep apply_step(const Enclosure& initial, const ValidatedInteg
     result.evolved = step.has_evolve_model()
                        ? apply_endpoint_model(initial, step, coordinates, argument_map)
                        : apply_box(initial, step.evolve(), step.time_step(), false);
+    if (step.has_evolve_model())
+        retain_directional_bounds(result.evolved, step, std::nullopt);
     return result;
 }
+
+void attach_observable_range(Enclosure& enclosure, const DirectionalContinuation& observable,
+                             const UpperIntervalType& bounds) {
+    if (observable.direction.row_size() != 1u ||
+        observable.direction.column_size() != enclosure.state_dimension())
+        throw std::invalid_argument("Invalid directional observable dimension");
+    Vector<FloatDPBounds> direction(enclosure.state_dimension(), FloatDPBounds(0u, dp));
+    for (SizeType i = 0u; i != direction.size(); ++i)
+        direction[i] = observable.direction[0u][i];
+    enclosure.add_certified_state_direction(direction, bounds);
+}
 } // namespace
+
+Void retain_directional_bounds(Enclosure& enclosure, const ValidatedIntegrationStep& step,
+                               std::optional<SizeType> slab) {
+    for (const auto& observable: step.directional_continuations()) {
+        if (observable.reach_models.size() != step.reach_models().size() ||
+            (slab && *slab >= observable.reach_models.size()))
+            throw std::invalid_argument("Directional observable and physical slab partitions disagree");
+        const auto& model = slab ? observable.reach_models[*slab] : observable.evolve_model;
+        const auto& physical = slab ? step.reach_models()[*slab] : step.evolve_model();
+        if (model.domain() != physical.domain())
+            throw std::invalid_argument("Directional observable and physical certificate charts disagree");
+        attach_observable_range(enclosure, observable, model.range());
+    }
+}
+
+Void retain_directional_reach_hull(Enclosure& enclosure, const ValidatedIntegrationStep& step) {
+    for (const auto& observable: step.directional_continuations()) {
+        if (observable.reach_models.empty() ||
+            observable.reach_models.size() != step.reach_models().size())
+            throw std::invalid_argument("Directional observable and physical slab partitions disagree");
+        UpperIntervalType bounds = observable.reach_models.front().range();
+        for (SizeType i = 0u; i != observable.reach_models.size(); ++i) {
+            if (observable.reach_models[i].domain() != step.reach_models()[i].domain())
+                throw std::invalid_argument("Directional observable and physical certificate charts disagree");
+            bounds = hull(bounds, observable.reach_models[i].range());
+        }
+        attach_observable_range(enclosure, observable, bounds);
+    }
+}
 
 ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion& inclusion, const Enclosure& current,
@@ -334,7 +389,7 @@ ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion& inclusion, const Enclosure& current,
     const ValidatedVectorMultivariateFunctionPatch& parameters,
     const StepSizeType& time, const StepSizeType& maximum_step,
-    const FirstOrderMultifunctionIntegrator& solver) {
+    const TaylorMultifunctionIntegrator& solver) {
     return inclusion_step_impl(inclusion, current, parameters, time, maximum_step, nullptr, &solver);
 }
 
@@ -352,11 +407,48 @@ EffectiveVectorMultivariateFunction clocked_field(const EffectiveVectorMultivari
     return compose(field, EffectiveVectorMultivariateFunction(arguments));
 }
 
+// An interval Taylor multifunction already owns its validated evaluation
+// and its optional structured provider. Preserve both when the common
+// conditioned request requires a timed field.
+class TimedAutonomousInclusion final : public ValidatedTimedBoxMultifunctionInterface,
+                                       public TimedInclusionIntegratorFieldProvider {
+    const ValidatedIntervalTaylorBoxMultifunctionDP& _field;
+    IntervalDomainType _time;
+
+  public:
+    TimedAutonomousInclusion(const ValidatedIntervalTaylorBoxMultifunctionDP& field,
+                             const IntervalDomainType& time)
+        : _field(field), _time(time) {}
+    SizeType argument_size() const override { return _field.argument_size(); }
+    SizeType result_size() const override { return _field.result_size(); }
+    BoxDomainType domain() const override { return _field.domain(); }
+    IntervalDomainType time_domain() const override { return _time; }
+    BoxDomainType parameter_domain() const override { return BoxDomainType(0u); }
+    UpperBoxType evaluate(const UpperBoxType& states, const UpperIntervalType& time,
+                          const UpperBoxType& parameters) const override {
+        if (parameters.dimension() != 0u || !definitely(subset(time, _time)))
+            throw std::invalid_argument("Autonomous inclusion adapter evaluated outside the clock domain");
+        return _field.evaluate(states);
+    }
+    InclusionIntegratorFieldData timed_inclusion_integrator_field() const override {
+        const auto data = _field.inclusion_integrator_field();
+        return {with_ignored_clock(data.field, argument_size()), data.inputs};
+    }
+};
+
+ExactBoxType symbolic_domain(const ValidatedVectorMultivariateFunctionPatch& map,
+                             SymbolicRemainderPolicy policy) {
+    const auto* native = dynamic_cast<const ValidatedVectorMultivariateTaylorFunctionModelDP*>(map.raw_pointer());
+    if (native == nullptr)
+        throw std::invalid_argument("Coordinated integration requires native DP Taylor maps");
+    return symbolic_flow_domain(make_taylor_function_with_remainder(*native, policy));
+}
+
 AnchoredIntegrationStep clocked_step(
     const EffectiveVectorMultivariateFunction& field, const ExactBoxType& inputs,
     const Enclosure& current, const ValidatedVectorMultivariateFunctionPatch& model_parameters,
     const StepSizeType& maximum_step, const IntegratorInterface* equation, const SelectedParametricMultifunctionIntegrator* selected,
-    const FirstOrderMultifunctionIntegrator* boxes) {
+    const TaylorMultifunctionIntegrator* taylor) {
     const auto n = current.state_dimension();
     if (field.result_size() != n || field.argument_size() != n + 1u + model_parameters.result_size() + inputs.dimension() ||
         model_parameters.domain() != current.parameter_domain())
@@ -367,14 +459,20 @@ AnchoredIntegrationStep clocked_step(
     if (origin.is_empty() || !origin.is_bounded())
         throw std::invalid_argument("Clocked integration requires a finite global time chart");
     const auto dynamic = clocked_field(field, n);
+    // The affine solver must bound its widened local initial chart itself.
+    // The ordinary Euler bound is not a certificate for that chart or for
+    // the reconstructed physical Taylor maps. Retain the same conditioning
+    // coordinates and maximum duration, but let Integration accept the step.
+    const auto* native = dynamic_cast<const IntegratorBase*>(equation);
+    if (native != nullptr && native->affine_preconditioning().has_value()) {
+        auto step = equation->step(ValidatedIntegrationRequest(
+            dynamic, initial, StepSizeType(0u), suggest(maximum_step), origin));
+        return {std::move(step), join(join(current.state_function(), current.time_function()), model_parameters)};
+    }
     EulerBounder bounder;
     auto bounded = bounder.compute(dynamic, initial, StepSizeType(0u), product(origin, inputs), suggest(maximum_step));
-    if (equation == nullptr) {
-        for (SizeType i = 0u; i != bounded.second.dimension(); ++i) {
-            const auto padding = cast_positive(mag(bounded.second[i]) + FloatDPUpperBound(1u, dp)) * cast_positive(FloatDPUpperBound(0x1p-40_x, dp));
-            bounded.second[i] = widen(bounded.second[i], padding);
-        }
-    }
+    if (equation == nullptr)
+        pad_inclusion_bound(bounded.second);
     const auto run = [&]() -> ValidatedIntegrationStep {
         if (equation)
             return equation->step(ValidatedIntegrationRequest(
@@ -384,11 +482,151 @@ AnchoredIntegrationStep clocked_step(
         const ValidatedIntegrationRequest request(adapter, initial, StepSizeType(0u), bounded.first, origin, bounded.second);
         if (selected)
             return selected->step(request);
-        return boxes->step(request);
+        return taylor->step(request);
     };
     return {run(), join(join(current.state_function(), current.time_function()), model_parameters)};
 }
 } // namespace
+
+ValidatedIntegrationStep solve_coordinated_step(
+    Enclosure& current, const IntegratorBase& solver, const ValidatedIntegrationRequest& request,
+    CoordinatedIntegrationController& controller, const AdaptiveReconditioningPolicy* policy) {
+    if (policy == nullptr)
+        return controller.step(solver, request);
+    auto accepted = controller.step_reconditioned(solver, request, *policy,
+                                                  current.reconditioning_protected_axes());
+    if (!accepted.step)
+        throw std::runtime_error("Coordinated reconditioning could not certify a continuation");
+    if (accepted.decision.status == ReconditioningDecisionStatus::Ready) {
+        if (!accepted.initial_state)
+            throw std::logic_error("Ready reconditioning lacks its prepared physical source map");
+        current.apply_reconditioning_plan(accepted.decision.plan.value(), *accepted.initial_state,
+                                          accepted.initial_clock, accepted.parameters);
+    }
+    return std::move(*accepted.step);
+}
+
+namespace {
+ValidatedIntegrationRequest carried_equation_request(
+    const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
+    const Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step) {
+    if (timed || parameter_count != 0u) {
+        const auto parameters = current.constant_parameter_function(parameter_count);
+        return previous
+                 ? ValidatedIntegrationRequest::with_conditioning(field, *previous,
+                                                                  current.time_function(), parameters, suggest(maximum_step))
+                 : ValidatedIntegrationRequest::with_conditioning(field, current.state_function(),
+                                                                  current.time_function(), parameters, suggest(maximum_step));
+    }
+    return previous
+             ? ValidatedIntegrationRequest(field, *previous, suggest(maximum_step))
+             : ValidatedIntegrationRequest(field, current.state_function(), suggest(maximum_step), time);
+}
+} // namespace
+
+ValidatedIntegrationStep compute_carried_equation_step(
+    const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
+    const Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase& solver) {
+    return solver.step(carried_equation_request(field, timed, parameter_count, current, previous, time, maximum_step));
+}
+
+ValidatedIntegrationStep compute_coordinated_equation_step(
+    const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
+    Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase& solver,
+    CoordinatedIntegrationController& controller, const AdaptiveReconditioningPolicy* policy) {
+    const auto request = carried_equation_request(field, timed, parameter_count, current, previous, time, maximum_step);
+    return solve_coordinated_step(current, solver, request, controller, policy);
+}
+
+namespace {
+ValidatedIntegrationStep carried_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase& solver, CoordinatedIntegrationController* controller,
+    const AdaptiveReconditioningPolicy* policy) {
+    const auto remainder = solver.remainder_policy();
+    const auto* symbolic = std::get_if<SymbolicRemainderPolicy>(&remainder);
+    const auto parameters = current.constant_parameter_function(model.parameter_space().dimension());
+    const auto clock = current.time_function();
+    const auto conditioning = join(clock, parameters);
+    const auto origin = symbolic != nullptr
+                          ? symbolic_domain(conditioning, SymbolicRemainderPolicy(0u))
+                          : cast_exact_box(UpperBoxType(conditioning.range()));
+    const auto initial = [&]() {
+        if (symbolic != nullptr) {
+            if (previous != nullptr && previous->symbolic_continuation() != nullptr)
+                return symbolic_flow_domain(previous->symbolic_continuation()->evolve_model());
+            return symbolic_domain(current.state_function(), *symbolic);
+        }
+        return cast_exact_box(UpperBoxType(current.state_function().range()));
+    }();
+    const auto parameter_domain = ExactBoxType(project(origin, range(1u, origin.dimension())));
+    const auto time_domain = [&](const StepSizeType& h) {
+        return cast_exact_interval(UpperIntervalType(origin[0u]) + UpperIntervalType(0u, h));
+    };
+    // A prescribed inclusion request borrows its numerical field. Dispatch
+    // inside this scope, retaining the native previous step and current maps.
+    const auto solve = [&](const ValidatedTimedBoxMultifunctionInterface& field,
+                           const Pair<StepSizeType, UpperBoxType>& bounded) {
+        const auto request = previous
+                               ? ValidatedIntegrationRequest::with_conditioning(std::cref(field), *previous,
+                                                                                clock, parameters, bounded.first, bounded.second)
+                               : ValidatedIntegrationRequest::with_conditioning(std::cref(field), current.state_function(),
+                                                                                clock, parameters, bounded.first, bounded.second);
+        return controller != nullptr
+                 ? solve_coordinated_step(current, solver, request, *controller, policy)
+                 : solver.step(request);
+    };
+    if (!model.has_input_function()) {
+        const ValidatedIntervalTaylorBoxMultifunctionDP field(model.interval_taylor_multifunction());
+        const auto bounded = interval_field_bound(field, initial, maximum_step,
+                                                  dynamic_cast<const SelectedParametricMultifunctionIntegrator*>(&solver) != nullptr);
+        const TimedAutonomousInclusion timed(field, time_domain(bounded.first));
+        return solve(timed, bounded);
+    }
+
+    const auto field = model.has_explicit_time()
+                         ? model.function()
+                         : with_ignored_clock(model.function(), model.dimension());
+    // Bound the physical inclusion over the full clock and parameter
+    // ranges, including the symbolic perturbation segments. The clocked
+    // form below is only for the existing Euler bounder.
+    EulerBounder bounder;
+    auto bounded = bounder.compute(clocked_field(field, model.dimension()), initial, StepSizeType(0u),
+                                   product(origin, model.inputs()), suggest(maximum_step));
+    pad_inclusion_bound(bounded.second);
+    // The effective state field has no model-declared finite state domain.
+    // The certified physical tube bound is a separate request property:
+    // an affine local box mapped back to physical coordinates can exceed it
+    // through interval wrapping, even when the actual flow does not.
+    // Allow validated evaluation on the full state chart; Integration still
+    // certifies the local tube and checks the physical result against the
+    // unchanged supplied bound. Interval Taylor fields above retain their
+    // actual finite model domain.
+    const ExactBoxType field_domain(model.dimension(), ExactIntervalType(EntireInterval{}));
+    const ValidatedTimedInputFieldBoxAdapterDP adapter(field, field_domain,
+                                                       time_domain(bounded.first), parameter_domain, model.inputs());
+    return solve(adapter, bounded);
+}
+} // namespace
+
+ValidatedIntegrationStep compute_carried_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase& solver) {
+    return carried_inclusion_step(model, current, previous, maximum_step, solver, nullptr, nullptr);
+}
+
+ValidatedIntegrationStep compute_coordinated_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase& solver, CoordinatedIntegrationController& controller,
+    const AdaptiveReconditioningPolicy* policy) {
+    return carried_inclusion_step(model, current, previous, maximum_step, solver, &controller, policy);
+}
 
 AnchoredIntegrationStep compute_clocked_equation_step(const EffectiveVectorMultivariateFunction& field,
                                                       const Enclosure& current, const ValidatedVectorMultivariateFunctionPatch& parameters,
@@ -404,7 +642,7 @@ AnchoredIntegrationStep compute_clocked_inclusion_step(const OrdinaryDifferentia
 }
 AnchoredIntegrationStep compute_clocked_inclusion_step(const OrdinaryDifferentialAlgebraicInclusion& model,
                                                        const Enclosure& current, const ValidatedVectorMultivariateFunctionPatch& parameters,
-                                                       const StepSizeType& maximum_step, const FirstOrderMultifunctionIntegrator& solver) {
+                                                       const StepSizeType& maximum_step, const TaylorMultifunctionIntegrator& solver) {
     if (!model.has_explicit_time() || model.parameter_space().dimension() != parameters.result_size())
         throw std::invalid_argument("Clocked inclusion step requires explicit time and the original model parameter map");
     return clocked_step(model.function(), model.inputs(), current, parameters, maximum_step, nullptr, nullptr, &solver);
@@ -436,6 +674,105 @@ ValidatedVectorMultivariateFunctionPatch local_equation_reach(
         !subset(argument_bounds, step.evolve_model().domain()))
         throw std::invalid_argument("Hybrid equation maps do not cover the initial chart and complete local time interval");
     return flow;
+}
+
+ValidatedVectorMultivariateFunctionPatch carried_equation_reach(
+    const Enclosure& initial, const ValidatedIntegrationStep& step, const Dyadic& maximum_step) {
+    const auto m = initial.number_of_parameters();
+    if (step.time_step() <= StepSizeType(0u) || step.time_step() > maximum_step ||
+        step.reach_models().size() != 1u || !step.has_evolve_model() || !step.reach_time_index())
+        throw std::invalid_argument("Hybrid event analysis requires one structured carried equation reach patch and endpoint");
+    const auto& tube = step.reach_models()[0u];
+    if (*step.reach_time_index() >= tube.argument_size() ||
+        tube.argument_size() != m + 1u || tube.result_size() != initial.state_dimension())
+        throw std::invalid_argument("Hybrid carried reach patch has an incompatible coordinate layout");
+    const auto flow = local_reach(initial, tube, *step.reach_time_index(),
+                                  step.initial_time() - step.reach_time_offset());
+    if (flow.domain() != product(initial.parameter_domain(), ExactIntervalType(0u, step.time_step())) ||
+        step.evolve_model().domain() != initial.parameter_domain() ||
+        step.evolve_model().result_size() != initial.state_dimension())
+        throw std::invalid_argument("Hybrid carried equation maps must retain the prepared parameter domain and complete local time interval");
+    return flow;
+}
+
+List<ValidatedIntegrationStep> equation_step_windows(
+    const Enclosure& initial, const ValidatedIntegrationStep& step,
+    const ValidatedVectorMultivariateFunctionPatch& original_arguments,
+    const Dyadic& maximum_step, bool carried) {
+    if (step.time_step() <= StepSizeType(0u) || step.time_step() > maximum_step ||
+        !step.has_reach_models() || !step.has_evolve_model() || !step.reach_time_index() ||
+        original_arguments.domain() != initial.parameter_domain())
+        throw std::invalid_argument("Hybrid equation windows require a structured step and original argument map");
+    const auto& factory = initial.configuration().function_factory();
+    const auto source_domain = initial.parameter_domain();
+    const SizeType m = original_arguments.result_size();
+    const auto argument_bounds = cast_exact_box(UpperBoxType(original_arguments.range()));
+    const auto& endpoint = step.evolve_model();
+    if (carried ? m != source_domain.dimension()
+                : m != initial.state_dimension() + step.constant_parameter_domain().dimension())
+        throw std::invalid_argument("Hybrid equation windows have incompatible original arguments");
+    const auto compatible = [&](const ExactBoxType& domain) -> bool {
+        if (domain.dimension() < m)
+            return false;
+        const ExactBoxType prefix(project(domain, range(0u, m)));
+        return definitely(carried ? prefix == source_domain : subset(argument_bounds, prefix));
+    };
+    // These are numerical uncertainty axes of a single-valued equation,
+    // not additional physical inputs. Enclose their entire contribution
+    // pointwise on the original chart. A suffix from another slab or the
+    // endpoint has no certified coordinate-wise relationship to this one.
+    const auto abstract_suffix = [&](ValidatedVectorMultivariateFunctionPatch patch, bool has_time) {
+        const SizeType nt = has_time ? 1u : 0u;
+        while (patch.argument_size() > m + nt) {
+            const SizeType axis = patch.argument_size() - 1u - nt;
+            const auto interval = patch.domain()[axis];
+            patch = partial_evaluate(patch, axis,
+                                     FloatDPBounds(interval.lower_bound(), interval.upper_bound()));
+        }
+        return patch;
+    };
+    if (endpoint.result_size() != initial.state_dimension() || !compatible(endpoint.domain()))
+        throw std::invalid_argument("Hybrid equation endpoint has incompatible original coordinates");
+    const auto bounded_endpoint = abstract_suffix(endpoint, false);
+    const auto original_endpoint = carried ? bounded_endpoint : compose(cast_unrestricted(bounded_endpoint), original_arguments);
+    List<ValidatedIntegrationStep> windows;
+    StepSizeType covered(0u);
+    for (const auto& tube: step.reach_models()) {
+        if (*step.reach_time_index() >= tube.argument_size() ||
+            tube.argument_size() < m + 1u || tube.result_size() != initial.state_dimension())
+            throw std::invalid_argument("Hybrid equation slab has incompatible original coordinates");
+        const auto native_flow = local_reach(initial, tube, *step.reach_time_index(),
+                                             step.initial_time() - step.reach_time_offset());
+        const auto space = ExactBoxType(project(native_flow.domain(), range(0u, native_flow.argument_size() - 1u)));
+        if (!compatible(space))
+            throw std::invalid_argument("Hybrid equation slab does not cover the original argument chart");
+        const auto interval = native_flow.domain()[native_flow.argument_size() - 1u];
+        const StepSizeType lower(interval.lower_bound()), upper(interval.upper_bound());
+        if (upper <= covered)
+            continue; // An overlapping or point slab adds no positive-duration window.
+        if (lower > covered || upper > step.time_step())
+            throw std::invalid_argument("Hybrid equation windows do not cover the certified duration");
+        const auto flow = abstract_suffix(native_flow, true);
+        const auto duration = upper - covered;
+        const ExactIntervalType local_time(0u, duration);
+        const auto domain = product(source_domain, local_time);
+        const auto time = factory.create_coordinate(domain, source_domain.dimension());
+        // The only transformation of an already-carried map is the local
+        // time restriction/rebase; the original parameter identity remains.
+        const auto patch = compose(cast_unrestricted(flow),
+                                   join(embed(original_arguments, local_time), time + covered));
+        const auto end = upper == step.time_step()
+                           ? original_endpoint
+                           : partial_evaluate(patch, patch.argument_size() - 1u, duration);
+        windows.append(ValidatedIntegrationStep(
+            duration, UpperBoxType(patch.range()), UpperBoxType(end.range()), {},
+            List<ValidatedVectorMultivariateFunctionPatch>{patch}, end,
+            StepSizeType(0u), source_domain.dimension()));
+        covered = upper;
+    }
+    if (covered != step.time_step())
+        throw std::invalid_argument("Hybrid equation windows have incomplete temporal coverage");
+    return windows;
 }
 
 AppliedIntegrationStep apply_integration_step(const Enclosure& initial, const ValidatedIntegrationStep& step,

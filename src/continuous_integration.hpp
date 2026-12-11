@@ -37,7 +37,11 @@ namespace Ariadne {
 class ValidatedIntegrationStep;
 class OrdinaryDifferentialAlgebraicInclusion;
 class SelectedParametricMultifunctionIntegrator;
-class FirstOrderMultifunctionIntegrator;
+class TaylorMultifunctionIntegrator;
+class IntegratorBase;
+class CoordinatedIntegrationController;
+class AdaptiveReconditioningPolicy;
+class ValidatedIntegrationRequest;
 
 namespace EvolutionDetail {
 /** @brief Match the ordinary/hybrid equation field's explicit state/time/parameter layout.
@@ -45,6 +49,49 @@ namespace EvolutionDetail {
  */
 EffectiveVectorMultivariateFunction prepare_equation_field(const EffectiveVectorMultivariateFunction&,
                                                            SizeType state_dimension, bool timed, SizeType parameter_count);
+/** @brief Shared numerical dispatch for a carried request, independently of field and semantics.
+ *  The source chart changes only after Integration certifies the step and plan.
+ */
+ValidatedIntegrationStep solve_coordinated_step(
+    Enclosure&, const IntegratorBase&, const ValidatedIntegrationRequest&,
+    CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
+
+/** @brief Execute an adaptive equation request on the original carried chart.
+ * Retain the native endpoint, affine and directional continuation metadata
+ * without requiring a coordinated accuracy controller.
+ */
+ValidatedIntegrationStep compute_carried_equation_step(
+    const EffectiveVectorMultivariateFunction&, bool timed, SizeType parameter_count,
+    const Enclosure&, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase&);
+
+/** @brief Prepare an adaptive equation request on the original carried chart.
+ *  Both ordinary and hybrid evolution use the physical field and its actual
+ *  clock/parameter maps, with numerical dispatch and reconditioning shared.
+ */
+ValidatedIntegrationStep compute_coordinated_equation_step(
+    const EffectiveVectorMultivariateFunction&, bool timed, SizeType parameter_count,
+    Enclosure&, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase&,
+    CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
+
+/** @brief Standalone prescribed inclusion on the existing carried chart.
+ * Retains native directional and affine evidence without a controller.
+ */
+ValidatedIntegrationStep compute_carried_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion&, Enclosure&,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase&);
+
+/** @brief Construct and certify a prescribed inclusion request on the carried chart.
+ *  Keeps the borrowed field alive through numerical dispatch. Only preparation
+ *  of the field and certified bound differs from the equation request.
+ */
+ValidatedIntegrationStep compute_coordinated_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion&, Enclosure&,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase&, CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
+
 /** @brief Shared inclusion request/bound construction; no workload or Orbit is created. */
 ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, const Enclosure&,
@@ -55,7 +102,7 @@ ValidatedIntegrationStep compute_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, const Enclosure&,
     const ValidatedVectorMultivariateFunctionPatch& constant_parameters,
     const Dyadic& time, const Dyadic& maximum_step,
-    const FirstOrderMultifunctionIntegrator& solver);
+    const TaylorMultifunctionIntegrator& solver);
 
 /** @brief A numerical step conditioned on an enclosure's external clock map.
  *  The first numerical conditioning argument is the clock origin for this step;
@@ -74,7 +121,7 @@ AnchoredIntegrationStep compute_clocked_inclusion_step(
     const ValidatedVectorMultivariateFunctionPatch& model_parameters, const Dyadic& maximum_step, const SelectedParametricMultifunctionIntegrator&);
 AnchoredIntegrationStep compute_clocked_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, const Enclosure&,
-    const ValidatedVectorMultivariateFunctionPatch& model_parameters, const Dyadic& maximum_step, const FirstOrderMultifunctionIntegrator&);
+    const ValidatedVectorMultivariateFunctionPatch& model_parameters, const Dyadic& maximum_step, const TaylorMultifunctionIntegrator&);
 
 /** @brief Validate a structured equation step and normalize its local duration
  *  to the last axis using the ordinary integration adapter's normalization.
@@ -83,6 +130,30 @@ AnchoredIntegrationStep compute_clocked_inclusion_step(
 ValidatedVectorMultivariateFunctionPatch local_equation_reach(
     const Enclosure&, const ValidatedIntegrationStep&,
     const ValidatedVectorMultivariateFunctionPatch& arguments, const Dyadic& maximum_step);
+
+/** @brief Normalize an already-carried single equation slab without composing it with the source state.
+ *  Require the exact prepared enclosure domain and an independent endpoint on that domain.
+ */
+ValidatedVectorMultivariateFunctionPatch carried_equation_reach(
+    const Enclosure&, const ValidatedIntegrationStep&, const Dyadic& maximum_step);
+
+/** @brief Partition a structured equation certificate into chronological processing windows.
+ *  Each local chart must cover the original numerical arguments; a carried
+ *  chart must retain the exact original parameter-domain prefix.
+ *  A single-valued equation has no independent physical input beyond these
+ *  arguments. Additional numerical uncertainty coordinates are enclosed
+ *  by interval substitution over their entire individual domains, not
+ *  identified across slabs or treated as freely selectable trajectories.
+ *  Every window retains the original source chart and rebases local time.
+ *  Overlap is consumed only once, since each slab encloses the same complete
+ *  deterministic flow on its interval. Intermediate endpoints are reach
+ *  sections; the last uses the independent numerical endpoint. No integration
+ *  or mutation of the native certificate is performed.
+ */
+List<ValidatedIntegrationStep> equation_step_windows(
+    const Enclosure&, const ValidatedIntegrationStep&,
+    const ValidatedVectorMultivariateFunctionPatch& original_arguments,
+    const Dyadic& maximum_step, bool carried);
 
 /** @brief Whether the maps take physical states or existing enclosure parameters. */
 enum class IntegrationStepCoordinates { STATE,
@@ -102,6 +173,17 @@ struct AppliedIntegrationStep {
     Enclosure evolved;
     bool used_box_enclosure = false;
 };
+
+/** @brief Attach physical observable bounds from one certified reach slab.
+ * A null slab index selects the independently certified endpoint.
+ * Only call for an enclosure obtained from that certificate or a restriction.
+ */
+Void retain_directional_bounds(Enclosure&, const ValidatedIntegrationStep&, std::optional<SizeType> slab);
+
+/** @brief Retain the union of native reach ranges on a derived equation window.
+ * Such windows may have abstracted or rebased the native parameter charts.
+ */
+Void retain_directional_reach_hull(Enclosure&, const ValidatedIntegrationStep&);
 
 /** @brief Apply a validated step without mutating the source enclosure.
  *  Preserves available structure, constraints, outputs, time and fixed parameters.

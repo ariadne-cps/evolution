@@ -43,6 +43,7 @@
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/hybrid_time.hpp"
+#include "integration/coordinated_accuracy.hpp"
 #include "logging/logging.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "utility/tuple.hpp"
@@ -58,10 +59,11 @@ using LockGuard = std::lock_guard<T>;
 
 /** @brief IntegratorInterface represents hybrid evolution strategies, transitions and timing. */
 class IntegratorInterface;
+class IntegratorBase;
 class ValidatedIntegrationStep;
 class SingleFlowIntegratorBase;
 class InputApproximation;
-class FirstOrderMultifunctionIntegrator;
+class TaylorMultifunctionIntegrator;
 class SelectedParametricMultifunctionIntegrator;
 /** @brief EquationSolverInterface represents hybrid evolution strategies, transitions and timing. */
 class EquationSolverInterface;
@@ -166,12 +168,14 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     Void set_integrator(const IntegratorInterface& integrator);
     //! \brief Select one reach and one endpoint method for inclusion modes.
     Void set_integrator(const SingleFlowIntegratorBase&, const InputApproximation& reach, const InputApproximation& evolve);
-    //! \brief Select rigorous outer box certificates for inclusion modes.
+    //! \brief Select a fully configured high-order inclusion solver, retaining the equation solver.
+    Void set_integrator(const SelectedParametricMultifunctionIntegrator&);
+    //! \brief Select first-order Taylor certificates for inclusion modes.
     //! \details Both UPPER and LOWER use the same physical integration.
-    //! In LOWER, a box encloses the continuation of a reached subset and
-    //! must still pass the hybrid full-tube event/invariant certificates;
+    //! In LOWER, the outer tube encloses the continuation of a reached subset
+    //! and must still pass the hybrid full-tube event/invariant certificates;
     //! uncertain blockers or jumps are never taken as proven.
-    Void set_integrator(const FirstOrderMultifunctionIntegrator&);
+    Void set_integrator(const TaylorMultifunctionIntegrator&);
     //! \brief Set the class which integrates the continuous dynamics.
     Void set_solver(const EquationSolverInterface& solver);
 
@@ -227,6 +231,12 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
                         const Semantics& semantics,
                         HybridEvolutionStepResult& result,
                         std::optional<AdaptiveStepProposal> step_history = std::nullopt) const;
+
+    //! \brief Shared local dispatcher; coordinated history is supplied by the work item.
+    Void _evolution_step_impl(const HybridEnclosure&, const Real&, const Semantics&,
+                              HybridEvolutionStepResult&, std::optional<AdaptiveStepProposal>,
+                              const std::shared_ptr<const ValidatedIntegrationStep>&,
+                              const std::shared_ptr<const CoordinatedIntegrationController>&) const;
 
     //! \brief Extracts the transitions valid in \a location of \a system.
     //! \details For some systems, extracting the information about the
@@ -434,7 +444,7 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
         const EffectiveVectorMultivariateFunction& dynamic,
         const Map<DiscreteEvent, TransitionData>& transitions, const Semantics& semantics,
         HybridEvolutionStepResult& result,
-        const EvolutionDetail::HybridEquationGuardChart* chart) const;
+        const EvolutionDetail::HybridEquationGuardChart* chart, bool internal_window = false) const;
 
     //! \brief Output a one-line summary of the current evolution state to the logging stream.
     virtual Void
@@ -445,15 +455,27 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     /** @brief Perform the specified evolution operation. */
     Void _create(const SystemType& system, const FunctionFactoryType& factory);
     Void _validate_mode(DiscreteLocation, Semantics) const;
+    //! Select the actual numerical backend for the current equation or inclusion mode.
+    const IntegratorBase* _native_integrator(DiscreteLocation) const;
+    //! Whether the selected solver requests standalone native directional continuation.
+    bool _uses_directional_continuation(DiscreteLocation) const;
+    //! Execute the same coordinated numerical lifecycle for equations and inclusions.
+    ValidatedIntegrationStep _compute_coordinated_step(
+        HybridEnclosure&, const StepSizeType& maximum_step,
+        const std::shared_ptr<const ValidatedIntegrationStep>& previous,
+        const std::shared_ptr<const CoordinatedIntegrationController>& accepted,
+        std::shared_ptr<CoordinatedIntegrationController>& controller) const;
     //! Evolve an inclusion with the shared validated map. LOWER supports
     //! structured whole-source flow in event-free/PERMISSIVE-only modes;
     //! no outer-only jump candidates are published as LOWER witnesses.
     Void _evolve_inclusion(const HybridEnclosure&, const Real& final_time,
                            Semantics semantics, HybridEvolutionStepResult&,
-                           std::optional<AdaptiveStepProposal>) const;
+                           std::optional<AdaptiveStepProposal>,
+                           const std::shared_ptr<const ValidatedIntegrationStep>& previous = {},
+                           const std::shared_ptr<const CoordinatedIntegrationController>& accepted = {}) const;
     std::shared_ptr<IntegratorInterface> _integrator_ptr;
     std::shared_ptr<const SelectedParametricMultifunctionIntegrator> _inclusion_integrator_ptr;
-    std::shared_ptr<const FirstOrderMultifunctionIntegrator> _box_integrator_ptr;
+    std::shared_ptr<const TaylorMultifunctionIntegrator> _taylor_inclusion_integrator_ptr;
 
   private:
     std::shared_ptr<FunctionFactoryType::Interface> _function_factory_ptr;
@@ -605,6 +627,8 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
 
     //! \brief Reuse accepted numerical step sizes along each continuous branch.
     Bool _enable_adaptive_step_proposal = true;
+    std::optional<CoordinatedAccuracyConfiguration> _coordinated_accuracy;
+    std::optional<SizeType> _maximum_reconditioning_parameters;
 
     //! \brief The maximum allowable radius of a basic set during integration.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
@@ -632,6 +656,17 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     //! \brief Enable history-based proposals; false always proposes the configured cap.
     Bool enable_adaptive_step_proposal() const { return _enable_adaptive_step_proposal; }
     Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
+
+    //! \brief Opt-in shared numerical controller for structured equations and prescribed inclusion steps.
+    //! \details Optional directional certificates use the same numerical controller.
+    //! Inclusions do not support native local retuning; unsupported configurations fail explicitly.
+    const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
+    Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }
+    Void clear_coordinated_accuracy() { _coordinated_accuracy.reset(); }
+
+    //! \brief Optional parameter cap for the shared numerical reconditioning policy.
+    const std::optional<SizeType>& maximum_reconditioning_parameters() const { return _maximum_reconditioning_parameters; }
+    Void set_maximum_reconditioning_parameters(std::optional<SizeType> value) { _maximum_reconditioning_parameters = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

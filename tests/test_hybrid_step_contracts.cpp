@@ -34,11 +34,16 @@
 #include "../src/hybrid_transition_handlers.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "function/taylor_model.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
+#include "integration/multifunction_integrator.hpp"
+#include "integration/selected_inclusion_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "integration/validated_integration_step.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/test_runner.hpp"
 #include "system/hybrid_automata.hpp"
+#include "system/odai.hpp"
 
 #include "ariadne-testing.hpp"
 #include "equation-solving/interval_newton_method.hpp"
@@ -53,6 +58,7 @@ class StepProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolve_step;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_integration_step;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_extract_transitions;
+    using HybridContinuousTimeEvolverBase<ValidatedTag>::_process_working_set;
 };
 
 // An exact analytic flow x(t)=x0+t, y(t)=y0 isolates guard mathematics
@@ -108,10 +114,14 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
   public:
     enum class Shape { STRUCTURED,
                        MULTIPATCH,
+                       MULTIPATCH_EXACT,
+                       HETEROGENEOUS,
                        BOX_ENDPOINT,
-                       INPUT_COORDINATE };
+                       INPUT_COORDINATE,
+                       UNCOVERED_SOURCE };
     Shape shape = Shape::STRUCTURED;
     mutable std::optional<ExactBoxType> certified_domain;
+    mutable SizeType integrations = 0u;
     using HybridContinuousTimeEvolver<ValidatedTag>::HybridContinuousTimeEvolver;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step;
 
@@ -120,8 +130,14 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
                                                        const ExactBoxType& initial,
                                                        const StepSizeType& maximum_step) const override {
         certified_domain = initial;
+        ++integrations;
         const auto h = min(maximum_step, StepSizeType(0.25_x));
-        auto domain = product(initial, ExactIntervalType(0u, h));
+        const auto local_initial = shape == Shape::UNCOVERED_SOURCE
+                                     ? ExactBoxType({
+                                           {1, 1}
+        })
+                                     : initial;
+        auto domain = product(local_initial, ExactIntervalType(0u, h));
         if (shape == Shape::INPUT_COORDINATE) {
             domain = product(domain, ExactIntervalType(-1, 1));
         }
@@ -129,13 +145,68 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
         const auto tube = ValidatedVectorMultivariateFunctionPatch(1u,
                                                                    factory.create_coordinate(domain, 0u) + factory.create_coordinate(domain, 1u) +
                                                                        FloatDPBounds(-0.0625_x, 0.0625_x, dp));
-        const auto endpoint = ValidatedVectorMultivariateFunctionPatch(1u,
-                                                                       factory.create_coordinate(initial, 0u) + Real(h));
+        auto endpoint = ValidatedVectorMultivariateFunctionPatch(1u,
+                                                                 factory.create_coordinate(local_initial, 0u) + Real(h));
         List<ValidatedVectorMultivariateFunctionPatch> reach{tube};
-        if (shape == Shape::MULTIPATCH) {
-            reach.append(tube);
+        UpperBoxType bounds(tube.range());
+        if (shape == Shape::MULTIPATCH || shape == Shape::MULTIPATCH_EXACT) {
+            reach.clear();
+            const auto slab = [&](const ExactIntervalType& time) {
+                const auto chart = product(initial, time);
+                const auto error = shape == Shape::MULTIPATCH_EXACT
+                                     ? FloatDPBounds(0u, dp)
+                                     : FloatDPBounds(-0.0625_x, 0.0625_x, dp);
+                return ValidatedVectorMultivariateFunctionPatch(1u,
+                                                                factory.create_coordinate(chart, 0u) + factory.create_coordinate(chart, 1u) + error);
+            };
+            // Deliberately overlapping closed slabs. The next interval
+            // must begin at the covered end, not at the second slab start.
+            const auto half = h / 2u;
+            const auto quarter = half / 2u;
+            reach.append(slab(ExactIntervalType(0u, half)));
+            reach.append(slab(ExactIntervalType(quarter, h)));
+            bounds = hull(UpperBoxType(reach[0u].range()), UpperBoxType(reach[1u].range()));
         }
-        return ValidatedIntegrationStep(h, tube.range(), endpoint.range(), {}, reach,
+        if (shape == Shape::HETEROGENEOUS) {
+            // Different full-source domains, time origins and independent
+            // suffixes. The exact x'=1 trajectory is present for every
+            // source point (the extra numerical errors can all be zero).
+            const auto wider = hull(initial, ExactBoxType({
+                                                 {-1, 1}
+            }));
+            const StepSizeType origin(3u);
+            const auto half = h / 2u;
+            const auto quarter = half / 2u;
+            const auto first_domain = product(product(initial, ExactIntervalType(origin, origin + half)),
+                                              ExactIntervalType(-1, 1));
+            const auto second_domain = product(product(wider, ExactIntervalType(origin + quarter, origin + h)),
+                                               ExactBoxType({
+                                                   {-0.5_x, 0.5_x},
+                                                   {    -1,     1}
+            }));
+            const auto first = ValidatedVectorMultivariateFunctionPatch(1u,
+                                                                        factory.create_coordinate(first_domain, 0u) + factory.create_coordinate(first_domain, 1u) - Real(origin) +
+                                                                            0.015625_x * factory.create_coordinate(first_domain, 2u));
+            const auto second = ValidatedVectorMultivariateFunctionPatch(1u,
+                                                                         factory.create_coordinate(second_domain, 0u) + factory.create_coordinate(second_domain, 1u) - Real(origin) +
+                                                                             0.03125_x * factory.create_coordinate(second_domain, 2u) +
+                                                                             0.015625_x * factory.create_coordinate(second_domain, 3u));
+            const auto point = restriction(first, product(product(initial, ExactIntervalType(origin, origin)),
+                                                          ExactIntervalType(-1, 1)));
+            const auto repeated = restriction(first, product(product(initial, ExactIntervalType(origin, origin + quarter)),
+                                                             ExactIntervalType(-1, 1)));
+            // Equal starts, a redundant point and a nested overlap must
+            // not introduce extra positive-duration processing windows.
+            reach = List<ValidatedVectorMultivariateFunctionPatch>{point, first, repeated, second};
+            bounds = hull(UpperBoxType(first.range()), UpperBoxType(second.range()));
+            const auto endpoint_domain = product(initial, ExactIntervalType(-0.00390625_x, 0.00390625_x));
+            endpoint = ValidatedVectorMultivariateFunctionPatch(1u,
+                                                                factory.create_coordinate(endpoint_domain, 0u) + Real(h) +
+                                                                    factory.create_coordinate(endpoint_domain, 1u));
+            return ValidatedIntegrationStep(h, bounds, endpoint.range(), {}, reach, endpoint,
+                                            origin + StepSizeType(2u), 1u, false, ExactBoxType(0u), StepSizeType(2u));
+        }
+        return ValidatedIntegrationStep(h, bounds, endpoint.range(), {}, reach,
                                         shape == Shape::BOX_ENDPOINT ? std::nullopt : std::optional(endpoint), StepSizeType(0u), 1u);
     }
 };
@@ -508,7 +579,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         auto critical_bounds = scenario.initial.state_bounding_box();
         critical_bounds[0u] = UpperIntervalType(0, 0);
         const CrossingData crossing(GuardMaximumCertificate(critical,
-                                                            scenario.factory.create_coordinate(scenario.initial.parameter_domain(), 1u).range(), critical_bounds));
+                                                            scenario.factory.create_coordinate(scenario.initial.parameter_domain(), 1u).range(), critical_bounds,
+                                                            scenario.flow.result_size()));
         const auto maximum_flow = flow_guard_capability(crossing, Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(maximum_flow.method, HybridFlowGuardMethod::MAXIMUM_SPLIT);
         ARIADNE_TESTING_EXPECT_EQUAL(maximum_flow.evidence, CrossingEvidenceKind::GUARD_MAXIMUM);
@@ -599,6 +671,431 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         }
     }
 
+    void test_coordinated_equation_full_and_shortened_steps() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x"), output("output");
+        const RealSpace space({x});
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1}, {let(output) = 2 * x});
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorPicardIntegrator solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system, factory);
+        evolver.set_integrator(solver);
+        evolver.configuration().set_maximum_step_size(0.25);
+        evolver.configuration().set_enable_reconditioning(false);
+        const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
+        evolver.configuration().set_coordinated_accuracy(
+            CoordinatedAccuracyConfiguration{
+                CoordinatedAccuracyTargets{targets, targets},
+                2u, false, std::nullopt
+        });
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            for (auto horizon: {0.5_x, 0.625_x}) {
+                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                                    {-0.125_x, 0.125_x}
+                })));
+                const auto orbit = evolver.orbit(initial, HybridTime(horizon, 1), semantics);
+                ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                ARIADNE_TESTING_PROVE(orbit.intermediate().size() >= 1u);
+                for (const auto& final: orbit.final()) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.location(), q);
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), initial.parameter_domain());
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.state_auxiliary_set().euclidean_set().dimension(), 2u);
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(horizon, horizon)));
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(horizon, horizon)));
+                    for (auto s: {-0.125_x, 0.125_x}) {
+                        const Vector<FloatDPBounds> point{FloatDPBounds(s, dp)};
+                        const auto value = final.state_function()(point)[0u];
+                        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(s, dp) + FloatDPBounds(horizon, dp), value));
+                        const auto residual = value - (FloatDPBounds(s, dp) + FloatDPBounds(horizon, dp));
+                        ARIADNE_TESTING_PROVE(refines(residual, FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp)));
+                    }
+                }
+            }
+        }
+    }
+
+    void test_coordinated_inclusion_full_steps() {
+        check_inclusion_native_history(true, true);
+    }
+
+    void test_interval_coordinated_inclusion_full_steps() {
+        check_inclusion_native_history(false, true);
+    }
+
+    void test_standalone_directional_inclusion_native_history() {
+        check_inclusion_native_history(true, false);
+        check_inclusion_native_history(false, false);
+    }
+
+    void check_inclusion_native_history(bool symbolic, bool coordinated) {
+        const DiscreteLocation q(1);
+        const RealVariable x("x"), u("u");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, OrdinaryDifferentialAlgebraicInclusion(
+                               {dot(x) = u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorMultifunctionIntegrator first_order;
+        TaylorSeriesIntegrator base(step_maximum_error = 1e-8, order = 8);
+        SelectedParametricMultifunctionIntegrator high_order(base, ZeroApproximation(), ConstantApproximation());
+        const std::vector<FloatDP> targets{FloatDP(0x1p-16_x, dp)};
+        const HybridTerminationCriterion termination(HybridTime(0.09375_x, 1));
+        for (auto* solver: {static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
+            solver->set_function_factory(factory);
+            if (symbolic)
+                solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            else
+                solver->set_remainder_policy(IntervalRemainderPolicy{});
+            if (!coordinated || !symbolic)
+                solver->set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
+            StepProbe evolver(system, factory);
+            if (solver == &first_order)
+                evolver.set_integrator(first_order);
+            else
+                evolver.set_integrator(high_order);
+            evolver.configuration().set_maximum_step_size(0.03125);
+            evolver.configuration().set_enable_reconditioning(false);
+            if (coordinated)
+                evolver.configuration().set_coordinated_accuracy(
+                    CoordinatedAccuracyConfiguration{
+                        CoordinatedAccuracyTargets{targets, targets},
+                        2u, false, std::nullopt
+                });
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({
+                                                                             x
+                }),
+                                                                      ExactBoxType({{-0.125_x, 0.125_x}})));
+                const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+                const auto first = evolver._process_working_set(root, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+                const auto& checkpoint = first.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(checkpoint.previous_carried_step != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<bool>(checkpoint.controller), coordinated);
+                ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), checkpoint.previous_carried_step->evolve_model().domain());
+                ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.number_of_parameters(), symbolic && solver == &first_order ? 1u : 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.previous_carried_step->symbolic_continuation() != nullptr, symbolic);
+                if (coordinated) {
+                    const auto first_report = checkpoint.controller->last_attempt_summary();
+                    ARIADNE_TESTING_PROVE(first_report.accepted);
+                }
+                if (!coordinated || !symbolic)
+                    ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.previous_carried_step->directional_continuations().size(), 1u);
+                const auto second = evolver._process_working_set(checkpoint, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(second.successors.size() == 1u);
+                const auto& next = second.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(next.previous_carried_step != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(static_cast<bool>(next.controller), coordinated);
+                if (coordinated)
+                    ARIADNE_TESTING_PROVE(next.controller != checkpoint.controller);
+                ARIADNE_TESTING_EXPECT_EQUAL(next.enclosure.parameter_domain(), next.previous_carried_step->evolve_model().domain());
+                ARIADNE_TESTING_EXPECT_EQUAL(next.enclosure.number_of_parameters(), symbolic && solver == &first_order ? 1u : 3u);
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(next.enclosure.time_range()), ExactIntervalType(0.0625_x, 0.0625_x)));
+                if (coordinated) {
+                    const auto unchanged = checkpoint.controller->last_attempt_summary();
+                    ARIADNE_TESTING_PROVE(unchanged.accepted);
+                }
+                if (!coordinated || !symbolic) {
+                    const auto& rows = next.previous_carried_step->directional_continuations();
+                    ARIADNE_TESTING_REQUIRE(rows.size() == 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(rows.front().evolve_model.domain(), next.enclosure.parameter_domain());
+                }
+                const auto last = evolver._process_working_set(next, termination, semantics, {});
+                ARIADNE_TESTING_PROVE(last.successors.empty());
+                SizeType finals = 0u;
+                for (const auto& contribution: last.contributions) {
+                    if (contribution.kind != HybridEvolutionSetKind::FINAL)
+                        continue;
+                    ++finals;
+                    const auto& final = contribution.enclosure;
+                    ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                                     {-0.13671875_x, 0.13671875_x}
+                    }),
+                                                 cast_exact_box(final.state_bounding_box())));
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.09375_x, 0.09375_x)));
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(0.09375_x, 0.09375_x)));
+                }
+                ARIADNE_TESTING_EXPECT_EQUAL(finals, 1u);
+            }
+        }
+    }
+
+    void test_directional_equation_native_history() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1});
+        TaylorSeriesIntegrator solver(step_maximum_error = 1e-8, order = 8);
+        solver.set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
+        StepProbe evolver(system, solver.function_factory());
+        evolver.set_integrator(solver);
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        const HybridTerminationCriterion termination(HybridTime(0.3125_x, 1));
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({
+                                                                         x
+            }),
+                                                                  ExactBoxType({{0, 0.125_x}})));
+            const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+            const auto first = evolver._process_working_set(root, termination, semantics, {});
+            ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+            const auto& checkpoint = first.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(checkpoint.previous_carried_step != nullptr);
+            ARIADNE_TESTING_PROVE(!checkpoint.controller);
+            const auto& rows = checkpoint.previous_carried_step->directional_continuations();
+            ARIADNE_TESTING_REQUIRE(rows.size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(rows.front().evolve_model.domain(), checkpoint.enclosure.parameter_domain());
+            const auto second = evolver._process_working_set(checkpoint, termination, semantics, {});
+            ARIADNE_TESTING_REQUIRE(second.successors.size() == 1u);
+            const auto& next = second.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(next.previous_carried_step != nullptr);
+            ARIADNE_TESTING_PROVE(!next.controller);
+            ARIADNE_TESTING_EXPECT_EQUAL(next.previous_carried_step->initial_time(), checkpoint.previous_carried_step->final_time());
+            const auto& next_rows = next.previous_carried_step->directional_continuations();
+            ARIADNE_TESTING_REQUIRE(next_rows.size() == 1u);
+            const Vector<FloatDPBounds> sample{FloatDPBounds(0.125_x, dp)};
+            const auto observable = next_rows.front().evolve_model(sample);
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.375_x, dp), observable));
+            const auto last = evolver._process_working_set(next, termination, semantics, {});
+            ARIADNE_TESTING_PROVE(last.successors.empty());
+            SizeType finals = 0u;
+            for (const auto& contribution: last.contributions) {
+                if (contribution.kind != HybridEvolutionSetKind::FINAL)
+                    continue;
+                ++finals;
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                                 {0.3125_x, 0.4375_x}
+                }),
+                                             cast_exact_box(contribution.enclosure.state_bounding_box())));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(contribution.enclosure.time_range()), ExactIntervalType(0.3125_x, 0.3125_x)));
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(finals, 1u);
+        }
+    }
+
+    void test_coordinated_mixed_mode_restarts() {
+        check_coordinated_mixed_mode_restarts(false);
+    }
+
+    void test_directional_coordinated_mixed_mode_restarts() {
+        check_coordinated_mixed_mode_restarts(true);
+    }
+
+    void check_coordinated_mixed_mode_restarts(bool directional) {
+        const DiscreteLocation equation(1), inclusion(2), target(3);
+        const RealVariable x("x"), u("u");
+        const RealSpace space({x});
+        const DiscreteEvent enter("enter"), leave("leave");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(equation, {dot(x) = 1});
+        system.new_mode(inclusion, OrdinaryDifferentialAlgebraicInclusion(
+                                       {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+        system.new_mode(target, {dot(x) = 0});
+        system.new_transition(equation, enter, inclusion, {next(x) = 0}, x >= Real(0.046875_x), EventKind::URGENT);
+        system.new_transition(inclusion, leave, target, {next(x) = 2}, x >= Real(0.046875_x), EventKind::URGENT);
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorSeriesIntegrator base(step_maximum_error = 1e-8, order = 8);
+        TaylorMultifunctionIntegrator first_order;
+        SelectedParametricMultifunctionIntegrator high_order(base, ZeroApproximation(), ConstantApproximation());
+        for (auto* solver: {static_cast<IntegratorBase*>(&base), static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
+            solver->set_function_factory(factory);
+            solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            if (directional)
+                solver->set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
+        }
+        const std::vector<FloatDP> targets{FloatDP(0x1p-16_x, dp)};
+        const HybridTerminationCriterion termination(HybridTime(0.5_x, 3));
+        for (bool boxes: {false, true}) {
+            StepProbe evolver(system, factory);
+            evolver.set_integrator(base);
+            if (boxes)
+                evolver.set_integrator(first_order);
+            else
+                evolver.set_integrator(high_order);
+            evolver.configuration().set_maximum_step_size(0.03125);
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_coordinated_accuracy(
+                CoordinatedAccuracyConfiguration{
+                    CoordinatedAccuracyTargets{targets, targets},
+                    2u, false, std::nullopt
+            });
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto initial = evolver.enclosure(HybridExactBox(equation, space, ExactBoxType({
+                                                                                           {0, 0.00390625_x}
+                })));
+                const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+                const auto before_enter = evolver._process_working_set(root, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(before_enter.successors.size() == 1u);
+                const auto& carried_equation = before_enter.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried_equation.previous_carried_step && carried_equation.controller);
+                const auto entering = evolver._process_working_set(carried_equation, termination, semantics, {});
+                std::optional<HybridEvolutionWorkItem> entered;
+                for (const auto& successor: entering.successors) {
+                    if (successor.kind != HybridEvolutionSuccessorKind::TRANSITION)
+                        continue;
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), inclusion);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().back(), enter);
+                    entered = successor.work;
+                }
+                ARIADNE_TESTING_REQUIRE(entered.has_value());
+                const auto start_inclusion = evolver._process_working_set(*entered, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(start_inclusion.successors.size() == 1u);
+                const auto before_leave = evolver._process_working_set(start_inclusion.successors.front().work, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(before_leave.successors.size() == 1u);
+                const auto& carried_inclusion = before_leave.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried_inclusion.previous_carried_step && carried_inclusion.controller);
+                ARIADNE_TESTING_PROVE(carried_inclusion.controller != carried_equation.controller);
+                ARIADNE_TESTING_EXPECT_EQUAL(carried_inclusion.enclosure.parameter_domain(), carried_inclusion.previous_carried_step->evolve_model().domain());
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                                 {0.02734375_x, 0.03515625_x}
+                }),
+                                             cast_exact_box(carried_inclusion.enclosure.state_bounding_box())));
+                const auto leaving = evolver._process_working_set(carried_inclusion, termination, semantics, {});
+                std::optional<HybridEvolutionWorkItem> left;
+                for (const auto& successor: leaving.successors) {
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                    if (successor.kind != HybridEvolutionSuccessorKind::TRANSITION)
+                        continue;
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), target);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().back(), leave);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().size(), 2u);
+                    left = successor.work;
+                }
+                ARIADNE_TESTING_REQUIRE(left.has_value());
+                const auto start_target = evolver._process_working_set(*left, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(start_target.successors.size() == 1u);
+                const auto in_target = evolver._process_working_set(start_target.successors.front().work, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(in_target.successors.size() == 1u);
+                const auto& carried_target = in_target.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried_target.previous_carried_step && carried_target.controller);
+                ARIADNE_TESTING_PROVE(carried_target.controller != carried_inclusion.controller);
+                ARIADNE_TESTING_PROVE(subset(cast_exact_box(carried_target.enclosure.state_bounding_box()), ExactBoxType({
+                                                                                                                {2, 2}
+                })));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried_target.enclosure.dwell_time_range()), ExactIntervalType(0.03125_x, 0.03125_x)));
+                const auto equation_report = carried_equation.controller->last_attempt_summary();
+                const auto inclusion_report = carried_inclusion.controller->last_attempt_summary();
+                const auto target_report = carried_target.controller->last_attempt_summary();
+                ARIADNE_TESTING_PROVE(equation_report.accepted);
+                ARIADNE_TESTING_PROVE(inclusion_report.accepted);
+                ARIADNE_TESTING_PROVE(target_report.accepted);
+                if (directional) {
+                    for (const auto* work: {&carried_equation, &carried_inclusion, &carried_target}) {
+                        const auto& step = *work->previous_carried_step;
+                        const auto& rows = step.directional_continuations();
+                        ARIADNE_TESTING_REQUIRE(rows.size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(rows.front().evolve_model.domain(), work->enclosure.parameter_domain());
+                        ARIADNE_TESTING_EXPECT_EQUAL(rows.front().reach_models.size(), step.reach_models().size());
+                        for (SizeType i = 0u; i != rows.front().reach_models.size(); ++i)
+                            ARIADNE_TESTING_EXPECT_EQUAL(rows.front().reach_models[i].domain(), step.reach_models()[i].domain());
+                    }
+                    const auto& observable = carried_target.previous_carried_step->directional_continuations().front().evolve_model;
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2u, dp), cast_singleton(observable.range())));
+                }
+            }
+        }
+    }
+
+    void test_coordinated_event_successors_restart_history() {
+        const DiscreteLocation q(1), target(2);
+        const RealVariable x("x");
+        const RealSpace space({x});
+        const DiscreteEvent event("crossing");
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorPicardIntegrator solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
+        const HybridTerminationCriterion termination(HybridTime(1.0_x, 3));
+        for (auto kind: {EventKind::URGENT, EventKind::IMPACT, EventKind::PERMISSIVE}) {
+            ContinuousTimeHybridAutomaton system;
+            system.new_mode(q, {dot(x) = 1});
+            system.new_mode(target, {dot(x) = 0});
+            system.new_transition(q, event, target, {next(x) = x + 1}, x >= Real(0.375_x), kind);
+            StepProbe evolver(system, factory);
+            evolver.set_integrator(solver);
+            evolver.configuration().set_maximum_step_size(0.25);
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_coordinated_accuracy(
+                CoordinatedAccuracyConfiguration{
+                    CoordinatedAccuracyTargets{targets, targets},
+                    2u, false, std::nullopt
+            });
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                                    {-0.03125_x, 0.03125_x}
+                })));
+                const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::PROCESS_STARTING_EVENTS};
+                const auto start = evolver._process_working_set(root, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(start.successors.size() == 1u);
+                const auto& fresh = start.successors.front().work;
+                ARIADNE_TESTING_PROVE(!fresh.previous_carried_step && !fresh.controller);
+                const auto first = evolver._process_working_set(fresh, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+                const auto& carried = first.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried.previous_carried_step != nullptr);
+                ARIADNE_TESTING_REQUIRE(carried.controller != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(carried.previous_carried_step->time_step(), StepSizeType(0.25_x));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried.enclosure.time_range()), ExactIntervalType(0.25_x, 0.25_x)));
+
+                // The first step ends strictly before contact. The second
+                // crosses for every initial point, at elapsed time 3/8-x0.
+                // Neither the reset nor any surviving ordinary continuation
+                // may consume the previous numerical certificate.
+                const auto second = evolver._process_working_set(carried, termination, semantics, {});
+                SizeType jumps = 0u, continuations = 0u;
+                for (const auto& successor: second.successors) {
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                    ARIADNE_TESTING_PROVE(!successor.work.step_history.has_value());
+                    if (successor.kind == HybridEvolutionSuccessorKind::TRANSITION) {
+                        ++jumps;
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), target);
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().back(), event);
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.phase, HybridEvolutionPhase::PROCESS_STARTING_EVENTS);
+                        if (kind != EventKind::PERMISSIVE) {
+                            const auto& reset = successor.work.enclosure;
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(1.375_x, 1.375_x),
+                                                         cast_exact_interval(reset.state_function()[0u].range())));
+                            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.34375_x, 0.40625_x),
+                                                         cast_exact_interval(reset.time_range())));
+                            const auto residual = reset.time_function() + reset.configuration().function_factory().create_coordinate(reset.parameter_domain(), 0u) - Real(0.375_x);
+                            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
+                                                         ExactIntervalType(-0x1p-16_x, 0x1p-16_x)));
+                        }
+                    } else if (successor.kind == HybridEvolutionSuccessorKind::CONTINUATION) {
+                        ++continuations;
+                        ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), q);
+                    }
+                }
+                // A permissive event must leave the uninterrupted branch.
+                // Its UPPER jump covers interior activation as well as entry.
+                if (kind == EventKind::PERMISSIVE) {
+                    ARIADNE_TESTING_PROVE(continuations > 0u);
+                    if (semantics == Semantics::UPPER)
+                        ARIADNE_TESTING_PROVE(jumps > 0u);
+                } else {
+                    ARIADNE_TESTING_PROVE(jumps > 0u);
+                }
+                // Processing the input is transactional: it has not lost
+                // its accepted snapshot, even when its successors restart.
+                ARIADNE_TESTING_PROVE(carried.previous_carried_step != nullptr && carried.controller != nullptr);
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried.enclosure.time_range()), ExactIntervalType(0.25_x, 0.25_x)));
+            }
+        }
+    }
+
     void test_shortened_steps_use_the_tube_at_the_stopping_time() {
         const DiscreteLocation q(1);
         const RealVariable x("x");
@@ -655,6 +1152,377 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         }
     }
 
+    void test_native_coordinated_multipatch_checkpoint_lifecycle() {
+        // Split the genuine numerical certificate, not the physical
+        // integration or its independent endpoint. The controller must
+        // compose and certify both actual Taylor patches.
+        class PartitionedPicard : public TaylorPicardIntegrator {
+          public:
+            using TaylorPicardIntegrator::TaylorPicardIntegrator;
+            std::shared_ptr<SizeType> integrations = std::make_shared<SizeType>(0u);
+            PartitionedPicard* clone() const override { return new PartitionedPicard(*this); }
+
+          protected:
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
+                ++*integrations;
+                const auto local = TaylorPicardIntegrator::_unconditioned_step(request);
+                const auto& tube = local.reach_models()[0u];
+                const auto index = local.reach_time_index().value();
+                const auto original = tube.domain();
+                const StepSizeType lower(original[index].lower_bound());
+                const StepSizeType upper(original[index].upper_bound());
+                const auto half = local.time_step() / 2u;
+                const auto quarter = half / 2u;
+                auto first = original;
+                auto second = original;
+                first[index] = ExactIntervalType(lower, lower + half);
+                second[index] = ExactIntervalType(lower + quarter, upper);
+                List<ValidatedVectorMultivariateFunctionPatch> reaches{
+                    restriction(tube, first), restriction(tube, second)};
+                const auto bounds = hull(UpperBoxType(reaches[0u].range()), UpperBoxType(reaches[1u].range()));
+                return ValidatedIntegrationStep(local.time_step(), hull(local.reach(), bounds), local.evolve(),
+                                                {}, reaches, local.evolve_model(), local.initial_time(), local.reach_time_index(),
+                                                local.has_explicit_time(), local.constant_parameter_domain(), local.reach_time_offset());
+            }
+        };
+        const DiscreteLocation q(1);
+        const RealVariable x("x"), output("output");
+        const RealSpace space({x});
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1}, {let(output) = 2 * x});
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        PartitionedPicard solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        StepProbe evolver(system, factory);
+        evolver.set_integrator(solver);
+        evolver.configuration().set_maximum_step_size(0.125);
+        const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
+        evolver.configuration().set_coordinated_accuracy(
+            CoordinatedAccuracyConfiguration{
+                CoordinatedAccuracyTargets{targets, targets},
+                2u, false, std::nullopt
+        });
+        const HybridTerminationCriterion termination(HybridTime(4, 1));
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_maximum_reconditioning_parameters(std::nullopt);
+            evolver.configuration().set_enable_subdivisions(false);
+            evolver.configuration().set_maximum_enclosure_radius(1.0);
+            *solver.integrations = 0u;
+            auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                          {-0.125_x, 0.125_x}
+            })));
+            const auto original_domain = initial.parameter_domain();
+            auto continuous = initial.continuous_set();
+            continuous.set_time_function(factory.create_coordinate(original_domain, 0u) + Real(2));
+            continuous.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(1u, 0u) + 1);
+            // The first axis is protected by the clock and constraint;
+            // the extra coordinate can be abstracted without changing x.
+            continuous.adjoin_parameters(ExactBoxType(1u, ExactIntervalType(-1, 1)), EnclosureVariableKind::ERROR);
+            initial.replace_continuous_set(continuous);
+            const auto expanded_domain = initial.parameter_domain();
+            const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+            const auto first = evolver._process_working_set(root, termination, semantics, {});
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
+            ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+            const auto& checkpoint = first.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(checkpoint.previous_carried_step != nullptr && checkpoint.controller != nullptr);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.previous_carried_step->reach_models().size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.previous_carried_step->time_step(), StepSizeType(0.125_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
+            const auto accepted = checkpoint.controller->last_attempt_summary();
+            ARIADNE_TESTING_PROVE(accepted.accepted);
+            ARIADNE_TESTING_EXPECT_EQUAL(accepted.reaches.size(), 2u);
+            ARIADNE_TESTING_REQUIRE(accepted.endpoint.has_value());
+            ARIADNE_TESTING_PROVE(accepted.endpoint->complete);
+            for (const auto& certificate: accepted.reaches)
+                ARIADNE_TESTING_PROVE(certificate.complete);
+            SizeType swept = 0u, intermediate = 0u;
+            for (const auto& contribution: first.contributions) {
+                if (contribution.kind == HybridEvolutionSetKind::REACH)
+                    ++swept;
+                if (contribution.kind == HybridEvolutionSetKind::INTERMEDIATE)
+                    ++intermediate;
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(swept, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(intermediate, 1u);
+
+            // A structural subdivision must not carry a certificate on
+            // the original larger chart. LOWER must not select a child.
+            evolver.configuration().set_enable_subdivisions(true);
+            evolver.configuration().set_maximum_enclosure_radius(0.03125);
+            const auto split = evolver._process_working_set(checkpoint, termination, semantics, {});
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
+            if (semantics == Semantics::UPPER) {
+                ARIADNE_TESTING_PROVE(split.successors.size() > 1u);
+                for (const auto& successor: split.successors) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.kind, HybridEvolutionSuccessorKind::SUBDIVISION);
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                }
+            } else {
+                ARIADNE_TESTING_PROVE(split.successors.empty());
+                ARIADNE_TESTING_EXPECT_EQUAL(split.stop_reason, HybridEvolutionStopReason::LOWER_SIZE_LIMIT);
+            }
+            evolver.configuration().set_enable_subdivisions(false);
+            evolver.configuration().set_maximum_enclosure_radius(1.0);
+
+            // Cap zero cannot retain the protected coordinate. Failure
+            // must occur before a new numerical trial, and must not mutate
+            // the accepted controller or the original checkpoint.
+            evolver.configuration().set_enable_reconditioning(true);
+            evolver.configuration().set_maximum_reconditioning_parameters(0u);
+            ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error,
+                                          evolver._process_working_set(checkpoint, termination, semantics, {}));
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
+            const auto after_blocked = checkpoint.controller->last_attempt_summary();
+            ARIADNE_TESTING_PROVE(after_blocked.accepted);
+            ARIADNE_TESTING_EXPECT_EQUAL(after_blocked.reaches.size(), 2u);
+
+            // The same accepted checkpoint now undergoes a genuine Ready
+            // chart change. Reuse it twice to check that each child forks
+            // the history and retains the independent native endpoint.
+            evolver.configuration().set_maximum_reconditioning_parameters(1u);
+            const auto second = evolver._process_working_set(checkpoint, termination, semantics, {});
+            const auto fork = evolver._process_working_set(checkpoint, termination, semantics, {});
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 3u);
+            ARIADNE_TESTING_REQUIRE(second.successors.size() == 1u && fork.successors.size() == 1u);
+            const auto& next = second.successors.front().work;
+            const auto& sibling = fork.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(next.controller && next.previous_carried_step && sibling.controller && sibling.previous_carried_step);
+            ARIADNE_TESTING_PROVE(next.controller != checkpoint.controller && sibling.controller != checkpoint.controller &&
+                                  next.controller != sibling.controller);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
+            const auto after_forks = checkpoint.controller->last_attempt_summary();
+            ARIADNE_TESTING_PROVE(after_forks.accepted);
+            for (const auto* work: {&next, &sibling}) {
+                const auto& final = work->enclosure;
+                ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), original_domain);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
+                ARIADNE_TESTING_EXPECT_EQUAL(final.variable_kinds()[0u], initial.variable_kinds()[0u]);
+                ARIADNE_TESTING_EXPECT_EQUAL(work->previous_carried_step->reach_models().size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(work->previous_carried_step->evolve_model().domain(), original_domain);
+                const auto child_summary = work->controller->last_attempt_summary();
+                ARIADNE_TESTING_PROVE(child_summary.accepted);
+                const Vector<FloatDPBounds> point{FloatDPBounds(0.0625_x, dp)};
+                const auto tolerance = FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp);
+                const auto state = final.state_function()(point)[0u];
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), state));
+                ARIADNE_TESTING_PROVE(refines(state, FloatDPBounds(0.3125_x, dp) + tolerance));
+                ARIADNE_TESTING_PROVE(refines(final.time_function()(point), FloatDPBounds(2.3125_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.3125_x, dp), final.time_function()(point)));
+                ARIADNE_TESTING_PROVE(refines(final.dwell_time_function()(point), FloatDPBounds(0.25_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.25_x, dp), final.dwell_time_function()(point)));
+                const auto aux = final.auxiliary_function()(point)[0u];
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), aux));
+                ARIADNE_TESTING_PROVE(refines(aux, FloatDPBounds(0.625_x, dp) + tolerance));
+                const auto constraint = final.continuous_set().constraint_function()(point)[0u];
+                ARIADNE_TESTING_PROVE(refines(constraint, FloatDPBounds(1.0625_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.0625_x, dp), constraint));
+            }
+        }
+    }
+
+    void test_multipatch_equation_windows_preserve_native_endpoint() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x");
+        const RealSpace space({x});
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1});
+        CertificateProbe probe(system);
+        probe.shape = CertificateProbe::Shape::MULTIPATCH;
+        probe.configuration().set_maximum_step_size(0.25);
+        probe.configuration().set_enable_reconditioning(false);
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            probe.integrations = 0u;
+            const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                              {0, 0}
+            })));
+            const auto orbit = probe.orbit(initial, HybridTime(0.5_x, 1), semantics);
+            ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.intermediate().size(), 1u);
+            ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+            const auto& final = orbit.final()[0u];
+            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.5_x, 0.5_x),
+                                         cast_exact_interval(final.state_function()[0u].range())));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.state_function()[0u].range()),
+                                         ExactIntervalType(0.4990234375_x, 0.5009765625_x)));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.5_x, 0.5_x)));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(0.5_x, 0.5_x)));
+            ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), initial.parameter_domain());
+
+            probe.integrations = 0u;
+            const auto shortened = probe.orbit(initial, HybridTime(0.1875_x, 1), semantics);
+            ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(shortened.reach().size(), 2u);
+            ARIADNE_TESTING_REQUIRE(shortened.final().size() == 1u);
+            const auto& at_horizon = shortened.final()[0u];
+            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.1875_x, 0.1875_x),
+                                         cast_exact_interval(at_horizon.state_function()[0u].range())));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(at_horizon.time_range()), ExactIntervalType(0.1875_x, 0.1875_x)));
+        }
+    }
+
+    void test_multipatch_equation_events_respect_prefix() {
+        const DiscreteLocation q(1), target(2);
+        const RealVariable x("x");
+        const RealSpace space({x});
+        const DiscreteEvent early("early"), late("late");
+        for (auto contact_time: {0.125_x, 0.1875_x}) {
+            for (bool competing: {false, true}) {
+                ContinuousTimeHybridAutomaton system;
+                system.new_mode(q, {dot(x) = 1});
+                system.new_mode(target, {dot(x) = 0});
+                system.new_transition(q, late, target, {next(x) = x + 2}, x >= Real(contact_time), EventKind::URGENT);
+                if (competing)
+                    system.new_transition(q, early, target, {next(x) = x + 1}, x >= Real(0.0625_x), EventKind::URGENT);
+                CertificateProbe probe(system);
+                probe.shape = CertificateProbe::Shape::MULTIPATCH_EXACT;
+                probe.configuration().set_maximum_step_size(0.25);
+                probe.configuration().set_enable_reconditioning(false);
+                for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                    probe.integrations = 0u;
+                    const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                                      {0, 0}
+                    })));
+                    const auto orbit = probe.orbit(initial, HybridTime(0.25_x, 1), semantics);
+                    ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() > 0u);
+                    for (const auto& final: orbit.final()) {
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().front(), competing ? early : late);
+                        const auto contact = competing ? 0.0625_x : contact_time;
+                        const auto reset = competing ? 1.0625_x : (contact_time == 0.125_x ? 2.125_x : 2.1875_x);
+                        ARIADNE_TESTING_PROVE(subset(ExactIntervalType(contact, contact), cast_exact_interval(final.time_range())));
+                        ARIADNE_TESTING_PROVE(subset(ExactIntervalType(reset, reset), cast_exact_interval(final.state_function()[0u].range())));
+                    }
+                }
+            }
+        }
+    }
+
+    void test_heterogeneous_equation_windows_enclose_all_numerical_uncertainty() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x"), output("output");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1}, {let(output) = 2 * x});
+        CertificateProbe probe(system);
+        probe.configuration().set_maximum_step_size(0.25);
+        probe.configuration().set_enable_reconditioning(false);
+        for (auto shape: {CertificateProbe::Shape::INPUT_COORDINATE, CertificateProbe::Shape::HETEROGENEOUS}) {
+            probe.shape = shape;
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                probe.integrations = 0u;
+                auto initial = probe.enclosure(HybridExactBox(q, RealSpace({
+                                                                     x
+                }),
+                                                              ExactBoxType({{-0.125_x, 0.125_x}})));
+                const auto original = initial.parameter_domain();
+                const auto source_x = probe.function_factory().create_coordinate(original, 0u);
+                initial.set_time_function(Real(2) + source_x);
+                auto continuous = initial.continuous_set();
+                continuous.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(1u, 0u) + 1);
+                initial.replace_continuous_set(continuous);
+                HybridEvolutionStepResult result;
+                probe._evolution_step(initial, Real(4), semantics, result);
+                ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
+                ARIADNE_TESTING_REQUIRE(result.successors.size() == 1u);
+                const auto& final = result.successors.front().work.enclosure;
+                ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), original);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
+                ARIADNE_TESTING_EXPECT_EQUAL(final.variable_kinds()[0u], initial.variable_kinds()[0u]);
+                const Vector<FloatDPBounds> source_point{FloatDPBounds(0.0625_x, dp)};
+                const auto value = final.state_function()(source_point)[0u];
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), value));
+                ARIADNE_TESTING_PROVE(refines(value, FloatDPBounds(0.30859375_x, 0.31640625_x, dp)));
+                if (shape == CertificateProbe::Shape::HETEROGENEOUS)
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.30859375_x, 0.31640625_x, dp), value));
+                ARIADNE_TESTING_PROVE(refines(final.time_function()(source_point), FloatDPBounds(2.3125_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(final.dwell_time_function()(source_point), FloatDPBounds(0.25_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), final.auxiliary_function()(source_point)[0u]));
+                SizeType swept = 0u;
+                for (const auto& contribution: result.contributions) {
+                    if (contribution.kind != HybridEvolutionSetKind::REACH)
+                        continue;
+                    const auto& tube = contribution.enclosure;
+                    const bool second = swept == 1u;
+                    ++swept;
+                    ARIADNE_TESTING_EXPECT_EQUAL(tube.number_of_parameters(), 2u);
+                    const Vector<FloatDPBounds> point{FloatDPBounds(0.0625_x, dp), FloatDPBounds(0.0625_x, dp)};
+                    const auto expected = second ? 0.25_x : 0.125_x;
+                    const auto tube_value = tube.state_function()(point)[0u];
+                    const auto uncertainty = shape == CertificateProbe::Shape::INPUT_COORDINATE
+                                               ? 0.0625_x
+                                               : (second ? 0.03125_x : 0.015625_x);
+                    // Both endpoints of the independent numerical error
+                    // range must be enclosed, not just its midpoint.
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(expected, dp) - FloatDPBounds(uncertainty, dp), tube_value));
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(expected, dp) + FloatDPBounds(uncertainty, dp), tube_value));
+                    ARIADNE_TESTING_PROVE(refines(tube.time_function()(point),
+                                                  FloatDPBounds(second ? 2.25_x : 2.125_x, dp)));
+                    ARIADNE_TESTING_PROVE(refines(tube.dwell_time_function()(point),
+                                                  FloatDPBounds(second ? 0.1875_x : 0.0625_x, dp)));
+                }
+                ARIADNE_TESTING_EXPECT_EQUAL(swept, shape == CertificateProbe::Shape::HETEROGENEOUS ? 2u : 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), original);
+                ARIADNE_TESTING_PROVE(refines(initial.time_function()(source_point), FloatDPBounds(2.0625_x, dp)));
+            }
+        }
+    }
+
+    void test_multipatch_clock_creep_restarts_at_actual_checkpoint() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1});
+        CertificateProbe probe(system);
+        probe.shape = CertificateProbe::Shape::MULTIPATCH_EXACT;
+        probe.configuration().set_maximum_step_size(0.25);
+        probe.configuration().set_enable_reconditioning(false);
+        auto initial = probe.enclosure(HybridExactBox(q, RealSpace({
+                                                             x
+        }),
+                                                      ExactBoxType({{0, 0.125_x}})));
+        initial.set_time_function(2 + probe.function_factory().create_coordinate(initial.parameter_domain(), 0u));
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            probe.integrations = 0u;
+            HybridEvolutionStepResult result;
+            probe._evolution_step(initial, Real(2.1875_x), semantics, result);
+            ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
+            ARIADNE_TESTING_REQUIRE(result.successors.size() == 1u);
+            const auto& checkpoint = result.successors.front().work.enclosure;
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.parameter_domain(), initial.parameter_domain());
+            const Vector<FloatDPBounds> witness{FloatDPBounds(0.0625_x, dp)};
+            // Half the remaining time is 1/16 at this witness; the next
+            // native window starts at 1/8 and must not be consumed yet.
+            ARIADNE_TESTING_PROVE(refines(checkpoint.state_function()(witness)[0u], FloatDPBounds(0.125_x, dp)));
+            ARIADNE_TESTING_PROVE(refines(checkpoint.time_function()(witness), FloatDPBounds(2.125_x, dp)));
+            ARIADNE_TESTING_PROVE(refines(checkpoint.dwell_time_function()(witness), FloatDPBounds(0.0625_x, dp)));
+            SizeType swept = 0u, intermediate = 0u;
+            for (const auto& contribution: result.contributions) {
+                if (contribution.kind == HybridEvolutionSetKind::REACH)
+                    ++swept;
+                if (contribution.kind == HybridEvolutionSetKind::INTERMEDIATE)
+                    ++intermediate;
+                ARIADNE_TESTING_PROVE(contribution.kind != HybridEvolutionSetKind::FINAL);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(swept, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(intermediate, 1u);
+            const auto orbit = probe.orbit(initial, HybridTime(2.1875_x, 1), semantics);
+            ARIADNE_TESTING_REQUIRE(orbit.final().size() > 0u);
+            for (const auto& final: orbit.final()) {
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(2.1875_x, 2.1875_x)));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.state_function()[0u].range()),
+                                             ExactIntervalType(0x1.7ff8p-3_x, 0x1.8008p-3_x)));
+            }
+        }
+    }
+
     void test_unsupported_step_shapes_are_rejected_before_publication() {
         const DiscreteLocation q(1);
         const RealVariable x("x");
@@ -665,8 +1533,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                                                    x
         }),
                                                             ExactBoxType({{0, 0}})));
-        for (auto shape: {CertificateProbe::Shape::MULTIPATCH, CertificateProbe::Shape::BOX_ENDPOINT,
-                          CertificateProbe::Shape::INPUT_COORDINATE}) {
+        for (auto shape: {CertificateProbe::Shape::BOX_ENDPOINT,
+                          CertificateProbe::Shape::UNCOVERED_SOURCE}) {
             probe.shape = shape;
             HybridEvolutionStepResult result;
             ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
@@ -940,102 +1808,119 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         const auto centered = coords[2u] - coords[3u] - 2;
         guards.insert(absent, -centered * centered - 1);
         IntervalNewtonSolver solver(1e-8, 12);
-        const auto crossings = analyze_crossings(active, dynamic, guards, flow, initial, arguments, solver);
-        ARIADNE_TESTING_REQUIRE(crossings.size() == 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL(crossings[entry].geometry(), CrossingGeometry::INCREASING);
-        ARIADNE_TESTING_REQUIRE(crossings[entry].crossing_time() != nullptr);
-        const auto elapsed = compose(crossings[entry].crossing_time()->time(), arguments);
-        const auto difference = elapsed - continuous.constant_parameter_function(1u).get(0u);
-        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(difference.range()),
-                                     ExactIntervalType(-0.00000095367431640625_x, 0.00000095367431640625_x)));
-        ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
-        ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
+        const auto check = [&](const ValidatedVectorMultivariateFunctionPatch& chart_flow,
+                               const ValidatedVectorMultivariateFunctionPatch& chart_physical,
+                               const ValidatedVectorMultivariateFunctionPatch& chart_arguments) {
+            const auto crossings = analyze_crossings(active, dynamic, guards, chart_flow, initial, chart_arguments, solver);
+            ARIADNE_TESTING_REQUIRE(crossings.size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(crossings[entry].geometry(), CrossingGeometry::INCREASING);
+            ARIADNE_TESTING_REQUIRE(crossings[entry].crossing_time() != nullptr);
+            const auto elapsed = compose(crossings[entry].crossing_time()->time(), chart_arguments);
+            const auto difference = elapsed - continuous.constant_parameter_function(1u).get(0u);
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(difference.range()),
+                                         ExactIntervalType(-0.00000095367431640625_x, 0.00000095367431640625_x)));
+            ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
 
-        // Reuse the same computed certificate in the original handlers.
-        // The numerical chart is larger than the physical state, and
-        // the initial argument map preserves the carried parameter.
-        HybridEquationGuardChart chart{phi, arguments};
-        auto transition = scenario.transition(EventKind::URGENT, scenario.x);
-        transition.event = entry;
-        transition.source_arguments = EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
-        transition.guard_function = guards[entry];
-        auto timing = scenario.timing;
-        timing.parameter_dependent_evolution_time = factory.create_constant(initial.parameter_domain(), Real(1));
-        const auto& crossing = crossings[entry];
-        const Vector<FloatDPBounds> source_point{
-            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp)};
-        const Vector<FloatDPBounds> early_point{
-            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
-            FloatDPBounds(0.25_x, dp)};
-        const Vector<FloatDPBounds> late_point{
-            FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
-            FloatDPBounds(0.75_x, dp)};
-        const auto accepts = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
-            for (const auto& constraint: set.constraints()) {
-                const auto value = constraint.function()(point);
-                if (value.lower_raw() < FloatDPBounds(constraint.lower_bound(), dp).upper_raw() ||
-                    value.upper_raw() > FloatDPBounds(constraint.upper_bound(), dp).lower_raw())
-                    return false;
+            // Reuse the same computed certificate in the original handlers.
+            // The numerical chart is larger than the physical state, and
+            // the initial argument map preserves the carried parameter.
+            HybridEquationGuardChart chart{chart_physical, chart_arguments};
+            auto transition = scenario.transition(EventKind::URGENT, scenario.x);
+            transition.event = entry;
+            transition.source_arguments = EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+            transition.guard_function = guards[entry];
+            auto timing = scenario.timing;
+            timing.parameter_dependent_evolution_time = factory.create_constant(initial.parameter_domain(), Real(1));
+            const auto& crossing = crossings[entry];
+            const Vector<FloatDPBounds> source_point{
+                FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp)};
+            const Vector<FloatDPBounds> early_point{
+                FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
+                FloatDPBounds(0.25_x, dp)};
+            const Vector<FloatDPBounds> late_point{
+                FloatDPBounds(-0.75_x, dp), FloatDPBounds(0, dp), FloatDPBounds(0.5_x, dp),
+                FloatDPBounds(0.75_x, dp)};
+            const auto accepts = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
+                for (const auto& constraint: set.constraints()) {
+                    const auto value = constraint.function()(point);
+                    if (value.lower_raw() < FloatDPBounds(constraint.lower_bound(), dp).upper_raw() ||
+                        value.upper_raw() > FloatDPBounds(constraint.upper_bound(), dp).lower_raw())
+                        return false;
+                }
+                return true;
+            };
+            const auto rejects = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
+                for (const auto& constraint: set.constraints()) {
+                    const auto value = constraint.function()(point);
+                    if (value.lower_raw() > FloatDPBounds(constraint.upper_bound(), dp).upper_raw() ||
+                        value.upper_raw() < FloatDPBounds(constraint.lower_bound(), dp).lower_raw())
+                        return true;
+                }
+                return false;
+            };
+
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                transition.event_kind = EventKind::URGENT;
+                const HybridGuardContext context{initial, chart_flow, transition, crossing, semantics, factory, &chart};
+                const auto urgent = make_jump_candidate(context, dynamic, timing);
+                ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.state_dimension(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.parameter_domain(), initial.parameter_domain());
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), urgent.elapsed_time(source_point)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.5_x, dp), urgent.enclosure.time_function()(source_point)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), urgent.enclosure.state_function()(source_point)[0u]));
+
+                // The identical first-entry bound admits a pre-contact tube
+                // witness and rejects a point after the certified crossing.
+                auto reach = initial;
+                auto reach_continuous = initial.continuous_set();
+                reach_continuous.apply_parameter_reach_step(chart_physical, timing.parameter_dependent_evolution_time, chart_arguments);
+                reach.replace_continuous_set(reach_continuous);
+                List<HybridEnclosure> sets{reach};
+                apply_flow_guard(sets, context, embed(initial.parameter_domain(), timing.evolution_time_coordinate));
+                ARIADNE_TESTING_REQUIRE(sets.size() == 1u);
+                ARIADNE_TESTING_PROVE(accepts(sets[0], early_point));
+                ARIADNE_TESTING_PROVE(rejects(sets[0], late_point));
+
+                // PERMISSIVE keeps the original tube activation, not only
+                // the first-contact slice. It has the opposite guard side.
+                transition.event_kind = EventKind::PERMISSIVE;
+                const auto optional = make_jump_candidate(context, dynamic, timing);
+                ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.state_dimension(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.number_of_parameters(), initial.number_of_parameters() + 1u);
+                ARIADNE_TESTING_PROVE(accepts(optional.enclosure, late_point));
+                ARIADNE_TESTING_PROVE(rejects(optional.enclosure, early_point));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.40625_x, dp), optional.enclosure.state_function()(late_point)[0u]));
+
+                // The derivative of the explicitly timed guard is +1.
+                // IMPACT must use the total derivative, not only grad_x g.
+                transition.event_kind = EventKind::IMPACT;
+                const auto impact = make_jump_candidate(context, dynamic, timing);
+                ARIADNE_TESTING_PROVE(!definitely(impact.enclosure.is_empty()));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), impact.elapsed_time(source_point)));
             }
-            return true;
+            // A decreasing boundary has the opposite direction. Keep the
+            // original UPPER directed-boundary restriction, which rejects
+            // this candidate even though its guard has a zero in the tube.
+            transition.guard_function = -guards[entry];
+            const CrossingData unresolved(CrossingGeometry::UNRESOLVED);
+            const HybridGuardContext wrong_direction{initial, chart_flow, transition, unresolved, Semantics::UPPER, factory, &chart};
+            const auto rejected_impact = make_jump_candidate(wrong_direction, dynamic, timing);
+            ARIADNE_TESTING_PROVE(definitely(rejected_impact.enclosure.is_empty()));
         };
-        const auto rejects = [](const HybridEnclosure& set, const Vector<FloatDPBounds>& point) {
-            for (const auto& constraint: set.constraints()) {
-                const auto value = constraint.function()(point);
-                if (value.lower_raw() > FloatDPBounds(constraint.upper_bound(), dp).upper_raw() ||
-                    value.upper_raw() < FloatDPBounds(constraint.lower_bound(), dp).lower_raw())
-                    return true;
-            }
-            return false;
-        };
-
-        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            transition.event_kind = EventKind::URGENT;
-            const HybridGuardContext context{initial, flow, transition, crossing, semantics, factory, &chart};
-            const auto urgent = make_jump_candidate(context, dynamic, timing);
-            ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.state_dimension(), 2u);
-            ARIADNE_TESTING_EXPECT_EQUAL(urgent.enclosure.parameter_domain(), initial.parameter_domain());
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), urgent.elapsed_time(source_point)));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.5_x, dp), urgent.enclosure.time_function()(source_point)));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), urgent.enclosure.state_function()(source_point)[0u]));
-
-            // The identical first-entry bound admits a pre-contact tube
-            // witness and rejects a point after the certified crossing.
-            auto reach = initial;
-            auto reach_continuous = initial.continuous_set();
-            reach_continuous.apply_parameter_reach_step(phi, timing.parameter_dependent_evolution_time, arguments);
-            reach.replace_continuous_set(reach_continuous);
-            List<HybridEnclosure> sets{reach};
-            apply_flow_guard(sets, context, embed(initial.parameter_domain(), timing.evolution_time_coordinate));
-            ARIADNE_TESTING_REQUIRE(sets.size() == 1u);
-            ARIADNE_TESTING_PROVE(accepts(sets[0], early_point));
-            ARIADNE_TESTING_PROVE(rejects(sets[0], late_point));
-
-            // PERMISSIVE keeps the original tube activation, not only
-            // the first-contact slice. It has the opposite guard side.
-            transition.event_kind = EventKind::PERMISSIVE;
-            const auto optional = make_jump_candidate(context, dynamic, timing);
-            ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.state_dimension(), 2u);
-            ARIADNE_TESTING_EXPECT_EQUAL(optional.enclosure.number_of_parameters(), initial.number_of_parameters() + 1u);
-            ARIADNE_TESTING_PROVE(accepts(optional.enclosure, late_point));
-            ARIADNE_TESTING_PROVE(rejects(optional.enclosure, early_point));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.40625_x, dp), optional.enclosure.state_function()(late_point)[0u]));
-
-            // The derivative of the explicitly timed guard is +1.
-            // IMPACT must use the total derivative, not only grad_x g.
-            transition.event_kind = EventKind::IMPACT;
-            const auto impact = make_jump_candidate(context, dynamic, timing);
-            ARIADNE_TESTING_PROVE(!definitely(impact.enclosure.is_empty()));
-            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), impact.elapsed_time(source_point)));
-        }
-        // A decreasing boundary has the opposite direction. Keep the
-        // original UPPER directed-boundary restriction, which rejects
-        // this candidate even though its guard has a zero in the tube.
-        transition.guard_function = -guards[entry];
-        const CrossingData unresolved(CrossingGeometry::UNRESOLVED);
-        const HybridGuardContext wrong_direction{initial, flow, transition, unresolved, Semantics::UPPER, factory, &chart};
-        const auto rejected_impact = make_jump_candidate(wrong_direction, dynamic, timing);
-        ARIADNE_TESTING_PROVE(definitely(rejected_impact.enclosure.is_empty()));
+        check(flow, phi, arguments);
+        // The carried map retains the three original enclosure coordinates,
+        // rather than four independent physical chart coordinates. All
+        // guard capabilities and their elapsed-time witnesses are identical.
+        const auto carried_domain = product(initial.parameter_domain(), ExactIntervalType(0u, 1u));
+        const auto carried_elapsed = factory.create_coordinate(carried_domain, initial.number_of_parameters());
+        const auto carried_physical = compose(phi, join(embed(arguments, ExactIntervalType(0u, 1u)), carried_elapsed));
+        const auto carried_flow = clocked_crossing_flow(
+            carried_physical, embed(initial.time_function(), ExactIntervalType(0u, 1u)) + carried_elapsed,
+            embed(continuous.constant_parameter_function(1u), ExactIntervalType(0u, 1u)));
+        ARIADNE_TESTING_EXPECT_EQUAL(carried_flow.argument_size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(carried_flow.result_size(), 4u);
+        check(carried_flow, carried_physical, factory.create_identity(initial.parameter_domain()));
     }
 
     void test_clocked_timing_preserves_original_horizon_creep_and_unwind() {
@@ -1073,58 +1958,75 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         physical[0u] = x0 + (t0 + parameter) * r + r * r * 0.5_x;
         physical[1u] = y0;
         const FlowFunctionModel flow(clocked_crossing_flow(physical, factory, 1u));
-        IntervalNewtonSolver solver(1e-8, 12);
-        Map<DiscreteEvent, CrossingData> crossings;
-        Map<DiscreteEvent, TransitionData> transitions;
-        Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards;
-        const auto estimate = [&](Real horizon, Bool creep, Bool unwind) {
-            return estimate_hybrid_timing(horizon, flow, crossings, transitions, initial,
-                                          physical, arguments, dynamic, guards, factory, solver, creep, unwind);
+        const auto check = [&](const FlowFunctionModel& chart_flow,
+                               const ValidatedVectorMultivariateFunctionPatch& chart_physical,
+                               const ValidatedVectorMultivariateFunctionPatch& chart_arguments,
+                               const ValidatedVectorMultivariateFunctionPatch& source_chart) {
+            IntervalNewtonSolver solver(1e-8, 12);
+            Map<DiscreteEvent, CrossingData> crossings;
+            Map<DiscreteEvent, TransitionData> transitions;
+            Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards;
+            const auto estimate = [&](Real horizon, Bool creep, Bool unwind) {
+                return estimate_hybrid_timing(horizon, chart_flow, crossings, transitions, initial,
+                                              chart_physical, chart_arguments, source_chart, dynamic, guards, factory, solver, creep, unwind);
+            };
+            const auto expect_zero = [&](const ValidatedScalarMultivariateFunctionPatch& residual) {
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
+                                             ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
+            };
+
+            // Absolute horizon 5/2: elapsed time is 1/2-x0, not 5/2
+            // nor a duration computed from the midpoint of the source clock.
+            const auto finishing = estimate(Real(2.5_x), true, true);
+            ARIADNE_TESTING_EXPECT_EQUAL(finishing.step_kind, StepKind::CONSTANT_FINISHING_TIME);
+            ARIADNE_TESTING_EXPECT_EQUAL(finishing.finishing_kind, FinishingKind::AT_FINAL_TIME);
+            expect_zero(finishing.parameter_dependent_evolution_time + source_x - 0.5_x);
+            expect_zero(finishing.parameter_dependent_finishing_time - 2.5_x);
+
+            // No crossings and a clock spread < h/2: original unwinding
+            // finishes all points at min(t0)+h=3.
+            const auto unwound = estimate(Real(5), true, true);
+            ARIADNE_TESTING_EXPECT_EQUAL(unwound.step_kind, StepKind::PARAMETER_DEPENDENT_FINISHING_TIME);
+            ARIADNE_TESTING_EXPECT_EQUAL(unwound.finishing_kind, FinishingKind::BEFORE_FINAL_TIME);
+            expect_zero(unwound.parameter_dependent_finishing_time - 3);
+            expect_zero(unwound.parameter_dependent_evolution_time + source_x - 1);
+
+            // A genuine partial guard crossing: g=t-p-2.625, first entry
+            // r=2.625+p-t0 lies in [0.75,1.125]. Its partial activation at
+            // the full step invokes the original creep rule, on the lifted
+            // guard and field, while the endpoint restriction uses [x,t,p].
+            const DiscreteEvent event("partial");
+            TransitionData transition;
+            transition.event = event;
+            transition.event_kind = EventKind::URGENT;
+            transition.source_arguments = EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+            transition.guard_function = coords[2u] - coords[3u] - 2.625_x;
+            transitions.insert(event, transition);
+            guards.insert(event, transition.guard_function);
+            const auto gamma = 2.625_x + source_chart[3u] - source_chart[2u];
+            crossings.insert(event, CrossingData(CrossingGeometry::INCREASING, CrossingTimeCertificate(gamma)));
+            const auto crept = estimate(Real(5), true, false);
+            ARIADNE_TESTING_EXPECT_EQUAL(crept.step_kind, StepKind::SPACETIME_DEPENDENT_EVOLUTION_TIME);
+            ARIADNE_TESTING_EXPECT_EQUAL(crept.finishing_kind, FinishingKind::BEFORE_FINAL_TIME);
+            ARIADNE_TESTING_PROVE(crept.parameter_dependent_evolution_time.range().lower_bound() > 0);
+            ARIADNE_TESTING_PROVE(crept.parameter_dependent_evolution_time.range().upper_bound() < 1);
+            expect_zero(crept.parameter_dependent_finishing_time -
+                        initial.time_function() - crept.parameter_dependent_evolution_time);
+            ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
         };
-        const auto expect_zero = [&](const ValidatedScalarMultivariateFunctionPatch& residual) {
-            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
-                                         ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
-        };
-
-        // Absolute horizon 5/2: elapsed time is 1/2-x0, not 5/2
-        // nor a duration computed from the midpoint of the source clock.
-        const auto finishing = estimate(Real(2.5_x), true, true);
-        ARIADNE_TESTING_EXPECT_EQUAL(finishing.step_kind, StepKind::CONSTANT_FINISHING_TIME);
-        ARIADNE_TESTING_EXPECT_EQUAL(finishing.finishing_kind, FinishingKind::AT_FINAL_TIME);
-        expect_zero(finishing.parameter_dependent_evolution_time + source_x - 0.5_x);
-        expect_zero(finishing.parameter_dependent_finishing_time - 2.5_x);
-
-        // No crossings and a clock spread < h/2: original unwinding
-        // finishes all points at min(t0)+h=3.
-        const auto unwound = estimate(Real(5), true, true);
-        ARIADNE_TESTING_EXPECT_EQUAL(unwound.step_kind, StepKind::PARAMETER_DEPENDENT_FINISHING_TIME);
-        ARIADNE_TESTING_EXPECT_EQUAL(unwound.finishing_kind, FinishingKind::BEFORE_FINAL_TIME);
-        expect_zero(unwound.parameter_dependent_finishing_time - 3);
-        expect_zero(unwound.parameter_dependent_evolution_time + source_x - 1);
-
-        // A genuine partial guard crossing: g=t-p-2.625, first entry
-        // r=2.625+p-t0 lies in [0.75,1.125]. Its partial activation at
-        // the full step invokes the original creep rule, on the lifted
-        // guard and field, while the endpoint restriction uses [x,t,p].
-        const DiscreteEvent event("partial");
-        TransitionData transition;
-        transition.event = event;
-        transition.event_kind = EventKind::URGENT;
-        transition.source_arguments = EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
-        transition.guard_function = coords[2u] - coords[3u] - 2.625_x;
-        transitions.insert(event, transition);
-        guards.insert(event, transition.guard_function);
-        const auto gamma = 2.625_x + factory.create_coordinate(spatial, 3u) - factory.create_coordinate(spatial, 2u);
-        crossings.insert(event, CrossingData(CrossingGeometry::INCREASING, CrossingTimeCertificate(gamma)));
-        const auto crept = estimate(Real(5), true, false);
-        ARIADNE_TESTING_EXPECT_EQUAL(crept.step_kind, StepKind::SPACETIME_DEPENDENT_EVOLUTION_TIME);
-        ARIADNE_TESTING_EXPECT_EQUAL(crept.finishing_kind, FinishingKind::BEFORE_FINAL_TIME);
-        ARIADNE_TESTING_PROVE(crept.parameter_dependent_evolution_time.range().lower_bound() > 0);
-        ARIADNE_TESTING_PROVE(crept.parameter_dependent_evolution_time.range().upper_bound() < 1);
-        expect_zero(crept.parameter_dependent_finishing_time -
-                    initial.time_function() - crept.parameter_dependent_evolution_time);
-        ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
-        ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
+        // The local chart has four physical components. The same correlated
+        // flow can be expressed on only three source enclosure parameters.
+        // Both must use the same horizon, unwind and guard creep algorithm.
+        check(flow, physical, arguments, factory.create_identity(spatial));
+        const auto carried_domain = product(initial.parameter_domain(), flow.time_domain());
+        const auto lift = join(embed(arguments, flow.time_domain()),
+                               factory.create_coordinate(carried_domain, initial.number_of_parameters()));
+        const auto carried_physical = compose(physical, lift);
+        const FlowFunctionModel carried_flow(compose(flow, lift));
+        ARIADNE_TESTING_EXPECT_EQUAL(carried_flow.argument_size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(carried_flow.result_size(), 4u);
+        check(carried_flow, carried_physical, factory.create_identity(initial.parameter_domain()), arguments);
     }
 
     void test_bounded_reach_preserves_dwell_and_explicit_argument_chart() {
@@ -1319,6 +2221,51 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(equality.function()(off_slice).upper_raw() < FloatDP(0, dp));
     }
 
+    void test_outer_horizon_section_preserves_clock_cancellation_and_feasibility() {
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {-1, -0.5_x},
+                                         { 0,      0}
+        }),
+                                     Dyadic(1));
+        const auto source_domain = scenario.initial.parameter_domain();
+        const auto x0 = scenario.factory.create_coordinate(source_domain, 0u);
+        // Only x0 >= -3/4 can reach the horizon within this window:
+        // t0 = 3+x0, horizon = 13/4, elapsed = 1/4-x0 <= 1.
+        scenario.initial.set_time_function(3 + x0);
+        auto evolved = scenario.initial;
+        evolved.apply_parameter_evolve_step(scenario.flow, scenario.timing.parameter_dependent_evolution_time);
+        auto branches = pair_endpoint_branches(List<HybridEnclosure>{evolved});
+        List<HybridEnclosure> reach{scenario.initial};
+        reach.front().apply_parameter_reach_step(scenario.flow, scenario.timing.parameter_dependent_evolution_time);
+        const auto original_clock = scenario.initial.time_function();
+        auto timing = scenario.timing;
+        timing.final_time = Real(3.25_x);
+        timing.finishing_kind = FinishingKind::STRADDLE_FINAL_TIME;
+        HybridEvolutionStepResult result;
+        const auto publication = publish_step_contributions(reach, branches, timing, result, false, &original_clock);
+        ARIADNE_TESTING_PROVE(publication.finishing);
+        ARIADNE_TESTING_PROVE(publication.progress);
+        SizeType finals = 0u;
+        for (const auto& contribution: result.contributions) {
+            if (contribution.kind != HybridEvolutionSetKind::FINAL)
+                continue;
+            ++finals;
+            const auto& final = contribution.enclosure;
+            ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), source_domain);
+            ARIADNE_TESTING_EXPECT_EQUAL(final.variable_kinds(), scenario.initial.variable_kinds());
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(3.25_x, 3.25_x)));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.state_function()[0u].range()),
+                                         ExactIntervalType(0x1.fff8p-3_x, 0x1.0004p-2_x)));
+            const Vector<FloatDPBounds> witness{FloatDPBounds(-0.625_x, dp), FloatDPBounds(0, dp)};
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.25_x, dp), final.state_function()(witness)[0u]));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.875_x, dp), final.dwell_time_function()(witness)));
+            // A source point that needs more than the certified duration
+            // must not be admitted by extrapolating the composed state map.
+            ARIADNE_TESTING_PROVE(final.continuous_set().reduced_domain()[0u].lower_bound() >= FloatDP(-0x1.80000000dbe70p-1_x, dp));
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(finals, 1u);
+    }
+
     void test_grazing_whose_maximum_is_in_the_past() {
         LogVerbosityScope logging(100u);
         DiscreteLocation q(1);
@@ -1348,7 +2295,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         auto critical_bounds = initial.state_bounding_box();
         critical_bounds[0u] = UpperIntervalType(0, 0);
         const CrossingData crossing(GuardMaximumCertificate(critical,
-                                                            factory.create_coordinate(flow.space_domain(), 1u).range(), critical_bounds));
+                                                            factory.create_coordinate(flow.space_domain(), 1u).range(), critical_bounds,
+                                                            flow.result_size()));
         apply_flow_guard(sets,
                          {initial, flow, transition, crossing, Semantics::UPPER, probe.function_factory()}, elapsed);
         // x only increases from x>=1, so y-x^2 stays strictly negative.
@@ -1374,8 +2322,21 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unresolved_geometry_preserves_upper_lower_rules);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_split_keeps_primary_and_additional_branch_order);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_full_steps_use_independent_endpoint_and_keep_hybrid_metadata);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_equation_full_and_shortened_steps);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_inclusion_full_steps);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_interval_coordinated_inclusion_full_steps);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_standalone_directional_inclusion_native_history);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_directional_equation_native_history);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_mixed_mode_restarts);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_directional_coordinated_mixed_mode_restarts);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_native_coordinated_multipatch_checkpoint_lifecycle);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_equation_windows_preserve_native_endpoint);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_equation_events_respect_prefix);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_heterogeneous_equation_windows_enclose_all_numerical_uncertainty);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_clock_creep_restarts_at_actual_checkpoint);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unsupported_step_shapes_are_rejected_before_publication);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constant_and_decreasing_guard_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_invariant_rejects_initial_jump_and_empty_split_halves);
@@ -1388,5 +2349,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_reported_endpoint_keeps_its_own_unbounded_continuation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_closed_reach_endpoint);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_correlated_arrival_constraints);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_outer_horizon_section_preserves_clock_cancellation_and_feasibility);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

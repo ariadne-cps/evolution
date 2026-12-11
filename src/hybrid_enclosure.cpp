@@ -207,9 +207,7 @@ UpperBoxType
 
 UpperIntervalType
     HybridEnclosure::range_of(const EffectiveScalarMultivariateFunction& g, EnclosureFunctionArguments arguments) const {
-    return apply(compose(g, this->_set.argument_function(arguments,
-                                                         enclosure_has_parameter_arguments(arguments) ? this->_set.constant_parameter_count() : 0u)),
-                 this->_set.reduced_domain());
+    return this->_set.range_of(g, arguments);
 }
 
 UpperIntervalType
@@ -230,6 +228,10 @@ SizeType
 SizeType
     HybridEnclosure::number_of_parameters() const {
     return this->_set.number_of_parameters();
+}
+
+const List<EnclosureVariableKind>& HybridEnclosure::variable_kinds() const {
+    return this->_set.variable_kinds();
 }
 
 Void HybridEnclosure::replace_continuous_set(const Enclosure& set) {

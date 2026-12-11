@@ -48,8 +48,11 @@ TimingData estimate_hybrid_timing(
 /** @brief The same horizon, creep and unwinding algorithm on a numerical chart.
  *  Flow and lifted guards/field describe the numerical chart. The
  *  physical flow and original transition layouts are used for the
- *  constrained endpoint query. The initial argument map and absolute
- *  clock are correlated functions on the original enclosure domain.
+ *  constrained endpoint query. Initial arguments map the enclosure domain
+ *  into the flow input chart, while source_chart maps that chart to the
+ *  physical outputs at the start. In a local physical chart source_chart
+ *  is identity; in a carried chart it retains the actual source maps.
+ *  The absolute clock is a correlated function on the enclosure domain.
  */
 TimingData estimate_hybrid_timing(
     Real final_time, const FlowFunctionModel& flow,
@@ -58,6 +61,7 @@ TimingData estimate_hybrid_timing(
     const HybridEnclosure& initial,
     const ValidatedVectorMultivariateFunctionPatch& physical_flow,
     const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
+    const ValidatedVectorMultivariateFunctionPatch& source_chart,
     const EffectiveVectorMultivariateFunction& dynamic,
     const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
     const ValidatedFunctionPatchFactory& patch_factory,

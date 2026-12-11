@@ -27,6 +27,7 @@
  */
 
 #include "../src/continuous_integration.hpp"
+#include "affine_series_test_integrator.hpp"
 #include "evolution/continuous_time_approximate_evolver.hpp"
 #include "evolution/continuous_time_evolver.hpp"
 #include "evolution/hybrid_continuous_time_approximate_evolver.hpp"
@@ -98,9 +99,8 @@ class TestGlobalTime : public Testing::ContextFixture {
 
     void test_clock_conditioning_retains_correlated_arrival_and_auxiliary() {
         check_clock_conditioning_retains_correlated_arrival_and_auxiliary(TaylorPicardIntegrator(step_maximum_error = 1e-7));
-        for (auto mode: {TaylorSeriesPreconditioning::IDENTITY, TaylorSeriesPreconditioning::QR}) {
-            PreconditionedGradedTaylorSeriesIntegrator preconditioned(step_maximum_error = 1e-7);
-            preconditioned.set_preconditioning(mode);
+        for (auto mode: {AffinePreconditioningStrategy::TRANSLATE, AffinePreconditioningStrategy::QR}) {
+            auto preconditioned = make_affine_series_test_integrator(step_maximum_error = 1e-7, mode);
             check_clock_conditioning_retains_correlated_arrival_and_auxiliary(preconditioned);
         }
     }
@@ -182,7 +182,7 @@ class TestGlobalTime : public Testing::ContextFixture {
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
             TaylorPicardIntegrator base(step_maximum_error = 1e-7);
             if (boxes)
-                evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                evolver.set_integrator(TaylorMultifunctionIntegrator());
             else
                 evolver.set_integrator(base, ZeroApproximation(), ConstantApproximation());
             evolver.configuration().set_maximum_step_size(0.03125);
@@ -293,7 +293,7 @@ class TestGlobalTime : public Testing::ContextFixture {
                     HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
                     TaylorPicardIntegrator integrator(step_maximum_error = 1e-7);
                     if (boxes)
-                        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        evolver.set_integrator(TaylorMultifunctionIntegrator());
                     else
                         evolver.set_integrator(integrator, ZeroApproximation(), ConstantApproximation());
                     if (tree)

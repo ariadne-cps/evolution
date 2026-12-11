@@ -869,6 +869,8 @@ class TreeHybridEvolutionBackend::Impl {
                 // The merged chart has a new numerical domain. No one
                 // representative's adaptive history describes it.
                 work.step_history.reset();
+                work.previous_carried_step.reset();
+                work.controller.reset();
                 HybridEvolutionTrajectory trajectory;
                 trajectory.entries.push_back({work, std::nullopt, std::nullopt});
                 HybridEvolutionTrajectoryMetadata metadata;

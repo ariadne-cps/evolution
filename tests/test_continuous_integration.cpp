@@ -28,11 +28,14 @@
 
 #include "../src/continuous_integration.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/hybrid_enclosure.hpp"
 #include "function/function.hpp"
 #include "function/symbolic_function.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/coordinated_integration_controller.hpp"
+#include "integration/symbolic_flow_step.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"
@@ -49,6 +52,121 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
     const StepSizeType h{0.125_x};
     TaylorPicardIntegrator integrator{StepMaximumError(1e-6)};
     EnclosureConfiguration config{integrator.function_factory()};
+
+    Void test_directional_enclosure_guard_ranges() {
+        // The carried symbolic state has an antisymmetric correlated error.
+        // Its physical Taylor materialization loses that correlation, but
+        // the independently integrated sum retains it.
+        using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
+        const ExactBoxType chart({
+            {1.0_x, 1.125_x},
+            {0.0_x, 0.125_x}
+        });
+        const FloatDP zero(0u, dp), radius(0.03125_x, dp);
+        Matrix<FloatDP> generators(2u, 1u, radius);
+        generators[1u][0u] = -radius;
+        const SymbolicRemainderPolicy policy(16u);
+        const SymbolicTaylorState state(
+            P::identity(chart, TrivialSweeper<FloatDP>(dp)),
+            SymbolicTaylorState::Remainder(Vector<FloatDP>(2u, zero), generators, Vector<FloatDP>(2u, zero)),
+            policy);
+        const auto x = EffectiveScalarMultivariateFunction::coordinate(2u, 0u);
+        const auto y = EffectiveScalarMultivariateFunction::coordinate(2u, 1u);
+        const auto guard = x + y - Real(1.28125_x);
+        const EffectiveVectorMultivariateFunction field({-x, x});
+        TaylorSeriesIntegrator solver(step_maximum_error = 1e-6, order = 8);
+        solver.set_remainder_policy(policy);
+        solver.set_directional_directions(Matrix<FloatDPBounds>(1u, 2u, FloatDPBounds(1u, dp)));
+        Enclosure source(chart, ValidatedVectorMultivariateFunctionPatch(state.materialize()),
+                         EnclosureConfiguration(solver.function_factory()));
+        const UpperBoxType bound({
+            {-2, 2},
+            {-2, 2}
+        });
+        const auto step = solver.step(ValidatedIntegrationRequest(field, state, h, bound, StepSizeType(0u)));
+        ARIADNE_TESTING_REQUIRE(step.directional_continuations().size() == 1u);
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto applied = apply_integration_step(source, step, IntegrationStepCoordinates::PARAMETERS, semantics);
+            const auto check = [&](const Enclosure& enclosure) {
+                ARIADNE_TESTING_EXPECT_EQUAL(enclosure.number_of_certified_state_directions(), 1u);
+                const auto ordinary = apply(compose(guard, enclosure.state_function()), enclosure.reduced_domain());
+                const auto refined = enclosure.range_of(guard);
+                // This checks the numerical endpoint of an outer bound,
+                // not that any actual trajectory reaches a positive value.
+                // A positive UpperBound cannot itself prove positivity.
+                ARIADNE_TESTING_PROVE(ordinary.upper_bound().raw() > FloatDP(0u, dp));
+                ARIADNE_TESTING_PROVE(refined.upper_bound() < 0);
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(-0.28125_x, -0.03125_x, dp), cast_singleton(refined)));
+                const HybridEnclosure hybrid(DiscreteLocation(1), RealSpace({RealVariable("x"), RealVariable("y")}), enclosure);
+                const auto hybrid_range = hybrid.range_of(guard);
+                ARIADNE_TESTING_PROVE(hybrid_range.upper_bound() < 0);
+            };
+            for (const auto& reach: applied.reach)
+                check(reach);
+            check(applied.evolved);
+            auto reset = applied.evolved;
+            reset.apply_map(EffectiveVectorMultivariateFunction({x + 1, y}));
+            ARIADNE_TESTING_EXPECT_EQUAL(reset.number_of_certified_state_directions(), 0u);
+            ARIADNE_TESTING_PROVE(reset.range_of(guard).lower_bound() > 0);
+            ARIADNE_TESTING_EXPECT_EQUAL(source.number_of_certified_state_directions(), 0u);
+        }
+    }
+
+    Void test_reconditioned_source_map_retains_exposed_directions() {
+        using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorPicardIntegrator solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        auto native = P::identity(domain, graded);
+        native.model(0u).set_error(P::ErrorType(FloatDP(0.015625_x, dp)));
+        Enclosure source(domain, ValidatedVectorMultivariateFunctionPatch(native), EnclosureConfiguration(factory));
+        const RealVariable p("p");
+        auto parameters = factory.create_zeros(1u, domain);
+        parameters[0u] = factory.create_coordinate(domain, 0u);
+        source.bind_constant_parameters(RealSpace({p}), domain, parameters);
+        source.set_time_function(factory.create_coordinate(domain, 0u) + Real(2));
+        // A mode using absolute time but not the persistent parameter tuple.
+        // Its returned zero-row parameter map must not erase the binding.
+        const auto time = EffectiveScalarMultivariateFunction::coordinate(2u, 1u);
+        const EffectiveVectorMultivariateFunction field({time * 0 + 1});
+        const FloatDP budget(0x1p-19_x, dp);
+        const std::vector<FloatDP> targets{budget};
+        CoordinatedIntegrationController controller(
+            CoordinatedAccuracyConfiguration{
+                CoordinatedAccuracyTargets{targets, targets},
+                2u, false, std::nullopt
+        });
+        const AdaptiveReconditioningPolicy policy(
+            AdaptiveReconditioningConfiguration{FloatDP(0.0078125_x, dp), std::nullopt, true});
+        const auto step = compute_coordinated_equation_step(field, true, 0u, source, nullptr,
+                                                            StepSizeType(0u), h, solver, controller, &policy);
+        ARIADNE_TESTING_REQUIRE(source.number_of_parameters() == 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(source.variable_kinds()[1u], EnclosureVariableKind::ERROR);
+        ARIADNE_TESTING_EXPECT_EQUAL(source.constant_parameter_space(), RealSpace({p}));
+        const Vector<FloatDPBounds> left({FloatDPBounds(0u, dp), FloatDPBounds(-1, dp)});
+        const Vector<FloatDPBounds> right({FloatDPBounds(0u, dp), FloatDPBounds(1, dp)});
+        const auto difference = source.state_function()(right)[0u] - source.state_function()(left)[0u];
+        // The two ends must really select different points on the exposed
+        // direction. A uniform-error placeholder would contain zero here.
+        // A lower bound, not mag's upper bound, certifies separation.
+        ARIADNE_TESTING_PROVE(mig(difference).raw() >= FloatDP(0.03125_x, dp));
+        ARIADNE_TESTING_PROVE(definitely(difference > 0) || definitely(difference < 0));
+        for (const auto& point: {left, right}) {
+            ARIADNE_TESTING_PROVE(refines(source.time_function()(point), FloatDPBounds(2u, dp)));
+            ARIADNE_TESTING_PROVE(refines(source.constant_parameter_function(1u)(point)[0u], FloatDPBounds(0u, dp)));
+            ARIADNE_TESTING_PROVE(refines(source.dwell_time_function()(point), FloatDPBounds(0u, dp)));
+        }
+        const auto applied = apply_integration_step(source, step, IntegrationStepCoordinates::PARAMETERS, Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(applied.evolved.parameter_domain(), source.parameter_domain());
+        for (const auto& point: {left, right}) {
+            const auto start = source.state_function()(point)[0u];
+            const auto end = applied.evolved.state_function()(point)[0u];
+            ARIADNE_TESTING_PROVE(refines(start + FloatDPBounds(h, dp), end));
+        }
+    }
 
     Void test_multipatch_reach_keeps_local_intervals_and_independent_inputs() {
         Enclosure source(domain, config);
@@ -70,8 +188,12 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         const UpperBoxType bound({
             {-2.0_x, 2.0_x}
         });
-        // Deliberately unsorted, with different reach/endpoint input domains.
-        const ValidatedIntegrationStep step(h, bound, bound, {}, {second, first}, endpoint,
+        // The current public contract requires chronological, covering slabs.
+        // Keep a negative regression for the formerly accepted reverse order.
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      (void)ValidatedIntegrationStep(h, bound, bound, {}, {second, first}, endpoint,
+                                                                     StepSizeType(2u), 1u, true));
+        const ValidatedIntegrationStep step(h, bound, bound, {}, {first, second}, endpoint,
                                             StepSizeType(2u), 1u, true);
         const auto applied = apply_integration_step(source, step, IntegrationStepCoordinates::PARAMETERS, Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(applied.reach.size(), 2u);
@@ -79,27 +201,27 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         for (SizeType i = 0u; i != applied.reach.size(); ++i) {
             const auto& reach = applied.reach[i];
             const ExactIntervalType expected_time = i == 0u
-                                                      ? ExactIntervalType(0.0625_x, 0.125_x)
-                                                      : ExactIntervalType(0.0_x, 0.0625_x);
+                                                      ? ExactIntervalType(0.0_x, 0.0625_x)
+                                                      : ExactIntervalType(0.0625_x, 0.125_x);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.parameter_domain()[2u], expected_time);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.variable_kinds()[1u], EnclosureVariableKind::INPUT);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.variable_kinds()[2u], EnclosureVariableKind::TEMPORAL);
             ARIADNE_TESTING_EXPECT_EQUAL(reach.number_of_constraints(), source.number_of_constraints());
-            const ExactDouble tau = i == 0u ? 0.09375_x : 0.03125_x;
+            const ExactDouble tau = i == 0u ? 0.03125_x : 0.09375_x;
             const Vector<FloatDPBounds> point({FloatDPBounds(0.25_x, dp), FloatDPBounds(0.5_x, dp), FloatDPBounds(tau, dp)});
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.25_x, dp) + FloatDPBounds(0.5_x, dp) * FloatDPBounds(tau, dp),
                                           reach.state_function()(point)[0u]));
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2, dp) + FloatDPBounds(tau, dp), reach.time_function()(point)));
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(tau, dp), reach.dwell_time_function()(point)));
         }
-        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[0u].parameter_domain()[1u], ExactIntervalType(-1.0_x, 1.0_x));
-        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[1u].parameter_domain()[1u], ExactIntervalType(-0.5_x, 0.5_x));
+        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[0u].parameter_domain()[1u], ExactIntervalType(-0.5_x, 0.5_x));
+        ARIADNE_TESTING_EXPECT_EQUAL(applied.reach[1u].parameter_domain()[1u], ExactIntervalType(-1.0_x, 1.0_x));
         ARIADNE_TESTING_EXPECT_EQUAL(applied.evolved.parameter_domain(), endpoint_domain);
         const Vector<FloatDPBounds> endpoint_point({FloatDPBounds(0, dp), FloatDPBounds(0.125_x, dp)});
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), applied.evolved.state_function()(endpoint_point)[0u]));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.125_x, dp), applied.evolved.time_function()(endpoint_point)));
 
-        const ValidatedIntegrationStep boxed_endpoint(h, bound, bound, {}, {second, first}, std::nullopt,
+        const ValidatedIntegrationStep boxed_endpoint(h, bound, bound, {}, {first, second}, std::nullopt,
                                                       StepSizeType(2u), 1u, true);
         const auto mixed = apply_integration_step(source, boxed_endpoint, IntegrationStepCoordinates::PARAMETERS,
                                                   Semantics::UPPER, IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES);
@@ -123,14 +245,41 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
             {-0.125_x, 0.125_x}
         });
         Enclosure source(initial, config);
-        const FirstOrderMultifunctionIntegrator numerical;
+        const TaylorMultifunctionIntegrator numerical;
         const IntegratorInterface& solver = numerical;
         const UpperBoxType bound(domain);
         const StepSizeType h1(0.03125_x), h2(0.015625_x);
-        const auto first = solver.step(ValidatedIntegrationRequest(field, initial, h1, bound));
+        // The native first-order solver now supplies structured Taylor maps.
+        // Check its actual continuation before explicitly projecting to boxes
+        // for the separate box-only consumer contract below.
+        const auto native_first = solver.step(ValidatedIntegrationRequest(field, initial, h1, bound));
+        const auto native_applied = apply_integration_step(source, native_first, IntegrationStepCoordinates::PARAMETERS, Semantics::LOWER);
+        const auto native_second = solver.step(ValidatedIntegrationRequest(field, native_first, h2, bound));
+        const auto native_final = apply_integration_step(native_applied.evolved, native_second, IntegrationStepCoordinates::PARAMETERS, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(!native_applied.used_box_enclosure && !native_final.used_box_enclosure);
+        ARIADNE_TESTING_EXPECT_EQUAL(native_final.evolved.parameter_domain(), native_second.evolve_model().domain());
+        ARIADNE_TESTING_EXPECT_EQUAL(native_final.evolved.number_of_parameters(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(native_applied.evolved.variable_kinds()[1u], EnclosureVariableKind::INPUT);
+        ARIADNE_TESTING_EXPECT_EQUAL(native_final.evolved.variable_kinds()[2u], EnclosureVariableKind::INPUT);
+        const auto native_box = cast_exact_box(native_final.evolved.bounding_box());
+        ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                         {-0.171875_x, 0.171875_x}
+        }),
+                                     native_box));
+        ARIADNE_TESTING_PROVE(subset(native_box, ExactBoxType({
+                                                     {-0.1728515625_x, 0.1728515625_x}
+        })));
+        const Vector<FloatDPBounds> native_point({FloatDPBounds(0, dp), FloatDPBounds(0, dp), FloatDPBounds(0, dp)});
+        ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.046875_x, dp), native_final.evolved.time_function()(native_point)));
+
+        const auto box_only = [](const ValidatedIntegrationStep& certified) {
+            return ValidatedIntegrationStep(certified.time_step(), certified.reach(), certified.evolve(),
+                                            {}, {}, std::nullopt, certified.initial_time());
+        };
+        const auto first = box_only(native_first);
         const auto first_applied = apply_integration_step(source, first, IntegrationStepCoordinates::STATE,
                                                           Semantics::LOWER, IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES);
-        const auto second = solver.step(ValidatedIntegrationRequest(field, first, h2, bound));
+        const auto second = box_only(solver.step(ValidatedIntegrationRequest(field, first, h2, bound)));
         const auto applied = apply_integration_step(first_applied.evolved, second, IntegrationStepCoordinates::STATE,
                                                     Semantics::LOWER, IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES);
         ARIADNE_TESTING_PROVE(first_applied.used_box_enclosure && applied.used_box_enclosure);
@@ -399,6 +548,8 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_continuous_integration");
+    ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_directional_enclosure_guard_ranges);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_reconditioned_source_map_retains_exposed_directions);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_multipatch_reach_keeps_local_intervals_and_independent_inputs);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_box_only_inclusion_continuation_uses_outer_enclosures);
     ARIADNE_TESTING_ADD_TEST(TestContinuousIntegration, test_structured_inclusion_continuation_appends_inputs_independently);

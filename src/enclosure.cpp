@@ -53,6 +53,7 @@
 #include "function/procedure.hpp"
 #include "function/taylor_function.hpp"
 #include "geometry/box.hpp"
+#include "integration/reconditioning.hpp"
 #include "logging/logging.hpp"
 #include "logging/progress_indicator.hpp"
 #include "numeric/numeric.hpp"
@@ -201,6 +202,7 @@ Void Enclosure::_solve_zero_constraints() {
         if(is_first_order && !is_zeroth_order) {
             const ExactBoxType new_domain=project(domain,range(0,k));
             ValidatedTaylorModelDP substitution_model=-zeroth_order/first_order;
+            this->_state_direction_slabs.clear();
             this->_state_function=this->configuration().function_factory().create(new_domain,Ariadne::substitute(this->_state_function.models(),k,substitution_model));
             for(List<ValidatedScalarMultivariateFunctionPatch>::Iterator constraint_iter=this->_negative_constraints.begin();
                     constraint_iter!=this->_negative_constraints.end(); ++constraint_iter) {
@@ -240,6 +242,7 @@ Enclosure::Enclosure(const RealBox& box, const EnclosureConfiguration& configura
 
 Enclosure::Enclosure(const BoundedConstraintSet& set, const EnclosureConfiguration& configuration)
     : _configuration(configuration) {
+    this->_state_direction_slabs.clear();
     this->_state_function = make_identity(set.domain(), configuration);
     this->_domain = this->_state_function.domain();
     this->_time_function = this->configuration().function_factory().create_zero(this->domain());
@@ -259,6 +262,7 @@ Enclosure::Enclosure(const ExactBoxType& box, const EnclosureConfiguration& conf
 
     this->_variable_kinds = List<EnclosureVariableKind>(this->_domain.dimension(), EnclosureVariableKind::INITIAL);
 
+    this->_state_direction_slabs.clear();
     this->_state_function = this->configuration().function_factory().create_identity(this->_domain);
     this->_time_function = this->configuration().function_factory().create_zero(this->_domain);
     this->_dwell_time_function = this->configuration().function_factory().create_zero(this->domain());
@@ -282,6 +286,7 @@ Enclosure::Enclosure(const ExactBoxType& domain, const ValidatedVectorMultivaria
     this->_domain = domain;
     this->_variable_kinds = List<EnclosureVariableKind>(this->_domain.size(), EnclosureVariableKind::INITIAL);
 
+    this->_state_direction_slabs.clear();
     this->_state_function = this->configuration().function_factory().create(this->_domain, state_function);
     this->_time_function = this->configuration().function_factory().create(this->_domain, time_function);
     this->_dwell_time_function = this->configuration().function_factory().create_zero(this->domain());
@@ -462,6 +467,90 @@ List<Bool> Enclosure::_protected_parameter_axes() const {
     return result;
 }
 
+std::vector<bool> Enclosure::reconditioning_protected_axes() const {
+    const auto fixed = _protected_parameter_axes();
+    std::vector<bool> result(number_of_parameters(), false);
+    for (SizeType i = 0u; i != number_of_parameters(); ++i)
+        result[i] = fixed[i];
+
+    const auto protect = [&](const ValidatedScalarMultivariateFunctionPatch& map) {
+        const auto* native = dynamic_cast<const ReconditioningPlan::ScalarPatch*>(&map.reference());
+        if (native == nullptr)
+            throw std::invalid_argument("Coordinated reconditioning requires native DP enclosure maps");
+        for (const auto& term: native->model().expansion()) {
+            if (term.coefficient() != FloatDP(0u, dp)) {
+                for (SizeType i = 0u; i != result.size(); ++i) {
+                    if (term.index()[i] != 0u)
+                        result[i] = true;
+                }
+            }
+        }
+    };
+    protect(_time_function);
+    protect(_dwell_time_function);
+    for (const auto& constraint: _constraints)
+        protect(constraint.function());
+    return result;
+}
+
+Void Enclosure::apply_reconditioning_plan(
+    const ReconditioningPlan& plan,
+    const ValidatedVectorMultivariateFunctionPatch& state,
+    const std::optional<ValidatedScalarMultivariateFunctionPatch>& clock,
+    const std::optional<ValidatedVectorMultivariateFunctionPatch>& parameters) {
+    if (plan.source_domain() != _domain)
+        throw std::invalid_argument("Reconditioning plan does not match the enclosure chart");
+    const auto target = plan.target_domain();
+    const auto protected_axes = reconditioning_protected_axes();
+    std::vector<bool> retained(_domain.dimension(), false);
+    for (const auto axis: plan.retained_axes())
+        retained[axis] = true;
+    for (SizeType i = 0u; i != retained.size(); ++i) {
+        if (protected_axes[i] && !retained[i])
+            throw std::invalid_argument("Reconditioning plan discards a protected enclosure coordinate");
+    }
+    if (state.domain() != target || state.result_size() != state_dimension())
+        throw std::invalid_argument("Prepared physical state has the wrong reconditioning chart");
+    if (clock && clock->domain() != target)
+        throw std::invalid_argument("Transformed clock has the wrong reconditioning domain");
+    if (parameters) {
+        // A hybrid mode may not use a physical parameter tuple bound by
+        // another mode. Its conditioned request then returns a zero-row
+        // parameter map; the existing binding must still be transformed.
+        if (parameters->domain() != target ||
+            (parameters->result_size() != 0u && parameters->result_size() != constant_parameter_count()))
+            throw std::invalid_argument("Transformed fixed parameters have the wrong reconditioning chart");
+    }
+    const auto scalar = [&](const ValidatedScalarMultivariateFunctionPatch& map) {
+        return ValidatedScalarMultivariateFunctionPatch(
+            plan.apply(dynamic_cast<const ReconditioningPlan::ScalarPatch&>(map.reference())));
+    };
+    const auto vector = [&](const ValidatedVectorMultivariateFunctionPatch& map) {
+        return ValidatedVectorMultivariateFunctionPatch(
+            plan.apply(dynamic_cast<const ReconditioningPlan::VectorPatch&>(map.reference())));
+    };
+    // Prepare the complete enclosure privately. No map or coordinate kind
+    // changes in the accepted enclosure if any transformation throws.
+    Enclosure replacement = *this;
+    replacement._domain = target;
+    replacement._reduced_domain = plan.transform_domain(_reduced_domain);
+    replacement._state_direction_slabs.clear();
+    replacement._state_function = state;
+    replacement._time_function = clock ? *clock : scalar(_time_function);
+    replacement._dwell_time_function = scalar(_dwell_time_function);
+    if (_constant_parameters)
+        replacement._constant_parameters->function =
+            parameters && parameters->result_size() == constant_parameter_count()
+                ? *parameters
+                : vector(_constant_parameters->function);
+    for (auto& constraint: replacement._constraints)
+        constraint.set_function(scalar(constraint.function()));
+    replacement._variable_kinds = List<EnclosureVariableKind>(target.dimension(), EnclosureVariableKind::ERROR);
+    for (SizeType i = 0u; i != plan.retained_axes().size(); ++i)
+        replacement._variable_kinds[i] = _variable_kinds[plan.retained_axes()[i]];
+    *this = std::move(replacement);
+}
+
 SizeType Enclosure::number_of_protected_parameters() const {
     const auto axes = _protected_parameter_axes();
     return static_cast<SizeType>(std::count(axes.begin(), axes.end(), true));
@@ -544,6 +633,7 @@ Void Enclosure::_unchecked_new_variable(ExactIntervalType ivl, EnclosureVariable
     ValidatedScalarMultivariateFunctionPatch variable_function = this->configuration().function_factory().create_coordinate({ivl}, 0);
     this->_domain = product(this->_domain, ivl);
     this->_reduced_domain = product(this->_reduced_domain, ivl);
+    this->_state_direction_slabs.clear();
     this->_state_function = combine(this->_state_function, variable_function);
     this->_time_function = embed(this->_time_function, ivl);
     this->_dwell_time_function = embed(this->_dwell_time_function, ivl);
@@ -570,6 +660,7 @@ Void Enclosure::adjoin_parameters(const ExactBoxType& parameters, EnclosureVaria
     Enclosure extended = *this;
     extended._domain = product(this->_domain, parameters);
     extended._reduced_domain = product(this->_reduced_domain, parameters);
+    extended._state_direction_slabs.clear();
     extended._state_function = embed(this->_state_function, parameters);
     extended._time_function = embed(this->_time_function, parameters);
     extended._dwell_time_function = embed(this->_dwell_time_function, parameters);
@@ -592,6 +683,7 @@ Void Enclosure::apply_map(ValidatedVectorMultivariateFunction map) {
     ARIADNE_PRECONDITION_MSG(map.argument_size() == this->state_dimension(), "state_dimension=" << this->state_dimension() << ", map=" << map);
     const SizeType nt = enclosure_has_time_argument(_auxiliary_arguments) ? 1u : 0u;
     ARIADNE_PRECONDITION(map.result_size() + nt + _auxiliary_parameter_count == this->_auxiliary_mapping.argument_size());
+    this->_state_direction_slabs.clear();
     this->_state_function = compose(map, this->_state_function);
     this->_dwell_time_function = this->configuration().function_factory().create_zero(this->domain());
 }
@@ -606,6 +698,7 @@ Void Enclosure::apply_map(ValidatedVectorMultivariateFunction map, EffectiveVect
     if (enclosure_has_parameter_arguments(auxiliary_arguments) && np == 0u)
         throw std::invalid_argument("Parameter-dependent reset outputs require an explicit physical binding");
     ARIADNE_PRECONDITION_MSG(aux_map.argument_size() == map.result_size() + nt + np, "map=" << map << ", aux_map=" << aux_map);
+    this->_state_direction_slabs.clear();
     this->_state_function = compose(map, arguments);
     this->_dwell_time_function = this->configuration().function_factory().create_zero(this->domain());
     this->_auxiliary_mapping = aux_map;
@@ -629,9 +722,11 @@ Void Enclosure::apply_fixed_evolve_step(ValidatedVectorMultivariateFunction flow
     try {
         ValidatedVectorMultivariateFunctionPatch flow_model = dynamic_handle_cast<const ValidatedVectorMultivariateFunctionPatch>(flow);
         ValidatedVectorMultivariateFunctionPatch flow_step_model = partial_evaluate(flow_model, flow_model.argument_size() - 1u, time);
+        this->_state_direction_slabs.clear();
         this->_state_function = compose(flow_step_model, this->_state_function);
     } catch (const std::bad_cast&) {
         ValidatedScalarMultivariateFunctionPatch evolve_time_function = this->configuration().function_factory().create_constant(this->domain(), time);
+        this->_state_direction_slabs.clear();
         this->_state_function = compose(flow, join(this->_state_function, evolve_time_function));
     }
     this->_time_function = this->_time_function + time;
@@ -643,6 +738,7 @@ Void Enclosure::apply_parameterised_fixed_evolve_step(
     ARIADNE_PRECONDITION(state.argument_size() == this->number_of_parameters());
     ARIADNE_PRECONDITION(state.domain() == this->parameter_domain());
     ARIADNE_PRECONDITION(state.result_size() == this->state_dimension());
+    this->_state_direction_slabs.clear();
     this->_state_function = std::move(state);
     this->_time_function = this->_time_function + time;
     this->_dwell_time_function = this->_dwell_time_function + time;
@@ -653,6 +749,7 @@ Void Enclosure::apply_space_evolve_step(ValidatedVectorMultivariateFunction flow
     ARIADNE_PRECONDITION_MSG(flow.argument_size() == this->state_dimension() + 1u, "state_dimension=" << this->state_dimension() << ", flow=" << flow);
     ARIADNE_PRECONDITION_MSG(time.argument_size() == this->state_dimension(), "state_dimension=" << this->state_dimension() << ", time=" << time);
     ValidatedScalarMultivariateFunctionPatch evolve_time_function = compose(time, this->_state_function);
+    this->_state_direction_slabs.clear();
     this->_state_function = compose(flow, join(this->_state_function, evolve_time_function));
     this->_time_function = this->_time_function + evolve_time_function;
     this->_dwell_time_function = this->_dwell_time_function + evolve_time_function;
@@ -663,6 +760,7 @@ Void Enclosure::apply_spacetime_evolve_step(ValidatedVectorMultivariateFunction 
     ARIADNE_PRECONDITION_MSG(flow.argument_size() == this->state_dimension() + 1u, "state_dimension=" << this->state_dimension() << ", flow=" << flow);
     ARIADNE_PRECONDITION_MSG(time.argument_size() == this->state_dimension() + 1u, "state_dimension=" << this->state_dimension() << ", time=" << time);
     ValidatedScalarMultivariateFunctionPatch evolve_time_function = compose(time, join(this->_state_function, this->_time_function));
+    this->_state_direction_slabs.clear();
     this->_state_function = compose(flow, join(this->_state_function, evolve_time_function));
     this->_time_function = this->_time_function + evolve_time_function;
     this->_dwell_time_function = this->_dwell_time_function + evolve_time_function;
@@ -679,6 +777,7 @@ Void Enclosure::apply_parameter_evolve_step(
     ARIADNE_PRECONDITION(flow.argument_size() == arguments.result_size() + 1u);
     ARIADNE_PRECONDITION(arguments.domain() == this->parameter_domain());
     ARIADNE_PRECONDITION_MSG(time.argument_size() == this->number_of_parameters(), "number_of_parameters=" << this->number_of_parameters() << ", time=" << time << ", enclosure=" << *this);
+    this->_state_direction_slabs.clear();
     this->_state_function = compose(flow, join(arguments, this->configuration().function_factory().create(this->_state_function.domain(), time)));
     this->_time_function = this->_time_function + time;
     this->_dwell_time_function = this->_dwell_time_function + time;
@@ -718,6 +817,7 @@ Void Enclosure::apply_parameterised_full_reach_step(
     ARIADNE_PRECONDITION(flowpipe.domain() == product(old_parameter_domain, time_domain));
 
     this->_unchecked_new_variable(time_domain, EnclosureVariableKind::TEMPORAL);
+    this->_state_direction_slabs.clear();
     this->_state_function = std::move(flowpipe);
 
     ValidatedScalarMultivariateFunctionPatch time_step_function =
@@ -725,6 +825,44 @@ Void Enclosure::apply_parameterised_full_reach_step(
             this->domain(), this->domain().size() - 1u);
     this->_time_function = this->_time_function + time_step_function;
     this->_dwell_time_function = this->_dwell_time_function + time_step_function;
+}
+
+Void Enclosure::apply_parameterised_time_section(
+    const ValidatedScalarMultivariateFunctionPatch& initial_clock, const Real& horizon) {
+    const auto source_domain = initial_clock.domain();
+    const SizeType n = source_domain.dimension();
+    ARIADNE_PRECONDITION(_domain.dimension() == n + 1u);
+    ARIADNE_PRECONDITION(_variable_kinds[n] == EnclosureVariableKind::TEMPORAL);
+    ARIADNE_PRECONDITION(_domain == product(source_domain, _domain[n]));
+    const auto feasible_elapsed = _reduced_domain[n];
+    const auto& factory = configuration().function_factory();
+    const auto elapsed = factory.create_constant(source_domain, horizon) - initial_clock;
+    const auto arguments = join(factory.create_identity(source_domain), elapsed);
+
+    // Compose on the original source parameters. The elapsed map may
+    // extend beyond the tube interval on INFEASIBLE parameters. Keep its
+    // interval bounds as constraints: every actual horizon witness has
+    // arguments in the certified tube domain. Unchecked composition is
+    // therefore valid on those witnesses; no extrapolated point is
+    // asserted to be an actual trajectory. This is an outer section only.
+    Enclosure replacement = *this;
+    replacement._domain = source_domain;
+    replacement._reduced_domain = ExactBoxType(project(_reduced_domain, range(0u, n)));
+    replacement._state_direction_slabs.clear();
+    replacement._state_function = unchecked_compose(_state_function, arguments);
+    replacement._dwell_time_function = unchecked_compose(_dwell_time_function, arguments);
+    replacement._time_function = factory.create_constant(source_domain, horizon);
+    if (replacement._constant_parameters)
+        replacement._constant_parameters->function =
+            unchecked_compose(_constant_parameters->function, arguments);
+    for (auto& constraint: replacement._constraints)
+        constraint.set_function(unchecked_compose(constraint.function(), arguments));
+    replacement._variable_kinds = List<EnclosureVariableKind>(n, EnclosureVariableKind::UNKNOWN);
+    for (SizeType i = 0u; i != n; ++i)
+        replacement._variable_kinds[i] = _variable_kinds[i];
+    replacement.new_negative_parameter_constraint(-elapsed + FloatDPBounds(feasible_elapsed.lower_bound()));
+    replacement.new_negative_parameter_constraint(elapsed - FloatDPBounds(feasible_elapsed.upper_bound()));
+    *this = std::move(replacement);
 }
 
 Void Enclosure::apply_spacetime_reach_step(ValidatedVectorMultivariateFunctionPatch phi, ValidatedScalarMultivariateFunction elps) {
@@ -916,8 +1054,69 @@ SizeType Enclosure::number_of_parameters() const {
     return this->_state_function.argument_size();
 }
 
+Void Enclosure::add_certified_state_direction(
+    const Vector<FloatDPBounds>& direction, const UpperIntervalType& bounds) {
+    if (direction.size() != state_dimension())
+        throw std::invalid_argument("Directional enclosure evidence has incompatible state dimension");
+    if (!definitely(bounds.is_bounded()))
+        return;
+    for (SizeType i = 0u; i != direction.size(); ++i)
+        if (!is_finite(direction[i].lower_raw()) || direction[i].lower_raw() != direction[i].upper_raw())
+            return;
+    _state_direction_slabs.push_back({direction, bounds});
+}
+
+UpperIntervalType Enclosure::range_of(const EffectiveScalarMultivariateFunction& g,
+                                      EnclosureFunctionArguments arguments) const {
+    const auto map = argument_function(arguments,
+                                       enclosure_has_parameter_arguments(arguments) ? constant_parameter_count() : 0u);
+    auto bounds = apply(compose(g, map), reduced_domain());
+    if (_state_direction_slabs.empty())
+        return bounds;
+    const UpperBoxType physical(map.range());
+    if (!definitely(physical.is_bounded()))
+        return bounds;
+    const auto box = cast_exact_box(physical);
+    // Evaluate the residual on the physical argument box, not by subtracting
+    // independently widened state components on the carried chart. For an
+    // affine aligned guard this cancels the physical linear term exactly.
+    // For other guards the residual is still an outer bound. The slab only
+    // concerns state coordinates; clock and parameter terms stay in the residual.
+    try {
+        const auto& factory = configuration().function_factory();
+        const auto model = factory.create(box, ValidatedScalarMultivariateFunction(g));
+        for (const auto& slab: _state_direction_slabs) {
+            auto linear = factory.create_zero(box);
+            for (SizeType i = 0u; i != state_dimension(); ++i)
+                linear = linear + factory.create_coordinate(box, i) * slab.direction[i];
+            bounds = intersection(bounds, (model - linear).range() + slab.bounds);
+            bounds = intersection(bounds, (model + linear).range() - slab.bounds);
+        }
+    } catch (const std::exception&) {
+        // The extra physical-box evaluation may be unavailable, e.g. outside
+        // a predicate's domain. Previously certified bounds remain valid.
+    }
+    return bounds;
+}
+
 UpperBoxType Enclosure::bounding_box() const {
-    return this->_state_function.codomain().bounding_box();
+    UpperBoxType bounds(this->_state_function.codomain().bounding_box());
+    // An axis-aligned slab directly refines a Cartesian component. General
+    // directions remain available to range_of without changing the state map.
+    for (const auto& slab: _state_direction_slabs) {
+        for (SizeType i = 0u; i != state_dimension(); ++i) {
+            const auto coefficient = slab.direction[i].lower_raw();
+            if (coefficient != FloatDP(1u, dp) && coefficient != FloatDP(-1, dp))
+                continue;
+            bool axis = true;
+            for (SizeType j = 0u; j != state_dimension(); ++j)
+                if (j != i && slab.direction[j].lower_raw() != FloatDP(0u, dp))
+                    axis = false;
+            if (axis)
+                bounds[i] = intersection(bounds[i], coefficient == FloatDP(1u, dp) ? slab.bounds : -slab.bounds);
+        }
+    }
+    return bounds;
 }
 
 FloatDPError Enclosure::radius() const {
@@ -1227,9 +1426,11 @@ Void Enclosure::
     if (large_error_indices.empty())
         return;
 
+    _state_direction_slabs.clear();
     ExactBoxType error_domains(large_error_indices.size(), ExactIntervalType(-1, +1));
     this->_domain = product(this->_domain, error_domains);
     this->_reduced_domain = product(this->_reduced_domain, error_domains);
+    this->_state_direction_slabs.clear();
     this->_state_function = embed(this->_state_function, error_domains);
     this->_time_function = embed(this->_time_function, error_domains);
     this->_dwell_time_function = embed(this->_dwell_time_function, error_domains);

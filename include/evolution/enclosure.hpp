@@ -31,6 +31,7 @@
 
 #include <iosfwd>
 #include <optional>
+#include <vector>
 
 #include "algebra/vector.hpp"
 #include "drawing/drawer_interface.hpp"
@@ -53,6 +54,7 @@ class ValidatedConstrainedImageSet;
 class ValidatedAffineConstrainedImageSet;
 /** @brief BoundedConstraintSet: validated enclosures for continuous dynamics. */
 class BoundedConstraintSet;
+class ReconditioningPlan;
 
 template<class BS>
 class ListSet;
@@ -140,6 +142,13 @@ class Enclosure
     EnclosureFunctionArguments _auxiliary_arguments = EnclosureFunctionArguments::STATE;
     SizeType _auxiliary_parameter_count = 0u;
     ValidatedVectorMultivariateFunctionPatch _state_function;
+    // Independent outer bounds for exact physical linear observables.
+    // These are certificates, not new state or parameter coordinates.
+    struct StateDirectionSlab {
+        Vector<FloatDPBounds> direction;
+        UpperIntervalType bounds;
+    };
+    std::vector<StateDirectionSlab> _state_direction_slabs;
     ValidatedScalarMultivariateFunctionPatch _time_function;
     ValidatedScalarMultivariateFunctionPatch _dwell_time_function;
     struct ConstantParameterBinding {
@@ -298,6 +307,17 @@ class Enclosure
     //! the current parameter domain and one appended time coordinate.
     Void apply_parameterised_full_reach_step(
         ValidatedVectorMultivariateFunctionPatch flowpipe);
+
+    //! \brief Reparameterise an outer physical-time section of a reach tube.
+    //! \details The last axis is elapsed time, appended to initial_clock.domain().
+    //! The caller has imposed the horizon equality and contracted the tube.
+    //! Substitute horizon - initial_clock for elapsed time in all maps and
+    //! constraints, retaining bounds on that coordinate as constraints.
+    //! This preserves the physical clock/state correlation, including when
+    //! only part of the original source can reach the horizon in the tube.
+    //! It is an outer operation, not a certificate of a LOWER witness.
+    Void apply_parameterised_time_section(
+        const ValidatedScalarMultivariateFunctionPatch& initial_clock, const Real& horizon);
     //! \brief Apply the flow \f$xi'(s,r)=\phi(\xi(s),r)\f$, \f$\tau'(s,r)=\tau(s)+r\f$, \f$0\leq r\leq\epsilon(\xi(s),\tau(s))\f$
     Void apply_spacetime_reach_step(ValidatedVectorMultivariateFunctionPatch phi, ValidatedScalarMultivariateFunction elps);
     //! \brief Set \f$\xi'(s,r)=\phi(\xi(s),r)\f$ and \f$\tau'(s,r)=\tau(s)+r\f$ for \f$0\leq r\leq\epsilon(s)\f$.
@@ -356,6 +376,17 @@ class Enclosure
     DimensionType state_dimension() const;
     //! \brief The number of parameters i.e. the dimension of the parameter domain.
     SizeType number_of_parameters() const;
+    //! \brief Retain an independently certified bound for an exact physical linear observable.
+    //! \details The caller must certify the bound for every represented trajectory.
+    //! It refines range queries but does not replace the state map or add a chart axis.
+    //! Non-singleton directions or unbounded evidence are ignored.
+    Void add_certified_state_direction(const Vector<FloatDPBounds>& direction, const UpperIntervalType& bounds);
+    //! \brief Number of retained physical directional slabs.
+    SizeType number_of_certified_state_directions() const { return _state_direction_slabs.size(); }
+    //! \brief Evaluate a state/clock/parameter predicate using available directional evidence.
+    UpperIntervalType range_of(const EffectiveScalarMultivariateFunction&,
+                               EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) const;
+
     //! \brief A bounding box for the set.
     UpperBoxType bounding_box() const;
     //! \brief A point in the image of the <em>unconstrained</em> parameter domain.
@@ -379,6 +410,24 @@ class Enclosure
     Void reduce() const;
     //! \brief Reconditions the set to give an over-approximation with a simpler representation.
     Void recondition();
+
+    //! \brief Protect dependencies of carried non-state maps from independent abstraction.
+    //! \details Preserve physical parameters, current inputs needed by auxiliaries,
+    //! and every coordinate used by the clock, dwell or constraints.
+    std::vector<bool> reconditioning_protected_axes() const;
+
+    //! \brief Apply an Integration-certified parameter-domain change to all maps.
+    //! \details This changes the chart, not the physical time. Optional clock and
+    //! fixed-parameter maps are the controller's transformed START maps on the
+    //! target domain; use them instead of independently abstracting those maps.
+    //! The state is the actual prepared physical source map from Integration,
+    //! including exposed symbolic directions. It is valid for source predicates
+    //! as well as for the subsequent certified reach and endpoint.
+    Void apply_reconditioning_plan(
+        const ReconditioningPlan& plan,
+        const ValidatedVectorMultivariateFunctionPatch& state,
+        const std::optional<ValidatedScalarMultivariateFunctionPatch>& clock = std::nullopt,
+        const std::optional<ValidatedVectorMultivariateFunctionPatch>& parameters = std::nullopt);
     //! \brief Changes uniform errors in state, absolute time and dwell time into independent variables.
     Void uniform_error_recondition();
     //! \brief Simplifies the representation by choosing most significant independent variables to keep, and merging the rest into a single error for each component.

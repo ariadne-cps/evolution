@@ -33,6 +33,10 @@
 
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 
+namespace Ariadne {
+class ValidatedIntegrationStep;
+}
+
 namespace Ariadne::EvolutionDetail {
 
 /** @brief Event policy independent of crossing geometry and numerical solver. */
@@ -187,14 +191,17 @@ HybridJumpGuardCapability jump_guard_capability(EventKind, const CrossingData&, 
 /** @brief Preserve the continuation copy before these endpoint restrictions. */
 bool defer_endpoint_guard(const CrossingData&);
 
-/** @brief Borrow the physical projection and initial arguments of a lifted
- *  equation chart. The geometric flow and derivative field use [x,t,p],
- *  but the enclosure, event/reset definitions and published states remain
+/** @brief Borrow the physical projection and initial arguments of an
+ *  equation chart. The geometric flow and derivative field use physical
+ *  outputs [x] or [x,t,p], independently of the input parameter dimension.
+ *  The enclosure, event/reset definitions and published states remain
  *  physical. No additional numerical producer or event policy is owned.
  */
 struct HybridEquationGuardChart {
     const ValidatedVectorMultivariateFunctionPatch& physical_flow;
     const ValidatedVectorMultivariateFunctionPatch& initial_arguments;
+    bool carried = false;                                  //!< Maps already parameterized on the prepared source enclosure.
+    const ValidatedIntegrationStep* native_step = nullptr; //!< Original numerical certificate, including derived windows.
 };
 
 /** @brief Borrowed immutable numerical data; no workload or backend is owned. */

@@ -30,6 +30,7 @@
 #include <iostream>
 
 #include "../src/evolution_time.hpp"
+#include "affine_series_test_integrator.hpp"
 #include "algebra/algebra.hpp"
 #include "algebra/matrix.hpp"
 #include "algebra/vector.hpp"
@@ -44,7 +45,7 @@
 #include "integration/exponential_series_integrator.hpp"
 #include "integration/integrator.hpp"
 #include "integration/posterior_taylor_integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/logging.hpp"
 #include "logging/test_runner.hpp"
@@ -52,6 +53,7 @@
 #include "set/list_set.hpp"
 #include "utility/tuple.hpp"
 
+#include "ariadne-integration.hpp"
 #include "ariadne-testing.hpp"
 #include "expression-set/expression_set.hpp"
 
@@ -94,13 +96,13 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                 std::make_shared<std::vector<StepSizeType>>();
             using GradedTaylorSeriesIntegrator::GradedTaylorSeriesIntegrator;
             LimitedIntegrator* clone() const override { return new LimitedIntegrator(*this); }
-            ValidatedIntegrationStep step(const ValidatedIntegrationRequest& request) const override {
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
                 proposals->push_back(request.time_step());
                 const auto cap = request.time_step() < StepSizeType(0.125_x)
                                    ? request.time_step()
                                    : StepSizeType(0.125_x);
                 const auto* field = request.field_as<ValidatedVectorMultivariateFunction>();
-                return GradedTaylorSeriesIntegrator::step(
+                return GradedTaylorSeriesIntegrator::_unconditioned_step(
                     ValidatedIntegrationRequest(*field, request.initial(), suggest(cap), request.initial_time()));
             }
         };
@@ -121,6 +123,316 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(1), StepSizeType(enabled ? 0.125_x : 0.5_x));
             ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(result.final()[0u].time_function().range()), ExactIntervalType(0.75_x, 0.75_x)));
+        }
+    }
+
+    Void test_directional_equation_carried_requests() {
+        class DirectionalIntegrator : public TaylorSeriesIntegrator {
+          public:
+            using TaylorSeriesIntegrator::TaylorSeriesIntegrator;
+            std::shared_ptr<std::vector<StepSizeType>> starts = std::make_shared<std::vector<StepSizeType>>();
+            std::shared_ptr<std::vector<int>> carried = std::make_shared<std::vector<int>>();
+            DirectionalIntegrator* clone() const override { return new DirectionalIntegrator(*this); }
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
+                starts->push_back(request.initial_time());
+                carried->push_back(request.has_initial_mapping() ? 1 : 0);
+                return TaylorSeriesIntegrator::_unconditioned_step(request);
+            }
+        };
+        const RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        DirectionalIntegrator solver(step_maximum_error = 1e-8, order = 8);
+        solver.set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, solver);
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            solver.starts->clear();
+            solver.carried->clear();
+            const auto result = evolver.orbit(RealVariablesBox({Real(0) <= x <= Real(0.125_x)}), Real(0.3125_x), semantics);
+            ARIADNE_TESTING_REQUIRE(solver.starts->size() == 3u && solver.carried->size() == 3u);
+            for (SizeType i = 0u; i != 3u; ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL(solver.starts->at(i), StepSizeType(0.125_x) * i);
+                ARIADNE_TESTING_EXPECT_EQUAL(solver.carried->at(i), 1);
+            }
+            ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
+            const auto& final = result.final()[0u];
+            ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                             {0.3125_x, 0.4375_x}
+            }),
+                                         cast_exact_box(final.euclidean_set().bounding_box())));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_function().range()), ExactIntervalType(0.3125_x, 0.3125_x)));
+        }
+    }
+
+    Void test_coordinated_continuation() {
+        // The known local radius forces a real controller retry, not an
+        // artificial change to the expected orbit or to its duration cap.
+        class RadiusIntegrator : public TaylorSeriesIntegrator {
+          public:
+            std::shared_ptr<std::vector<StepSizeType>> proposals =
+                std::make_shared<std::vector<StepSizeType>>();
+            RadiusIntegrator() : TaylorSeriesIntegrator(StepMaximumError(0.125), Order(8u)) {}
+            RadiusIntegrator* clone() const override { return new RadiusIntegrator(*this); }
+
+          protected:
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
+                using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
+                const auto duration = request.time_step();
+                proposals->push_back(duration);
+                const auto domain = product(request.initial(), IntervalDomainType(0u, duration));
+                const auto coordinates = P::identity(domain, TrivialSweeper<FloatDP>(dp));
+                P patch({coordinates[0u] + coordinates[2u], coordinates[1u] + coordinates[2u]});
+                const auto radius = (FloatDPBounds(duration, dp) / FloatDPBounds(4u, dp)).upper_raw();
+                patch.model(0u).set_error(P::ErrorType(radius));
+                return validated_integration_step(FlowStepModelType{ValidatedVectorMultivariateFunctionPatch(patch)},
+                                                  Interval<StepSizeType>(StepSizeType(0u), duration), request.initial_time());
+            }
+        };
+        RealVariable x("x"), y("y");
+        OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1, dot(y) = 1});
+        RadiusIntegrator integrator;
+        // The carried map needs graded threshold trials for the controlled
+        // composition. Keep the synthetic local flow and its radius unchanged.
+        const Sweeper<FloatDP> carried = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        integrator.set_function_factory(ValidatedFunctionPatchFactory(make_taylor_function_patch_factory(carried)));
+        integrator.set_remainder_policy(SymbolicRemainderPolicy(16u));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        const StepSizeType h(0.125_x), half(0.0625_x);
+        const FloatDP budget(0.0234375_x, dp);
+        const CoordinatedAccuracyConfiguration settings{
+            CoordinatedAccuracyTargets{std::nullopt, std::vector<FloatDP>{budget, budget}},
+            2u, false, CoordinatedDurationConfiguration{           h,                                   4u}
+        };
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().set_coordinated_accuracy(settings);
+        const auto initial = RealVariablesBox({Real(-0.125_x) <= x <= Real(0.125_x), Real(-0.125_x) <= y <= Real(0.125_x)});
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            // Separate orbit calls must start with the full cap even when the
+            // preceding orbit has accepted a shorter step.
+            for (unsigned run = 0u; run != 2u; ++run) {
+                integrator.proposals->clear();
+                const auto orbit = evolver.orbit(initial, Real(0.1875_x), semantics);
+                ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == 4u);
+                ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(0u), h);
+                for (SizeType i = 1u; i != 4u; ++i)
+                    ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(i), half);
+                ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 3u);
+                ARIADNE_TESTING_EXPECT_EQUAL(orbit.intermediate().size(), 3u);
+                ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                const auto& final = orbit.final()[0u];
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), 2u);
+                const Vector<FloatDPBounds> point({FloatDPBounds(0.125_x, dp), FloatDPBounds(-0.125_x, dp)});
+                const auto value = final.state_function()(point);
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), value[0u]));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.0625_x, dp), value[1u]));
+                ARIADNE_TESTING_PROVE(refines(value[1u], FloatDPBounds(0.0625_x, dp)));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_function().range()), ExactIntervalType(0.1875_x, 0.1875_x)));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_function().range()), ExactIntervalType(0.1875_x, 0.1875_x)));
+            }
+        }
+        // The same local solver now triggers a genuine Ready decision
+        // after each accepted half-step: 1/64 of newly inherited error
+        // exceeds the physical threshold 1/128. The old history must not
+        // pre-clip the fresh trial after the chart changes.
+        evolver.configuration().set_enable_reconditioning(true);
+        evolver.configuration().set_maximum_spacial_error(0.0078125);
+        auto correlated = evolver.enclosure(ExactBoxType({
+            {-0.125_x, 0.125_x},
+            {-0.125_x, 0.125_x}
+        }));
+        const auto initial_domain = correlated.parameter_domain();
+        correlated.set_time_function(evolver.function_factory().create_coordinate(initial_domain, 0u) + Real(2));
+        correlated.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(2u, 0u));
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            integrator.proposals->clear();
+            const auto reconditioned = evolver.orbit(correlated, Real(0.1875_x), semantics);
+            ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == 5u);
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(0u), h);
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(1u), half);
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(2u), h);
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(3u), half);
+            ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(4u), half);
+            ARIADNE_TESTING_REQUIRE(reconditioned.reach().size() == 3u);
+            ARIADNE_TESTING_REQUIRE(reconditioned.intermediate().size() == 3u);
+            ARIADNE_TESTING_REQUIRE(reconditioned.final().size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(reconditioned.intermediate()[0u].number_of_parameters(), 2u);
+            ARIADNE_TESTING_PROVE(reconditioned.intermediate()[1u].number_of_parameters() > 2u);
+            const auto& exposed = reconditioned.final()[0u];
+            ARIADNE_TESTING_PROVE(exposed.number_of_parameters() > reconditioned.intermediate()[1u].number_of_parameters());
+            ARIADNE_TESTING_EXPECT_EQUAL(exposed.number_of_constraints(), correlated.number_of_constraints());
+            for (SizeType i = 0u; i != 2u; ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL(exposed.parameter_domain()[i], initial_domain[i]);
+                ARIADNE_TESTING_EXPECT_EQUAL(exposed.variable_kinds()[i], correlated.variable_kinds()[i]);
+            }
+            for (SizeType i = 2u; i != exposed.number_of_parameters(); ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL(exposed.parameter_domain()[i], ExactIntervalType(-1, 1));
+                ARIADNE_TESTING_EXPECT_EQUAL(exposed.variable_kinds()[i], EnclosureVariableKind::ERROR);
+            }
+            Vector<FloatDPBounds> point(exposed.number_of_parameters(), FloatDPBounds(0u, dp));
+            point[0u] = FloatDPBounds(0.125_x, dp);
+            point[1u] = FloatDPBounds(-0.125_x, dp);
+            const auto value = exposed.state_function()(point);
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), value[0u]));
+            ARIADNE_TESTING_PROVE(refines(value[1u], FloatDPBounds(0.0625_x, dp)));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.0625_x, dp), value[1u]));
+            ARIADNE_TESTING_PROVE(refines(exposed.time_function()(point), FloatDPBounds(2.3125_x, dp)));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.3125_x, dp), exposed.time_function()(point)));
+            ARIADNE_TESTING_PROVE(refines(exposed.dwell_time_function()(point), FloatDPBounds(0.1875_x, dp)));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.1875_x, dp), exposed.dwell_time_function()(point)));
+            ARIADNE_TESTING_PROVE(refines(exposed.constraint_function()(point)[0u], FloatDPBounds(0.125_x, dp)));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), exposed.constraint_function()(point)[0u]));
+        }
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().clear_coordinated_accuracy();
+        ARIADNE_TESTING_PROVE(!evolver.configuration().coordinated_accuracy().has_value());
+    }
+
+    Void test_coordinated_autonomous_analytic_maps() {
+        check_coordinated_autonomous_analytic_maps(false);
+    }
+
+    Void test_directional_coordinated_autonomous_maps() {
+        check_coordinated_autonomous_analytic_maps(true);
+    }
+
+    Void test_interval_coordinated_autonomous_maps() {
+        check_coordinated_autonomous_analytic_maps(true, false);
+    }
+
+    Void check_coordinated_autonomous_analytic_maps(bool directional, bool symbolic = true) {
+        RealVariable x("x"), y("y"), output("output");
+        OrdinaryDifferentialAlgebraicEquation equation(
+            List<DottedRealAssignment>{dot(x) = 1, dot(y) = x},
+            List<RealAssignment>{let(output) = x + y});
+        const std::vector<std::optional<AffinePreconditioningStrategy>> strategies{
+            std::nullopt, AffinePreconditioningStrategy::TRANSLATE, AffinePreconditioningStrategy::QR};
+        for (const auto strategy: strategies) {
+            TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+            const Sweeper<FloatDP> carried = GradedPolicySweeper<FloatDP>(
+                dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+            integrator.set_function_factory(ValidatedFunctionPatchFactory(make_taylor_function_patch_factory(carried)));
+            if (symbolic)
+                integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
+            else
+                integrator.set_remainder_policy(IntervalRemainderPolicy{});
+            if (directional)
+                integrator.set_directional_directions(Matrix<FloatDPBounds>(1u, 2u, FloatDPBounds(1u, dp)));
+            if (strategy)
+                integrator.set_affine_preconditioning(*strategy, ExactDouble(1e-5));
+            ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_maximum_step_size(0.0625);
+            const FloatDP budget(0x1p-19_x, dp);
+            const std::vector<FloatDP> targets{budget, budget};
+            evolver.configuration().set_coordinated_accuracy(
+                CoordinatedAccuracyConfiguration{
+                    CoordinatedAccuracyTargets{targets, targets},
+                    2u, false, std::nullopt
+            });
+            auto initial = evolver.enclosure(ExactBoxType({
+                {-0.125_x, 0.125_x},
+                {       0,       0}
+            }));
+            const auto domain = initial.parameter_domain();
+            const auto& factory = evolver.function_factory();
+            const auto initial_clock = factory.create_coordinate(domain, 0u) + Real(2);
+            initial.set_time_function(initial_clock);
+            initial.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(2u, 0u));
+            for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto orbit = evolver.orbit(initial, Real(0.125_x), semantics);
+                ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 2u);
+                const auto& final = orbit.final()[0u];
+                ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), domain);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
+                ARIADNE_TESTING_EXPECT_EQUAL(final.auxiliary_space(), RealSpace({output}));
+                const Vector<FloatDPBounds> point({FloatDPBounds(0.125_x, dp), FloatDPBounds(0u, dp)});
+                const auto value = final.state_function()(point);
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.25_x, dp), value[0u]));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.0234375_x, dp), value[1u]));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.2734375_x, dp), final.auxiliary_function()(point)[0u]));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.25_x, dp), final.time_function()(point)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), final.dwell_time_function()(point)));
+                ARIADNE_TESTING_PROVE(refines(value[0u], FloatDPBounds(0.2499847412109375_x, 0.2500152587890625_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(value[1u], FloatDPBounds(0.0234222412109375_x, 0.0234527587890625_x, dp)));
+            }
+        }
+    }
+
+    Void test_coordinated_conditioned_maps() {
+        // The same numerical continuation handles an autonomous fixed
+        // parameter or an explicit clock, with the original correlations.
+        RealVariable x("x"), p("p"), time("t");
+        const auto declaration = RealVariablesBox({Real(0.875_x) <= p <= Real(1.125_x)});
+        const std::vector<std::optional<AffinePreconditioningStrategy>> strategies{
+            std::nullopt, AffinePreconditioningStrategy::TRANSLATE, AffinePreconditioningStrategy::QR};
+        const Sweeper<FloatDP> carried = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const FloatDP budget(0x1p-19_x, dp);
+        const std::vector<FloatDP> targets{budget};
+        for (const bool timed: {false, true}) {
+            const auto equation = timed
+                                    ? OrdinaryDifferentialAlgebraicEquation({dot(x) = p + time}, declaration, time)
+                                    : OrdinaryDifferentialAlgebraicEquation({dot(x) = p}, declaration);
+            for (const auto strategy: strategies) {
+                TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+                integrator.set_function_factory(ValidatedFunctionPatchFactory(make_taylor_function_patch_factory(carried)));
+                integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
+                if (strategy)
+                    integrator.set_affine_preconditioning(*strategy, ExactDouble(1e-5));
+                ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+                evolver.configuration().set_enable_reconditioning(true);
+                evolver.configuration().set_maximum_reconditioning_parameters(1u);
+                evolver.configuration().set_maximum_step_size(0.0625);
+                evolver.configuration().set_coordinated_accuracy(
+                    CoordinatedAccuracyConfiguration{
+                        CoordinatedAccuracyTargets{targets, targets},
+                        2u, false, std::nullopt
+                });
+                auto initial = evolver.enclosure(ExactBoxType({
+                    {-0.125_x, 0.125_x}
+                }));
+                const auto domain = initial.parameter_domain();
+                const auto& factory = evolver.function_factory();
+                const auto coordinate = factory.create_coordinate(domain, 0u);
+                initial.set_time_function(coordinate + Real(2));
+                auto parameters = factory.create_zeros(1u, domain);
+                parameters.set(0u, coordinate + Real(1));
+                initial.bind_constant_parameters(RealSpace({
+                                                     p
+                }),
+                                                 ExactBoxType({{0.875_x, 1.125_x}}), parameters);
+                initial.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(1u, 0u));
+                // One unused coordinate makes the dimension cap exercise
+                // actual abstraction, not just error-coordinate extension.
+                initial.adjoin_parameters(ExactBoxType(1u, ExactIntervalType(-1, 1)), EnclosureVariableKind::ERROR);
+                ARIADNE_TESTING_EXPECT_EQUAL(initial.number_of_parameters(), 2u);
+                for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                    const auto orbit = evolver.orbit(initial, Real(0.125_x), semantics);
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                    ARIADNE_TESTING_REQUIRE(orbit.reach().size() == 2u);
+                    const auto& final = orbit.final()[0u];
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), domain);
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.constant_parameter_space(), RealSpace({p}));
+                    ARIADNE_TESTING_EXPECT_EQUAL(final.variable_kinds()[0u], EnclosureVariableKind::INITIAL);
+                    const Vector<FloatDPBounds> point({FloatDPBounds(0.125_x, dp)});
+                    const auto value = final.state_function()(point)[0u];
+                    const auto expected = timed ? FloatDPBounds(0.5390625_x, dp) : FloatDPBounds(0.265625_x, dp);
+                    const auto tolerance = FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp);
+                    ARIADNE_TESTING_PROVE(refines(expected, value));
+                    ARIADNE_TESTING_PROVE(refines(value, expected + tolerance));
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.125_x, dp), final.constant_parameter_function(1u)(point)[0u]));
+                    ARIADNE_TESTING_PROVE(refines(final.constant_parameter_function(1u)(point)[0u], FloatDPBounds(1.125_x, dp)));
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.25_x, dp), final.time_function()(point)));
+                    ARIADNE_TESTING_PROVE(refines(final.time_function()(point), FloatDPBounds(2.25_x, dp)));
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.125_x, dp), final.dwell_time_function()(point)));
+                    ARIADNE_TESTING_PROVE(refines(final.dwell_time_function()(point), FloatDPBounds(0.125_x, dp)));
+                }
+            }
         }
     }
 
@@ -322,10 +634,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         LogVerbosityScope logging(100u);
         RealVariable x("x"), other("other");
         OrdinaryDifferentialAlgebraicEquation field(List<DottedRealAssignment>{dot(x) = 1});
-        for (auto mode: {TaylorSeriesPreconditioning::IDENTITY, TaylorSeriesPreconditioning::QR}) {
-            PreconditionedGradedTaylorSeriesIntegrator integrator(step_maximum_error = 1e-6);
-            integrator.set_preconditioning(mode);
-            integrator.set_diagnostics(true);
+        for (auto mode: {AffinePreconditioningStrategy::TRANSLATE, AffinePreconditioningStrategy::QR}) {
+            auto integrator = make_affine_series_test_integrator(step_maximum_error = 1e-6, mode);
             ContinuousTimeEvolver<ValidatedTag> evolver(field, integrator);
             evolver.configuration().set_maximum_step_size(0.03125);
             evolver.configuration().set_enable_reconditioning(false);
@@ -349,11 +659,10 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         }
     }
 
-    Void test_carried_expansion_diagnostics_checkpoints() {
+    Void test_long_carried_preconditioned_orbit() {
         RealVariable x("x");
         OrdinaryDifferentialAlgebraicEquation field(List<DottedRealAssignment>{dot(x) = 0});
-        PreconditionedGradedTaylorSeriesIntegrator integrator(step_maximum_error = 1e-6);
-        integrator.set_carried_expansion_diagnostics(true);
+        auto integrator = make_affine_series_test_integrator(step_maximum_error = 1e-6);
         ContinuousTimeEvolver<ValidatedTag> evolver(field, integrator);
         evolver.configuration().set_maximum_step_size(1.0 / 2048.0);
         auto result = evolver.orbit(RealVariablesBox({0.9_dec <= x <= 1.1_dec}), Real(1), Semantics::UPPER);
@@ -537,12 +846,18 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_equation_carried_requests);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_continuation);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_autonomous_analytic_maps);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_coordinated_autonomous_maps);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_interval_coordinated_autonomous_maps);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_conditioned_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_single_trajectory);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_failure);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_subdivide_initially);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_subdivide_along_evolution);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_components_and_preconditioned_orbits);
-    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_carried_expansion_diagnostics_checkpoints);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_long_carried_preconditioned_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_constrained_initial_subdivision_and_tiny_horizon);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_binary64_step_limits);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_common_native_solver_orbits);

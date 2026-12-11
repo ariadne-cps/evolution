@@ -109,10 +109,14 @@ ValidatedScalarMultivariateFunctionPatch select_temporal_evolution(
             sf = hlf(sf);
         }
         temporal_evolution_time = FloatDPBounds(sf) * (final_time_bounds - time_identity);
-    } else { // remaining_time_range.lower_bound()>step_size)
-        // As far as timing goes, perform the evolution over a full time step
+    } else {
+        // With creep disabled a full step may straddle the closed horizon
+        // even though all starting times precede it. Preserve its terminal
+        // slice instead of silently classifying that step as before it.
         result.step_kind = StepKind::CONSTANT_EVOLUTION_TIME;
-        result.finishing_kind = FinishingKind::BEFORE_FINAL_TIME;
+        result.finishing_kind = possibly(remaining_time_range.lower_bound() <= step_size)
+                                  ? FinishingKind::STRADDLE_FINAL_TIME
+                                  : FinishingKind::BEFORE_FINAL_TIME;
         temporal_evolution_time = result.step_size;
     }
 
@@ -228,7 +232,8 @@ Void apply_guard_creep(
     const EffectiveVectorMultivariateFunction& dynamic,
     const EquationSolverInterface& solver,
     const ValidatedFunctionPatchFactory& patch_factory,
-    const FloatDP& step_size, SizeType n) {
+    const FloatDP& step_size,
+    const ValidatedVectorMultivariateFunctionPatch& source_chart) {
     LOGGING_SCOPE_CREATE;
     if (creep) {
         // If an event is possible, but only some points reach the guard set
@@ -244,13 +249,10 @@ Void apply_guard_creep(
 
         ExactBoxType flow_spacial_domain = project(flow.domain(), range(0, flow.argument_size() - 1u));
         ExactIntervalType flow_time_domain = flow.domain()[flow.argument_size() - 1u];
-        ValidatedScalarMultivariateFunctionPatch zero_function = factory(flow).create_zero();
-        ValidatedVectorMultivariateFunctionPatch identity_function = factory(flow).create_identity();
-        // TODO: Remove use of cast
-        ValidatedVectorMultivariateFunctionPatch space_projection = flow * static_cast<Dyadic>(timing_zero);
-        for (SizeType i = 0; i != n; ++i) {
-            space_projection[i] = space_projection[i] + identity_function[i];
-        }
+        // Compare the guard with its actual initial physical value. An
+        // identity on the input domain is only correct for a local physical
+        // chart; it is not the state/clock/parameter map of a carried chart.
+        const auto space_projection = embed(source_chart, flow_time_domain);
 
         // static const ExactDouble CREEP_MAXIMUM=1.0_X;
         static const ExactDouble CREEP_MAXIMUM = 0.9375_x;
@@ -357,6 +359,7 @@ TimingData estimate_hybrid_timing(
         guards.insert(entry.first, entry.second.guard_function);
     return estimate_hybrid_timing(final_time, flow, crossings, transitions, initial_set,
                                   flow, initial_set.state_function(),
+                                  patch_factory.create_identity(flow.space_domain()),
                                   system.dynamic_function(initial_set.location()), guards,
                                   patch_factory, solver, allow_creep, allow_unwind);
 }
@@ -368,6 +371,7 @@ TimingData estimate_hybrid_timing(
     const HybridEnclosure& initial_set,
     const ValidatedVectorMultivariateFunctionPatch& physical_flow,
     const ValidatedVectorMultivariateFunctionPatch& initial_arguments,
+    const ValidatedVectorMultivariateFunctionPatch& source_chart,
     const EffectiveVectorMultivariateFunction& dynamic,
     const Map<DiscreteEvent, EffectiveScalarMultivariateFunction>& guards,
     const ValidatedFunctionPatchFactory& patch_factory,
@@ -375,14 +379,16 @@ TimingData estimate_hybrid_timing(
     // Compute the evolution time for the given step.
     LOGGING_SCOPE_CREATE;
 
-    const SizeType n = flow.result_size();
-    if (flow.argument_size() != n + 1u ||
+    if (flow.argument_size() == 0u ||
         physical_flow.domain() != flow.domain() ||
         physical_flow.result_size() != initial_set.state_dimension() ||
-        initial_arguments.result_size() != n ||
+        initial_arguments.result_size() != flow.argument_size() - 1u ||
         initial_arguments.domain() != initial_set.parameter_domain() ||
-        dynamic.argument_size() != n || dynamic.result_size() != n)
+        source_chart.domain() != flow.space_domain() ||
+        source_chart.result_size() != flow.result_size() ||
+        dynamic.argument_size() != flow.result_size() || dynamic.result_size() != flow.result_size())
         throw std::invalid_argument("Incompatible equation timing chart");
+    const SizeType input_dimension = flow.argument_size() - 1u;
     const FloatDP step_size = flow.domain()[flow.domain().size() - 1].upper_bound();
     const FloatDPBounds final_time_bounds(final_time, dp);
 
@@ -399,7 +405,7 @@ TimingData estimate_hybrid_timing(
     const ExactIntervalType time_domain = cast_exact_interval(initial_set.time_range() + ExactIntervalType(timing_zero, step_size));
     const ExactBoxType statetime_domain = product(state_domain, time_domain);
 
-    ValidatedScalarMultivariateFunctionPatch time_coordinate = patch_factory.create_coordinate(statetime_domain, n);
+    ValidatedScalarMultivariateFunctionPatch time_coordinate = patch_factory.create_coordinate(statetime_domain, input_dimension);
     ValidatedScalarMultivariateFunctionPatch time_identity = patch_factory.create_coordinate({time_domain}, 0);
 
     result.evolution_time_domain = ExactIntervalType(timing_zero, step_size);
@@ -423,7 +429,7 @@ TimingData estimate_hybrid_timing(
         flow, initial_set, physical_flow, initial_arguments, crossings, transitions, guards,
         patch_factory, step_size, result, allow_creep);
     apply_guard_creep(creep, result, spacial_evolution_time, crossings, transitions, guards,
-                      flow, dynamic, solver, patch_factory, step_size, n);
+                      flow, dynamic, solver, patch_factory, step_size, source_chart);
 
     // TODO: Remove use of cast
     ValidatedScalarMultivariateFunctionPatch evolution_time = embed(spacial_evolution_time, time_domain) * embed(state_domain, temporal_evolution_time / static_cast<Dyadic>(step_size));

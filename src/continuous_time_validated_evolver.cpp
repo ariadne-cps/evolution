@@ -29,7 +29,6 @@
 #include "evolution/continuous_time_validated_evolver.hpp"
 
 #include <algorithm>
-#include <array>
 #include <stdexcept>
 
 #include "algebra/vector.hpp"
@@ -41,8 +40,9 @@
 #include "function/function.hpp"
 #include "function/functional.hpp"
 #include "function/taylor_function.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
-#include "integration/validated_step_integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "logging/logging.hpp"
 #include "symbolic/assignment.hpp"
 #include "symbolic/space.hpp"
@@ -71,70 +71,6 @@ List<ES> subdivide(const ES& enclosure) {
     return result;
 }
 
-struct CarriedExpansionSnapshot {
-    static constexpr std::size_t degree_slots = 32u;
-    std::array<unsigned long long, degree_slots> below_tight_count{};
-    std::array<unsigned long long, degree_slots> bridge_count{};
-    std::array<unsigned long long, degree_slots> above_loose_count{};
-    std::array<double, degree_slots> below_tight_abs_mass{};
-    std::array<double, degree_slots> bridge_abs_mass{};
-    std::array<double, degree_slots> above_loose_abs_mass{};
-};
-
-CarriedExpansionSnapshot
-    carried_expansion_snapshot(const ValidatedVectorMultivariateTaylorFunctionModelDP& mapping) {
-    CarriedExpansionSnapshot profile;
-    for (SizeType component = 0u; component != mapping.result_size(); ++component) {
-        const auto component_mapping = mapping[component];
-        const auto& expansion = component_mapping.model().expansion();
-        for (const auto& term: expansion) {
-            auto bucket_degree = static_cast<std::size_t>(term.index().degree());
-            if (bucket_degree >= CarriedExpansionSnapshot::degree_slots) {
-                bucket_degree = CarriedExpansionSnapshot::degree_slots - 1u;
-            }
-            const double magnitude = std::abs(term.coefficient().get_d());
-            if (magnitude < 3e-14) {
-                ++profile.below_tight_count[bucket_degree];
-                profile.below_tight_abs_mass[bucket_degree] += magnitude;
-            } else if (magnitude < 1e-12) {
-                ++profile.bridge_count[bucket_degree];
-                profile.bridge_abs_mass[bucket_degree] += magnitude;
-            } else {
-                ++profile.above_loose_count[bucket_degree];
-                profile.above_loose_abs_mass[bucket_degree] += magnitude;
-            }
-        }
-    }
-    return profile;
-}
-
-Void log_carried_expansion_snapshot(
-    const String& stage,
-    SizeType step,
-    const ValidatedVectorMultivariateTaylorFunctionModelDP& mapping,
-    const Sweeper<FloatDP>& sweeper) {
-    const auto profile = carried_expansion_snapshot(mapping);
-    for (std::size_t bucket_degree = 0u;
-         bucket_degree != CarriedExpansionSnapshot::degree_slots; ++bucket_degree) {
-        const auto total_count =
-            profile.below_tight_count[bucket_degree] + profile.bridge_count[bucket_degree] + profile.above_loose_count[bucket_degree];
-        if (total_count == 0u) {
-            continue;
-        }
-        LOGGING_PRINTLN_AT(1, "[CarriedExpansionSnapshot]"
-                                  << " sweeper=" << sweeper
-                                  << " stage=" << stage
-                                  << " step=" << step
-                                  << " degree=" << bucket_degree
-                                  << " below_3e-14_count=" << profile.below_tight_count[bucket_degree]
-                                  << " bridge_3e-14_to_1e-12_count=" << profile.bridge_count[bucket_degree]
-                                  << " above_1e-12_count=" << profile.above_loose_count[bucket_degree]
-                                  << " below_3e-14_abs_mass=" << profile.below_tight_abs_mass[bucket_degree]
-                                  << " bridge_3e-14_to_1e-12_abs_mass=" << profile.bridge_abs_mass[bucket_degree]
-                                  << " above_1e-12_abs_mass=" << profile.above_loose_abs_mass[bucket_degree]);
-    }
-}
-
 } // namespace
 
 namespace EvolutionDetail {
@@ -159,22 +95,34 @@ ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDiffere
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion& system,
                                                            const SingleFlowIntegratorBase& integrator,
                                                            const InputApproximation& reach, const InputApproximation& evolve)
-    : _system(new SystemType(system)),
-      _inclusion_integrator(new SelectedParametricMultifunctionIntegrator(integrator, reach, evolve)),
-      _function_factory(integrator.function_factory()), _configuration(new ConfigurationType()) {
-    if (dynamic_cast<const PreconditionedGradedTaylorSeriesIntegrator*>(&integrator) != nullptr) {
-        throw std::invalid_argument("Preconditioned continuous integration does not support inclusion input approximations");
+    : ContinuousTimeEvolver(system, SelectedParametricMultifunctionIntegrator(integrator, reach, evolve)) {
+    if (integrator.affine_preconditioning().has_value()) {
+        throw std::invalid_argument("Configure affine inclusion on the selected multifunction integrator, not its local solver");
     }
+}
+
+ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(
+    const OrdinaryDifferentialAlgebraicInclusion& system, const SelectedParametricMultifunctionIntegrator& integrator)
+    : _system(new SystemType(system)), _inclusion_integrator(new SelectedParametricMultifunctionIntegrator(integrator)),
+      _function_factory(integrator.function_factory()), _configuration(new ConfigurationType()) {
     if (system.has_input_function() && system.number_of_inputs() == 0u) {
         throw std::invalid_argument("The selected high-order inclusion method requires free inputs; select a capable solver explicitly");
     }
 }
 
 ContinuousTimeEvolver<ValidatedTag>::ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicInclusion& system,
-                                                           const FirstOrderMultifunctionIntegrator& integrator)
-    : _system(new SystemType(system)), _box_integrator(new FirstOrderMultifunctionIntegrator(integrator)),
+                                                           const TaylorMultifunctionIntegrator& integrator)
+    : _system(new SystemType(system)), _taylor_inclusion_integrator(new TaylorMultifunctionIntegrator(integrator)),
       _function_factory(integrator.function_factory()),
       _configuration(new ConfigurationType()) {}
+
+const IntegratorBase* ContinuousTimeEvolver<ValidatedTag>::_native_integrator() const {
+    if (_inclusion_integrator)
+        return _inclusion_integrator.get();
+    if (_taylor_inclusion_integrator)
+        return _taylor_inclusion_integrator.get();
+    return dynamic_cast<const IntegratorBase*>(_integrator.get());
+}
 
 ValidatedIntegrationStep ContinuousTimeEvolver<ValidatedTag>::_inclusion_step(
     const EnclosureType& current, const TimeStepType& time, const StepSizeType& maximum_step) const {
@@ -183,7 +131,7 @@ ValidatedIntegrationStep ContinuousTimeEvolver<ValidatedTag>::_inclusion_step(
     if (this->_inclusion_integrator) {
         return EvolutionDetail::compute_inclusion_step(inclusion, current.euclidean_set(), parameters, time, maximum_step, *this->_inclusion_integrator);
     }
-    return EvolutionDetail::compute_inclusion_step(inclusion, current.euclidean_set(), parameters, time, maximum_step, *this->_box_integrator);
+    return EvolutionDetail::compute_inclusion_step(inclusion, current.euclidean_set(), parameters, time, maximum_step, *this->_taylor_inclusion_integrator);
 }
 
 auto ContinuousTimeEvolver<ValidatedTag>::enclosure(const ExactBoxType& box) const -> EnclosureType {
@@ -213,6 +161,22 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
     if (this->system().inclusion() != nullptr) {
         if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
             throw std::invalid_argument("Unknown continuous inclusion semantics");
+    }
+    if (const auto& settings = configuration().coordinated_accuracy()) {
+        const auto* native = _native_integrator();
+        if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) || native == nullptr) {
+            throw std::invalid_argument("Coordinated continuous evolution requires a supported validated integrator");
+        }
+        if (this->system().inclusion() != nullptr && settings->local) {
+            throw std::invalid_argument("Coordinated inclusions require prescribed steps without native local retuning");
+        }
+        // Validate numerical settings even for a zero-duration orbit, without
+        // storing mutable history on the evolver or its configuration.
+        (void)CoordinatedIntegrationController(*settings);
+        if (configuration().enable_reconditioning()) {
+            (void)AdaptiveReconditioningPolicy(AdaptiveReconditioningConfiguration{
+                FloatDP(configuration().maximum_spacial_error(), dp), configuration().maximum_reconditioning_parameters(), true});
+        }
     }
     EnclosureType initial = initial_set;
     if (initial.has_constant_parameter_binding()) {
@@ -317,8 +281,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
 
     EnclosureType current_set = working_timed_set_model.second;
     TimeStepType current_time = working_timed_set_model.first;
-    SharedPointer<PreconditionedTaylorSeriesState> carried_preconditioned_state =
-        working_timed_set_model.preconditioned_state;
+    const auto& previous_carried_step = working_timed_set_model.previous_carried_step;
     LOGGING_PRINTLN_AT(1, "working_timed_set_model time = " << current_time)
 
     LOGGING_PRINTLN("current_time = " << current_time)
@@ -328,24 +291,30 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     LOGGING_PRINTLN("radius = " << current_set.euclidean_set().bounding_box().radius())
 
     const IntegratorInterface* integrator = this->_integrator.get();
-    const auto* preconditioned_integrator =
-        dynamic_cast<const PreconditionedGradedTaylorSeriesIntegrator*>(integrator);
+    const auto* native_integrator = _native_integrator();
+    const bool affine = integrator != nullptr && native_integrator != nullptr &&
+                        native_integrator->affine_preconditioning().has_value();
+    const bool directional = native_integrator != nullptr &&
+                             native_integrator->directional_continuation_enabled();
 
-    // The preconditioned integrator carries the local-initial Taylor mapping
-    // across steps. Standard reconditioning would deliberately discard part of
-    // that dependence, so it is bypassed on this specialised path.
-    const SizeType protected_parameters = current_set.number_of_protected_parameters();
-    const SizeType parameter_limit =
-        (current_set.configuration().reconditioning_num_blocks() + 1u) * current_set.state_dimension() +
-        protected_parameters;
-    const bool too_many_parameters = this->system().inclusion() != nullptr &&
-                                     current_set.number_of_parameters() > parameter_limit;
-    if (preconditioned_integrator == nullptr && this->_configuration->enable_reconditioning() &&
-        (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error()))) {
-        current_set.recondition();
-        // Reconditioning changes the numerical chart; start a fresh proposal.
-        workload.append({current_time, current_set});
-        return;
+    const auto& coordinated = configuration().coordinated_accuracy();
+    // Legacy chart-changing reconditioning is never run on the coordinated
+    // path: Integration decides from the native symbolic state, not its
+    // independently materialized scalar radii. Affine legacy continuation
+    // likewise retains its numerical chart.
+    if (!coordinated && !affine && this->_configuration->enable_reconditioning()) {
+        const SizeType protected_parameters = current_set.number_of_protected_parameters();
+        const SizeType parameter_limit =
+            (current_set.configuration().reconditioning_num_blocks() + 1u) * current_set.state_dimension() +
+            protected_parameters;
+        const bool too_many_parameters = this->system().inclusion() != nullptr &&
+                                         current_set.number_of_parameters() > parameter_limit;
+        if (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error())) {
+            current_set.recondition();
+            // Reconditioning changes the numerical chart; start a fresh proposal.
+            workload.append({current_time, current_set});
+            return;
+        }
     }
 
     /////////////// Main Evolution ////////////////////////////////
@@ -368,7 +337,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     const StepSizeType configured_step_size = this->_configuration->maximum_step_size();
     const StepSizeType remaining_time = dyadic_end_time - current_time;
     auto step_history = working_timed_set_model.step_history;
-    if (!this->_configuration->enable_adaptive_step_proposal())
+    if (coordinated || !this->_configuration->enable_adaptive_step_proposal())
         step_history.reset();
     else if (!step_history)
         step_history.emplace(configured_step_size);
@@ -387,35 +356,86 @@ Void ContinuousTimeEvolver<ValidatedTag>::
 
     StepSizeType step_size;
     EvolutionDetail::AppliedIntegrationStep applied{{}, current_set, false};
-    SharedPointer<PreconditionedTaylorSeriesState> next_preconditioned_state;
+    SharedPointer<const ValidatedIntegrationStep> next_carried_step;
+    SharedPointer<const CoordinatedIntegrationController> next_controller;
 
-    if (this->system().inclusion() != nullptr) {
+    if (coordinated) {
+        // Fork a private history before each step, independent of the model
+        // kind and semantics. Publish only after the enclosure bridge succeeds.
+        const auto& accepted = working_timed_set_model.controller;
+        auto controller = accepted
+                            ? std::make_shared<CoordinatedIntegrationController>(*accepted)
+                            : std::make_shared<CoordinatedIntegrationController>(*coordinated);
+        std::optional<AdaptiveReconditioningPolicy> policy;
+        if (configuration().enable_reconditioning()) {
+            policy.emplace(AdaptiveReconditioningConfiguration{
+                FloatDP(configuration().maximum_spacial_error(), dp),
+                configuration().maximum_reconditioning_parameters(), true});
+        }
+        const auto* reconditioning = policy ? &*policy : nullptr;
+        auto common_step = [&]() {
+            if (const auto* inclusion = this->system().inclusion()) {
+                return EvolutionDetail::compute_coordinated_inclusion_step(
+                    *inclusion, current_set, previous_carried_step.get(), maximum_step_size,
+                    *native_integrator, *controller, reconditioning);
+            }
+            return EvolutionDetail::compute_coordinated_equation_step(
+                this->system().equation()->function(), _system->has_explicit_time(),
+                _system->parameter_space().dimension(), current_set,
+                previous_carried_step.get(), current_time, maximum_step_size,
+                *native_integrator, *controller, reconditioning);
+        }();
+        if (std::holds_alternative<SymbolicRemainderPolicy>(native_integrator->remainder_policy()) &&
+            common_step.symbolic_continuation() == nullptr)
+            throw std::logic_error("Coordinated integration lost its native symbolic continuation");
+        step_size = common_step.time_step();
+        // Both equations and inclusions return carried maps, never compose
+        // them with the initial state again. The bridge appends any new
+        // uncertainty coordinates independently for reach and endpoint.
+        applied = EvolutionDetail::apply_integration_step(current_set, common_step,
+                                                          EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
+        next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
+        next_controller = std::move(controller);
+    } else if (this->system().inclusion() != nullptr && directional) {
+        auto common_step = EvolutionDetail::compute_carried_inclusion_step(
+            *this->system().inclusion(), current_set, previous_carried_step.get(),
+            maximum_step_size, *native_integrator);
+        step_size = common_step.time_step();
+        applied = EvolutionDetail::apply_integration_step(current_set, common_step,
+                                                          EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
+        next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
+    } else if (this->system().inclusion() != nullptr) {
         const auto parameters = current_set.constant_parameter_function(this->system().parameter_space().dimension());
         const auto& model = *this->system().inclusion();
         const auto numerical = [&]() -> EvolutionDetail::AnchoredIntegrationStep {
             if (model.has_explicit_time()) {
                 return this->_inclusion_integrator
                          ? EvolutionDetail::compute_clocked_inclusion_step(model, current_set, parameters, maximum_step_size, *this->_inclusion_integrator)
-                         : EvolutionDetail::compute_clocked_inclusion_step(model, current_set, parameters, maximum_step_size, *this->_box_integrator);
+                         : EvolutionDetail::compute_clocked_inclusion_step(model, current_set, parameters, maximum_step_size, *this->_taylor_inclusion_integrator);
             }
             return {this->_inclusion_step(current_set, current_time, maximum_step_size), join(current_set.state_function(), parameters)};
         }();
         step_size = numerical.step.time_step();
-        // A validated first-order box encloses all continuations from the
-        // current enclosure, hence also those of its nonempty reached LOWER
-        // subset. Independent ERROR coordinates enlarge only the numerical
-        // enclosure and preserve that subset across subsequent steps.
-        const auto representation = this->_box_integrator == nullptr
-                                      ? EvolutionDetail::IntegrationStepRepresentation::REQUIRE_STRUCTURED
-                                      : (semantics == Semantics::LOWER
-                                             ? EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_LOWER_ENCLOSURES
-                                             : EvolutionDetail::IntegrationStepRepresentation::ALLOW_BOX_UPPER_ENCLOSURES);
-        applied = EvolutionDetail::apply_integration_step(current_set, numerical.step, numerical.arguments, semantics,
-                                                          representation);
+        // Both numerical methods provide structured outer certificates.
+        // For LOWER these enclose the continuation of the reached subset;
+        // fresh velocity/input coordinates are not selected input samples.
+        applied = EvolutionDetail::apply_integration_step(current_set, numerical.step, numerical.arguments, semantics);
     } else {
-        const FunctionType dynamic = EvolutionDetail::prepare_equation_field(this->system().equation()->function(), this->system().dimension(), this->system().has_explicit_time(), this->system().parameter_space().dimension());
+        const auto& equation_field = this->system().equation()->function();
         const SizeType parameter_count = _system->parameter_space().dimension();
-        if (_system->has_explicit_time()) {
+        const FunctionType dynamic = EvolutionDetail::prepare_equation_field(
+            equation_field, this->system().dimension(), this->system().has_explicit_time(), parameter_count);
+        if (directional) {
+            // A local step would discard the independently certified
+            // directional endpoint before the next request.
+            auto common_step = EvolutionDetail::compute_carried_equation_step(
+                equation_field, _system->has_explicit_time(), parameter_count, current_set,
+                previous_carried_step.get(), current_time, maximum_step_size, *native_integrator);
+            step_size = common_step.time_step();
+            applied = EvolutionDetail::apply_integration_step(current_set, common_step,
+                                                              EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
+            next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
+        } else if (_system->has_explicit_time()) {
             const auto parameters = current_set.constant_parameter_function(parameter_count);
             const auto numerical = EvolutionDetail::compute_clocked_equation_step(dynamic, current_set, parameters, maximum_step_size, *integrator);
             step_size = numerical.step.time_step();
@@ -424,125 +444,39 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             // Bound the equation over absolute time and its fixed-parameter domain.
             // In particular, the bound is a certified enclosure, not an
             // unverified estimate constructed from the initial-state box.
-            EulerBounder bounder;
-            StepSizeType bounded_step;
-            UpperBoxType bounding_box;
             const auto parameters = current_set.constant_parameter_function(parameter_count);
             const auto parameter_domain = cast_exact_box(UpperBoxType(parameters.range()));
-            make_lpair(bounded_step, bounding_box) = bounder.compute(
-                dynamic, current_set_bounds, current_time, parameter_domain,
-                suggest(maximum_step_size));
-            const auto common_step = integrator->step(ValidatedIntegrationRequest(
-                dynamic, current_set_bounds, current_time, bounded_step,
-                parameter_domain, bounding_box));
+            const auto common_step = [&]() {
+                if (affine) {
+                    // The configured solver owns bounding in the widened
+                    // affine chart and may shorten its adaptive step.
+                    return integrator->step(ValidatedIntegrationRequest(
+                        dynamic, current_set_bounds, current_time, suggest(maximum_step_size), parameter_domain));
+                }
+                EulerBounder bounder;
+                StepSizeType bounded_step;
+                UpperBoxType bounding_box;
+                make_lpair(bounded_step, bounding_box) = bounder.compute(
+                    dynamic, current_set_bounds, current_time, parameter_domain,
+                    suggest(maximum_step_size));
+                return integrator->step(ValidatedIntegrationRequest(
+                    dynamic, current_set_bounds, current_time, bounded_step,
+                    parameter_domain, bounding_box));
+            }();
             step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(
                 current_set, common_step, join(current_set.state_function(), parameters), semantics);
-        } else if (preconditioned_integrator != nullptr) {
-            if (preconditioned_integrator->diagnostics() && result->reach_size() == 1u && preconditioned_integrator->preconditioning() == TaylorSeriesPreconditioning::QR) {
-                PreconditionedGradedTaylorSeriesIntegrator identity_probe =
-                    *preconditioned_integrator;
-                identity_probe.set_preconditioning(TaylorSeriesPreconditioning::IDENTITY);
-                identity_probe.set_diagnostics(true);
-
-                PreconditionedGradedTaylorSeriesIntegrator qr_probe =
-                    *preconditioned_integrator;
-                qr_probe.set_preconditioning(TaylorSeriesPreconditioning::QR);
-                qr_probe.set_diagnostics(true);
-
-                auto identity_state =
-                    identity_probe.precondition(current_set.state_function());
-                auto qr_state =
-                    qr_probe.precondition(current_set.state_function());
-
-                LOGGING_PRINTLN_AT(1, "[PreconditionedSecondStepState]"
-                                          << " physical_error=" << current_set.state_function().error()
-                                          << " physical_range=" << current_set.state_function().range()
-                                          << " identity_domy=" << identity_state.local_domain()
-                                          << " identity_A=" << identity_state.linear_map()
-                                          << " identity_normalized_error=" << identity_state.normalised_mapping().error()
-                                          << " qr_domy=" << qr_state.local_domain()
-                                          << " qr_A=" << qr_state.linear_map()
-                                          << " qr_normalized_error=" << qr_state.normalised_mapping().error());
-
-                auto identity_step =
-                    identity_probe.preconditioned_step(dynamic, identity_state, suggest(maximum_step_size));
-                auto qr_step =
-                    qr_probe.preconditioned_step(dynamic, qr_state, suggest(maximum_step_size));
-
-                LOGGING_PRINTLN_AT(1, "[PreconditionedSecondStepResult]"
-                                          << " identity_h=" << identity_step.time_step()
-                                          << " identity_flow_error=" << identity_step.flowpipe_mapping().error()
-                                          << " qr_h=" << qr_step.time_step()
-                                          << " qr_flow_error=" << qr_step.flowpipe_mapping().error());
-            }
-
-            PreconditionedTaylorSeriesState local_state =
-                carried_preconditioned_state
-                    ? *carried_preconditioned_state
-                    : preconditioned_integrator->precondition(current_set.state_function());
-
-            const SizeType diagnostic_step = result->reach_size() + 1u;
-            const bool carried_snapshot_step =
-                diagnostic_step == 500u || diagnostic_step == 1000u || diagnostic_step == 1500u || diagnostic_step == 2000u;
-            if (preconditioned_integrator->carried_expansion_diagnostics() && carried_snapshot_step) {
-                log_carried_expansion_snapshot(
-                    "input", diagnostic_step,
-                    dynamic_cast<const ValidatedVectorMultivariateTaylorFunctionModelDP&>(
-                        local_state.normalised_mapping().reference()),
-                    preconditioned_integrator->sweeper());
-            }
-
-            PreconditionedTaylorSeriesStep local_step =
-                preconditioned_integrator->preconditioned_step(
-                    dynamic, local_state, suggest(maximum_step_size));
-
-            if (preconditioned_integrator->carried_expansion_diagnostics() && carried_snapshot_step) {
-                log_carried_expansion_snapshot(
-                    "output", diagnostic_step,
-                    dynamic_cast<const ValidatedVectorMultivariateTaylorFunctionModelDP&>(
-                        local_step.final_state().normalised_mapping().reference()),
-                    preconditioned_integrator->sweeper());
-            }
-
-            step_size = local_step.time_step();
-
-            const ValidatedVectorMultivariateFunctionPatch& final_mapping = local_step.evolved_mapping();
-            const ValidatedIntegrationStep common_step(
-                step_size, local_step.flowpipe_mapping().range(), final_mapping.range(),
-                {}, {local_step.flowpipe_mapping()}, final_mapping, current_time,
-                local_step.flowpipe_mapping().argument_size() - 1u, false, ExactBoxType(0u), current_time);
+        } else if (affine) {
+            // The common step owns its affine continuation and returns maps
+            // already expressed on the enclosure's parameter domain.
+            const auto request = previous_carried_step
+                                   ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(maximum_step_size))
+                                   : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(maximum_step_size), current_time);
+            auto common_step = integrator->step(request);
+            step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(current_set, common_step,
                                                               EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
-            next_preconditioned_state =
-                std::make_shared<PreconditionedTaylorSeriesState>(
-                    local_step.final_state());
-
-            // Temporary diagnostic: compare endpoint-first composition with the
-            // old endpoint-after-full-flowpipe ordering.
-            if (preconditioned_integrator->diagnostics() && result->reach_size() < 20u) {
-                const auto& final_state = local_step.final_state();
-                ValidatedVectorMultivariateFunctionPatch old_order_endpoint =
-                    partial_evaluate(
-                        local_step.flowpipe_mapping(),
-                        local_step.flowpipe_mapping().argument_size() - 1u,
-                        step_size);
-                LOGGING_PRINTLN_AT(1, "[PreconditionedStepDiagnostic]"
-                                          << " step=" << result->reach_size()
-                                          << " carried_state=" << (carried_preconditioned_state ? 1 : 0)
-                                          << " t=" << current_time
-                                          << " h=" << step_size
-                                          << " state_error=" << current_set.state_function().error()
-                                          << " normalized_error=" << local_state.normalised_mapping().error()
-                                          << " normalized_range=" << local_state.normalised_mapping().range()
-                                          << " A=" << local_state.linear_map()
-                                          << " flowpipe_error=" << local_step.flowpipe_mapping().error()
-                                          << " old_order_endpoint_error=" << old_order_endpoint.error()
-                                          << " final_mapping_error=" << final_mapping.error()
-                                          << " final_normalized_error=" << final_state.normalised_mapping().error()
-                                          << " final_normalized_range=" << final_state.normalised_mapping().range()
-                                          << " final_A=" << final_state.linear_map());
-            }
+            next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
         } else {
             const auto common_step = integrator->step(ValidatedIntegrationRequest(
                 dynamic, current_set_bounds, suggest(maximum_step_size), current_time));
@@ -559,8 +493,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     }
     EnclosureType next_set(applied.evolved, current_set.state_space(), current_set.auxiliary_space());
     result->adjoin_intermediate(next_set);
-    EvolutionDetail::observe_adaptive_step(step_history, configured_step_size, maximum_step_size, step_size);
-    workload.append({next_time, next_set, std::move(next_preconditioned_state), std::move(step_history)});
+    if (!coordinated)
+        EvolutionDetail::observe_adaptive_step(step_history, configured_step_size, maximum_step_size, step_size);
+    workload.append({next_time, next_set, std::move(next_carried_step), std::move(step_history), std::move(next_controller)});
 }
 
 ContinuousTimeEvolverConfiguration<ValidatedTag>::ContinuousTimeEvolverConfiguration() {
@@ -576,6 +511,7 @@ OutputStream&
     os << "ContinuousTimeEvolverConfiguration<ValidatedTag>("
        << "\n maximum_step_size=" << maximum_step_size()
        << ",\n enable_adaptive_step_proposal=" << enable_adaptive_step_proposal()
+       << ",\n coordinated_accuracy=" << coordinated_accuracy().has_value()
        << ",\n maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n maximum_spacial_error=" << maximum_spacial_error()
        << ",\n enable_reconditioning=" << enable_reconditioning()

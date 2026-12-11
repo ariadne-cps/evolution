@@ -29,6 +29,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "affine_series_test_integrator.hpp"
 #include "evolution/continuous_time_approximate_evolver.hpp"
 #include "evolution/continuous_time_evolver.hpp"
 #include "evolution/traits.hpp"
@@ -103,7 +104,7 @@ class TestOrdinaryDynamicsContract : public Ariadne::Testing::ContextFixture {
             {dot(x) = p - x}, RealVariablesBox({0 <= p <= 1}), std::nullopt, {let(output) = p + x});
         ContinuousTimeEvolver<ValidatedTag> parameterised_output(parameterised_auxiliary, integrator);
         ARIADNE_TESTING_EXPECT_EQUAL(parameterised_output.system().auxiliary_space(), RealSpace({output}));
-        PreconditionedGradedTaylorSeriesIntegrator preconditioned(step_maximum_error = 1e-5);
+        auto preconditioned = make_affine_series_test_integrator(step_maximum_error = 1e-5);
         for (const auto& equation: {timed, parameterised, parameterised_auxiliary}) {
             ContinuousTimeEvolver<ValidatedTag> consumer(equation, preconditioned);
             consumer.configuration().set_maximum_step_size(0.03125);
@@ -200,7 +201,7 @@ class TestOrdinaryDynamicsContract : public Ariadne::Testing::ContextFixture {
             RealVariablesBox({x == 0}), Real(0), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(parameterised_zero.final().size() == 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(parameterised_zero.final()[0u].constant_parameter_count(), 1u);
-        ContinuousTimeEvolver<ValidatedTag> boxes(parameterised, FirstOrderMultifunctionIntegrator());
+        ContinuousTimeEvolver<ValidatedTag> boxes(parameterised, TaylorMultifunctionIntegrator());
         boxes.configuration().set_maximum_step_size(0.03125);
         const auto boxed_lower = boxes.orbit(
             RealVariablesBox({x == 0}), Real(0.0625_x), Semantics::LOWER);

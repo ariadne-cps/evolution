@@ -28,6 +28,9 @@
 
 #include <stdexcept>
 
+#include "affine_series_test_integrator.hpp"
+#include "function/taylor_function.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-evolution.hpp"
@@ -106,7 +109,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                      (timed ? duration * duration / 2 : Real(0)));
                 zero(lower_final.auxiliary_function()[0u] - lower_final.state_function()[0u] -
                      physical - (timed ? lower_final.time_function() : 0 * lower_final.time_function()));
-                evolver.set_integrator(PreconditionedGradedTaylorSeriesIntegrator(step_maximum_error = 1e-6));
+                evolver.set_integrator(make_affine_series_test_integrator(step_maximum_error = 1e-6));
                 for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
                     const auto preconditioned = evolver.orbit(initial(evolver), HybridTime(0.125_x, 1), semantics);
                     ARIADNE_TESTING_REQUIRE(preconditioned.final().size() == 1u);
@@ -119,6 +122,63 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                 }
             }
     }
+    void test_coordinated_conditioned_equation_flow() {
+        // Use the same physical field and fixed tuple as the legacy test,
+        // but exercise both native carried maps and affine reconstruction.
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
+        const std::vector<std::optional<AffinePreconditioningStrategy>> strategies{
+            std::nullopt, AffinePreconditioningStrategy::TRANSLATE, AffinePreconditioningStrategy::QR};
+        for (bool timed: {false, true}) {
+            ContinuousTimeHybridAutomaton system;
+            if (timed)
+                system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = p + t}, RealVariablesBox({2 <= p <= 3}), t, {let(a) = x + p + t}));
+            else
+                system.new_mode(source, OrdinaryDifferentialAlgebraicEquation({dot(x) = p}, RealVariablesBox({2 <= p <= 3}), std::nullopt, {let(a) = x + p}));
+            for (const auto strategy: strategies) {
+                TaylorPicardIntegrator integrator(StepMaximumError(1e-8));
+                integrator.set_function_factory(factory);
+                integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
+                if (strategy)
+                    integrator.set_affine_preconditioning(*strategy, ExactDouble(1e-5));
+                HybridContinuousTimeEvolver<ValidatedTag> evolver(system, factory);
+                evolver.set_integrator(integrator);
+                evolver.configuration().set_maximum_step_size(0.03125);
+                evolver.configuration().set_enable_reconditioning(false);
+                evolver.configuration().set_coordinated_accuracy(
+                    CoordinatedAccuracyConfiguration{
+                        CoordinatedAccuracyTargets{targets, targets},
+                        2u, false, std::nullopt
+                });
+                for (bool tree: {false, true}) {
+                    if (tree)
+                        evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
+                    const auto seed = initial(evolver);
+                    for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                        // Three full steps and a shortened horizon step.
+                        const Real duration(0.109375_x);
+                        const auto orbit = evolver.orbit(seed, HybridTime(duration, 1), semantics);
+                        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+                        ARIADNE_TESTING_PROVE(orbit.intermediate().size() >= 3u);
+                        const auto& final = orbit.final()[0u];
+                        binding(final);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), seed.parameter_domain());
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 0u);
+                        const auto parameter = final.continuous_set().constant_parameter_function(1u).get(0u);
+                        zero(final.state_function()[0u] - parameter * duration -
+                             (timed ? duration * duration / 2 : Real(0)));
+                        zero(final.auxiliary_function()[0u] - final.state_function()[0u] - parameter -
+                             (timed ? final.time_function() : 0 * final.time_function()));
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.109375_x, 0.109375_x)));
+                        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(0.109375_x, 0.109375_x)));
+                    }
+                }
+            }
+        }
+    }
+
     void test_lower_timed_equation_without_parameters() {
         for (bool tree: {false, true}) {
             ContinuousTimeHybridAutomaton system;
@@ -637,7 +697,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                     const auto seed = initial(evolver);
                     ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, evolver.orbit(seed, HybridTime(0u, 1), Semantics::UPPER));
                     if (boxes)
-                        evolver.set_integrator(FirstOrderMultifunctionIntegrator());
+                        evolver.set_integrator(TaylorMultifunctionIntegrator());
                     else
                         evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7), ZeroApproximation(), ConstantApproximation());
                     // Both integration methods now support validated
@@ -936,6 +996,7 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_hybrid_constant_parameters");
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_equation_flow_and_continuation);
+    ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_coordinated_conditioned_equation_flow);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_timed_equation_without_parameters);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_clocked_event_witnesses);
     ARIADNE_TESTING_ADD_TEST(TestHybridConstantParameters, test_lower_inactive_clocked_events_preserve_correlated_flow);

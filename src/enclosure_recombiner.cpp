@@ -411,6 +411,7 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
         // validated Taylor-model composition must still enclose evaluation
         // along the exact admissible affine map. See the constructive coverage
         // proof in doc/evolution_tree_design.md.
+        transformed._state_direction_slabs.clear();
         transformed._state_function = unchecked_compose(source.state_function(), parameters);
         transformed._time_function = unchecked_compose(source.time_function(), parameters);
         transformed._dwell_time_function = unchecked_compose(source.dwell_time_function(), parameters);

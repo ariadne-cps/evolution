@@ -63,9 +63,12 @@ struct HybridStepPublication {
 
 /** @brief Restrict to a physical-time horizon, retaining the original time
  *  equality in the constraints, and expose the fixed time in the result.
- *  Return false if the constrained slice is provably empty.
+ *  When a source clock is supplied, use the outer reach-section chart
+ *  instead of retaining a separate elapsed-time axis. Return false if
+ *  the constrained slice is provably empty.
  */
-bool restrict_to_final_time(HybridEnclosure&, const Real&);
+bool restrict_to_final_time(HybridEnclosure&, const Real&,
+                            const ValidatedScalarMultivariateFunctionPatch* initial_clock = nullptr);
 
 /** @brief Publish reach, reported endpoints, and continuation checkpoints.
  *  Preserve the closed horizon, final-versus-intermediate rules and output order.
@@ -73,7 +76,8 @@ bool restrict_to_final_time(HybridEnclosure&, const Real&);
  */
 HybridStepPublication publish_step_contributions(
     List<HybridEnclosure>& reach_sets, HybridEndpointBranches& branches,
-    const TimingData&, HybridEvolutionStepResult&);
+    const TimingData&, HybridEvolutionStepResult&, bool internal_window = false,
+    const ValidatedScalarMultivariateFunctionPatch* initial_clock = nullptr);
 
 } // namespace Ariadne::EvolutionDetail
 #endif

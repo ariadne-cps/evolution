@@ -60,25 +60,17 @@ const ValidatedVectorMultivariateFunctionPatch& physical_flow(const HybridGuardC
     return context.chart ? context.chart->physical_flow : context.flow;
 }
 
-SizeType chart_parameter_count(const HybridGuardContext& context) {
-    return context.chart
-             ? initial_arguments(context).result_size() - context.initial.state_dimension() - 1u
-             : 0u;
+EnclosureFunctionArguments derivative_arguments(const HybridGuardContext& context) {
+    return equation_guard_chart_layout(context.initial.state_dimension(), context.flow.result_size());
 }
 
 EffectiveScalarMultivariateFunction chart_guard(const HybridGuardContext& context) {
-    if (!context.chart)
+    if (derivative_arguments(context) == EnclosureFunctionArguments::STATE)
         return context.transition.guard_function;
-    return clocked_crossing_guard(context.transition.guard_function, context.initial.state_dimension(),
+    const auto n = context.initial.state_dimension();
+    return clocked_crossing_guard(context.transition.guard_function, n,
                                   enclosure_has_time_argument(context.transition.source_arguments),
-                                  chart_parameter_count(context));
-}
-
-EnclosureFunctionArguments derivative_arguments(const HybridGuardContext& context) {
-    if (!context.chart)
-        return EnclosureFunctionArguments::STATE;
-    return chart_parameter_count(context) == 0u ? EnclosureFunctionArguments::STATE_TIME
-                                                : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+                                  context.flow.result_size() - n - 1u);
 }
 
 void validate_chart(const HybridGuardContext& context) {
@@ -87,9 +79,8 @@ void validate_chart(const HybridGuardContext& context) {
     const auto n = context.initial.state_dimension();
     const auto& arguments = initial_arguments(context);
     const auto& physical = physical_flow(context);
-    if (arguments.result_size() < n + 1u ||
+    if (context.flow.result_size() < n ||
         arguments.domain() != context.initial.parameter_domain() ||
-        context.flow.result_size() != arguments.result_size() ||
         context.flow.argument_size() != arguments.result_size() + 1u ||
         physical.result_size() != n || physical.domain() != context.flow.domain())
         throw std::invalid_argument("Incompatible hybrid guard equation chart");

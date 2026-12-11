@@ -594,3 +594,24 @@ its owned labelled enclosure, preserving the const-reference contract.
 Keep the lifecycle regression unchanged: its variable-kind check now
 exercises the intended public API rather than bypassing it. No numerical
 policy, dependency or format changes. No local build was performed.
+
+
+## 2026-12-11 — Audit coordinated tree recombination on accepted history
+
+The 2534eab macOS and Ubuntu workflows passed, including the native
+multipatch lifecycle regression; remaining functional workflows were
+still running when preparing this increment. Extend the existing real
+frontier audit with observations of retired native certificates and
+controller snapshots, clean replacement roots and fresh accepted
+continuations after recombination (including subsequent subdivisions).
+Add a separate UPPER regression of x'=1, y'=0 with real TaylorPicard
+coordinated continuation, independent initial subdivisions and the
+production reference recombiner. Require history-bearing retired sources,
+no inherited native or legacy history in each replacement, processing of
+all replacements, fresh native certificates on their actual parameter
+charts, valid provenance and completed frontier. Retain the analytic
+horizon and check that both extreme trajectories remain represented by
+final outer enclosures. LOWER recombination is intentionally not enabled
+because the existing recombination contract is outer-only. No numerical
+policy, production implementation, dependency or existing test expectation
+changes. No local compilation or format was performed.

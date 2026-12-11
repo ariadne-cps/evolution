@@ -852,9 +852,12 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(carried_target.controller != carried_inclusion.controller);
                 ARIADNE_TESTING_PROVE(subset(cast_exact_box(carried_target.enclosure.state_bounding_box()), ExactBoxType({{2, 2}})));
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried_target.enclosure.dwell_time_range()), ExactIntervalType(0.03125_x, 0.03125_x)));
-                ARIADNE_TESTING_PROVE(carried_equation.controller->last_attempt_summary().accepted);
-                ARIADNE_TESTING_PROVE(carried_inclusion.controller->last_attempt_summary().accepted);
-                ARIADNE_TESTING_PROVE(carried_target.controller->last_attempt_summary().accepted);
+                const auto equation_report = carried_equation.controller->last_attempt_summary();
+                const auto inclusion_report = carried_inclusion.controller->last_attempt_summary();
+                const auto target_report = carried_target.controller->last_attempt_summary();
+                ARIADNE_TESTING_PROVE(equation_report.accepted);
+                ARIADNE_TESTING_PROVE(inclusion_report.accepted);
+                ARIADNE_TESTING_PROVE(target_report.accepted);
             }
         }
     }

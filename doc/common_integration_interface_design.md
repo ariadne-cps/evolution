@@ -790,3 +790,10 @@ reset branches and successful continuation with the destination solver,
 analytic inclusion bounds, stationary final state and reset dwell time.
 Do not add tests solely for coverage; no local build or apply-format.
 Functional CI must qualify this increment.
+
+Build correction for 1d86228: last_attempt_summary returns a report by
+value. ARIADNE_TESTING_PROVE's decltype(auto) lambda would return a
+reference to a member of the temporary report. Store the three reports
+in named const locals before proving their accepted flags, as in the
+other controller regressions. All scenarios and assertions remain
+unchanged; no production, tolerance or dependency changes. CI pending.

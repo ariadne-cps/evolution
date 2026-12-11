@@ -678,3 +678,24 @@ and tolerance are tested. In the same commit, update ss/int from
 75308ba4b03c0e1c4cfeefc380ecd255f469fcfb (Integration directional-slabs
 HEAD, Apply format), as requested. No other dependency changes, local
 compilation or apply-format in Evolution.
+
+
+## 2026-12-11 — Keep correlated outer terminal sections precise
+
+The 20cc9bc dependent_step_policies regression fails its existing spatial
+containment check, both normally and with diagnostics. The new positive-time
+STRADDLE_FINAL_TIME classification exposes a terminal tube slice before the
+next numerical checkpoint, whose state and elapsed-time coordinates remain
+independent in the reduced box despite the horizon equality. Keep the
+correct classification and original test expectations. For UPPER equation
+reach publication, use the known initial clock to substitute horizon minus
+that clock for the appended elapsed coordinate. Transport state, dwell,
+constant parameters, and all constraints on the same original source chart;
+retain contracted elapsed bounds as constraints and the exact fixed clock.
+This conditional outer composition is valid on every feasible horizon
+witness; it does not certify extrapolated trajectories or a LOWER witness.
+Keep the existing equality-only section for callers without this source
+chart and for LOWER. Add a partial-horizon regression where clock/state
+cancellation yields x=1/4 and the certified window excludes x0<-3/4; retain
+the existing equality-only regression and all dependent timing assertions.
+No dependencies or format changes. No local build; functional CI required.

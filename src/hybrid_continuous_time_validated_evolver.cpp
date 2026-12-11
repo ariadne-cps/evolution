@@ -1382,7 +1382,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
 
     // Publish continuous contributions before transitions and their resets.
     const auto publication = EvolutionDetail::publish_step_contributions(
-        reach_sets, endpoint_branches, timing_data, result, internal_window);
+        reach_sets, endpoint_branches, timing_data, result, internal_window,
+        semantics == Semantics::UPPER ? &starting_set.time_function() : nullptr);
     _step_data.progress = publication.progress;
     _step_data.finishing = publication.finishing;
 

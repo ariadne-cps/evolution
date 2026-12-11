@@ -55,12 +55,19 @@ Void restrict_reported_endpoints(HybridEndpointBranches& branches, const HybridG
     }
 }
 
-bool restrict_to_final_time(HybridEnclosure& enclosure, const Real& horizon) {
+bool restrict_to_final_time(HybridEnclosure& enclosure, const Real& horizon,
+                            const ValidatedScalarMultivariateFunctionPatch* initial_clock) {
     enclosure.set_time(horizon);
     if (definitely(enclosure.is_empty()))
         return false;
     // The equality retains the old clock's correlations with state, dwell
     // and guard constraints. Its interval range need not itself be a singleton.
+    if (initial_clock) {
+        auto continuous = enclosure.continuous_set();
+        continuous.apply_parameterised_time_section(*initial_clock, horizon);
+        enclosure.replace_continuous_set(continuous);
+        return !definitely(enclosure.is_empty());
+    }
     enclosure.set_time_function(enclosure.configuration().function_factory().create_constant(
         enclosure.parameter_domain(), horizon));
     return true;
@@ -68,7 +75,8 @@ bool restrict_to_final_time(HybridEnclosure& enclosure, const Real& horizon) {
 
 HybridStepPublication publish_step_contributions(
     List<HybridEnclosure>& reach_sets, HybridEndpointBranches& branches,
-    const TimingData& timing_data, HybridEvolutionStepResult& result, bool internal_window) {
+    const TimingData& timing_data, HybridEvolutionStepResult& result, bool internal_window,
+    const ValidatedScalarMultivariateFunctionPatch* initial_clock) {
     LOGGING_SCOPE_CREATE;
     HybridStepPublication publication;
     if (timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME) {
@@ -139,7 +147,7 @@ HybridStepPublication publish_step_contributions(
             if (possibly(reach_set.time_range().upper_bound() >= FloatDPBounds(timing_data.final_time, dp))) {
                 HybridEnclosure final_set = reach_set;
                 if (timing_data.finishing_kind != FinishingKind::BEFORE_FINAL_TIME &&
-                    restrict_to_final_time(final_set, timing_data.final_time)) {
+                    restrict_to_final_time(final_set, timing_data.final_time, initial_clock)) {
                     LOGGING_PRINTLN_AT(1, "final_set=" << final_set);
                     result.record_final(final_set);
                     publication.finishing = true;

@@ -811,6 +811,43 @@ Void Enclosure::apply_parameterised_full_reach_step(
     this->_dwell_time_function = this->_dwell_time_function + time_step_function;
 }
 
+Void Enclosure::apply_parameterised_time_section(
+    const ValidatedScalarMultivariateFunctionPatch& initial_clock, const Real& horizon) {
+    const auto source_domain = initial_clock.domain();
+    const SizeType n = source_domain.dimension();
+    ARIADNE_PRECONDITION(_domain.dimension() == n + 1u);
+    ARIADNE_PRECONDITION(_variable_kinds[n] == EnclosureVariableKind::TEMPORAL);
+    ARIADNE_PRECONDITION(_domain == product(source_domain, _domain[n]));
+    const auto feasible_elapsed = _reduced_domain[n];
+    const auto& factory = configuration().function_factory();
+    const auto elapsed = factory.create_constant(source_domain, horizon) - initial_clock;
+    const auto arguments = join(factory.create_identity(source_domain), elapsed);
+
+    // Compose on the original source parameters. The elapsed map may
+    // extend beyond the tube interval on INFEASIBLE parameters. Keep its
+    // interval bounds as constraints: every actual horizon witness has
+    // arguments in the certified tube domain. Unchecked composition is
+    // therefore valid on those witnesses; no extrapolated point is
+    // asserted to be an actual trajectory. This is an outer section only.
+    Enclosure replacement = *this;
+    replacement._domain = source_domain;
+    replacement._reduced_domain = ExactBoxType(project(_reduced_domain, range(0u, n)));
+    replacement._state_function = unchecked_compose(_state_function, arguments);
+    replacement._dwell_time_function = unchecked_compose(_dwell_time_function, arguments);
+    replacement._time_function = factory.create_constant(source_domain, horizon);
+    if (replacement._constant_parameters)
+        replacement._constant_parameters->function =
+            unchecked_compose(_constant_parameters->function, arguments);
+    for (auto& constraint: replacement._constraints)
+        constraint.set_function(unchecked_compose(constraint.function(), arguments));
+    replacement._variable_kinds = List<EnclosureVariableKind>(n, EnclosureVariableKind::UNKNOWN);
+    for (SizeType i = 0u; i != n; ++i)
+        replacement._variable_kinds[i] = _variable_kinds[i];
+    replacement.new_negative_parameter_constraint(-elapsed + feasible_elapsed.lower_bound());
+    replacement.new_negative_parameter_constraint(elapsed - feasible_elapsed.upper_bound());
+    *this = std::move(replacement);
+}
+
 Void Enclosure::apply_spacetime_reach_step(ValidatedVectorMultivariateFunctionPatch phi, ValidatedScalarMultivariateFunction elps) {
     ARIADNE_PRECONDITION(phi.result_size() == this->state_dimension());
     ARIADNE_PRECONDITION(phi.argument_size() == this->state_dimension() + 1);

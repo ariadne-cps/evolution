@@ -300,6 +300,17 @@ class Enclosure
     //! the current parameter domain and one appended time coordinate.
     Void apply_parameterised_full_reach_step(
         ValidatedVectorMultivariateFunctionPatch flowpipe);
+
+    //! \brief Reparameterise an outer physical-time section of a reach tube.
+    //! \details The last axis is elapsed time, appended to initial_clock.domain().
+    //! The caller has imposed the horizon equality and contracted the tube.
+    //! Substitute horizon - initial_clock for elapsed time in all maps and
+    //! constraints, retaining bounds on that coordinate as constraints.
+    //! This preserves the physical clock/state correlation, including when
+    //! only part of the original source can reach the horizon in the tube.
+    //! It is an outer operation, not a certificate of a LOWER witness.
+    Void apply_parameterised_time_section(
+        const ValidatedScalarMultivariateFunctionPatch& initial_clock, const Real& horizon);
     //! \brief Apply the flow \f$xi'(s,r)=\phi(\xi(s),r)\f$, \f$\tau'(s,r)=\tau(s)+r\f$, \f$0\leq r\leq\epsilon(\xi(s),\tau(s))\f$
     Void apply_spacetime_reach_step(ValidatedVectorMultivariateFunctionPatch phi, ValidatedScalarMultivariateFunction elps);
     //! \brief Set \f$\xi'(s,r)=\phi(\xi(s),r)\f$ and \f$\tau'(s,r)=\tau(s)+r\f$ for \f$0\leq r\leq\epsilon(s)\f$.

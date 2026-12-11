@@ -1100,7 +1100,7 @@ UpperIntervalType Enclosure::range_of(const EffectiveScalarMultivariateFunction&
 }
 
 UpperBoxType Enclosure::bounding_box() const {
-    auto bounds = this->_state_function.codomain().bounding_box();
+    UpperBoxType bounds(this->_state_function.codomain().bounding_box());
     // An axis-aligned slab directly refines a Cartesian component. General
     // directions remain available to range_of without changing the state map.
     for (const auto& slab: _state_direction_slabs) {

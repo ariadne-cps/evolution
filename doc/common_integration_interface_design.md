@@ -914,3 +914,10 @@ ordinary physical map range straddles zero, in both semantics; verify the
 analytic range and that a reset invalidates the old directional certificate.
 No change to Function, Integration or gitlinks; no apply-format, coverage
 campaign or local build. CI qualification remains required.
+
+The 1b26995 CI exposed a compilation error in Enclosure::bounding_box:
+`auto` inferred the exact-interval box of the state codomain, whereas
+intersecting with an upper directional bound returns an upper interval.
+Initialize the accumulator explicitly as UpperBoxType, matching the public
+return type and preserving outward bounds throughout the intersection.
+No change to the refinement algorithm, tests or dependencies. CI pending.

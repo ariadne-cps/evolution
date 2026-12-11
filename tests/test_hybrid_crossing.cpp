@@ -118,17 +118,25 @@ class TestHybridCrossing : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
                                       GuardMaximumCertificate(time, UpperIntervalType(-1, 1), UpperBoxType({
                                                                                                   {0, 0}
-        }), 2u));
+        }),
+                                                              2u));
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
                                       GuardMaximumCertificate(time, UpperIntervalType(1, -1), UpperBoxType({
                                                                                                   {0, 0},
                                                                                                   {0, 0}
-        }), 2u));
+        }),
+                                                              2u));
         // A maximum certificate's output chart is independent of its time
         // map's input chart, in either direction. A wrong supplied output
         // dimension still fails; finite/nonempty checks above still apply.
-        const UpperBoxType one_state({{0, 0}});
-        const UpperBoxType three_states({{0, 0}, {0, 0}, {0, 0}});
+        const UpperBoxType one_state({
+            {0, 0}
+        });
+        const UpperBoxType three_states({
+            {0, 0},
+            {0, 0},
+            {0, 0}
+        });
         const GuardMaximumCertificate smaller(time, UpperIntervalType(0, 0), one_state, 1u);
         const GuardMaximumCertificate larger(time, UpperIntervalType(0, 0), three_states, 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(smaller.time().argument_size(), 2u);
@@ -163,7 +171,10 @@ class TestHybridCrossing : public Testing::ContextFixture {
     }
 
     void test_crossing_on_carried_parameter_chart() {
-        AnalyticFlow scenario(ExactBoxType({{-1, -0.75_x}, {0, 0}}));
+        AnalyticFlow scenario(ExactBoxType({
+            {-1, -0.75_x},
+            { 0,       0}
+        }));
         auto initial = scenario.initial;
         auto continuous = initial.continuous_set();
         continuous.adjoin_parameters(ExactBoxType(1u, ExactIntervalType(-1, 1)), EnclosureVariableKind::ERROR);
@@ -178,7 +189,8 @@ class TestHybridCrossing : public Testing::ContextFixture {
         IntervalNewtonSolver solver(1e-8, 32u);
         const auto analyze = [&](const RealExpression& guard) {
             const Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards{
-                {scenario.event, make_function(scenario.space, guard)}};
+                {scenario.event, make_function(scenario.space, guard)}
+            };
             return analyze_crossings(Set<DiscreteEvent>{scenario.event}, scenario.dynamic,
                                      guards, flow, initial, arguments, solver);
         };

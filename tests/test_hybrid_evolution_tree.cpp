@@ -326,14 +326,14 @@ class AuditedFrontierBackend final : public HybridEvolutionBackendInterface {
                                 ++_audit->post_merge_native_continuations;
                                 const auto summary = successor.work.controller->last_attempt_summary();
                                 _audit->fresh_post_merge_history = _audit->fresh_post_merge_history &&
-                                    summary.accepted &&
-                                    successor.work.previous_carried_step->has_evolve_model() &&
-                                    successor.work.previous_carried_step->evolve_model().domain() ==
-                                        successor.work.enclosure.parameter_domain() &&
-                                    std::find(retired_controllers.begin(), retired_controllers.end(),
-                                              successor.work.controller.get()) == retired_controllers.end() &&
-                                    std::find(retired_steps.begin(), retired_steps.end(),
-                                              successor.work.previous_carried_step.get()) == retired_steps.end();
+                                                                   summary.accepted &&
+                                                                   successor.work.previous_carried_step->has_evolve_model() &&
+                                                                   successor.work.previous_carried_step->evolve_model().domain() ==
+                                                                       successor.work.enclosure.parameter_domain() &&
+                                                                   std::find(retired_controllers.begin(), retired_controllers.end(),
+                                                                             successor.work.controller.get()) == retired_controllers.end() &&
+                                                                   std::find(retired_steps.begin(), retired_steps.end(),
+                                                                             successor.work.previous_carried_step.get()) == retired_steps.end();
                             }
                         }
                     }
@@ -690,9 +690,15 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         evolver.configuration().set_maximum_step_size(0.0625_x);
         const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp), FloatDP(0x1p-19_x, dp)};
         evolver.configuration().set_coordinated_accuracy(
-            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+            CoordinatedAccuracyConfiguration{
+                CoordinatedAccuracyTargets{targets, targets},
+                2u, false, std::nullopt
+        });
         const auto initial = evolver.enclosure(HybridExactBox(
-            q, RealSpace({x, y}), ExactBoxType({{0, 0}, {-1, 1}})));
+            q, RealSpace({
+                   x, y
+        }),
+            ExactBoxType({{0, 0}, {-1, 1}})));
 
         auto audit = std::make_shared<FrontierIntegrationAudit>();
         const SingleWindowFrontierPolicy grouping(audit, true);
@@ -724,9 +730,17 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.25_x, 0.25_x)));
             const auto box = cast_exact_box(final.state_bounding_box());
             lower_represented = lower_represented ||
-                definitely(subset(ExactBoxType({{0.25_x, 0.25_x}, {-1, -1}}), box));
+                                definitely(subset(ExactBoxType({
+                                                      {0.25_x, 0.25_x},
+                                                      {    -1,     -1}
+            }),
+                                                  box));
             upper_represented = upper_represented ||
-                definitely(subset(ExactBoxType({{0.25_x, 0.25_x}, {1, 1}}), box));
+                                definitely(subset(ExactBoxType({
+                                                      {0.25_x, 0.25_x},
+                                                      {     1,      1}
+            }),
+                                                  box));
         }
         ARIADNE_TESTING_PROVE(lower_represented && upper_represented);
     }

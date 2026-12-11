@@ -55,11 +55,11 @@ enum class HybridEvolutionPhase : std::uint8_t {
 
 /** @brief One computational checkpoint; it is not an intermediate Orbit contribution. */
 struct HybridEvolutionWorkItem {
-    HybridEnclosure enclosure;                                       //!< Enclosure to process, retaining its numerical enclosure configuration.
-    HybridEvolutionPhase phase;                                      //!< Entry-processing phase.
-    std::optional<AdaptiveStepProposal> step_history = std::nullopt; //!< Value-owned numerical proposal history, absent on fresh/reset work.
+    HybridEnclosure enclosure;                                                  //!< Enclosure to process, retaining its numerical enclosure configuration.
+    HybridEvolutionPhase phase;                                                 //!< Entry-processing phase.
+    std::optional<AdaptiveStepProposal> step_history = std::nullopt;            //!< Value-owned numerical proposal history, absent on fresh/reset work.
     std::shared_ptr<const ValidatedIntegrationStep> previous_carried_step = {}; //!< Native accepted endpoint on an unchanged full-step continuation.
-    std::shared_ptr<const CoordinatedIntegrationController> controller = {}; //!< Immutable accepted history, forked before an attempt.
+    std::shared_ptr<const CoordinatedIntegrationController> controller = {};    //!< Immutable accepted history, forked before an attempt.
 };
 
 /** @brief Meaning of a successor, independent of the backend's storage topology. */

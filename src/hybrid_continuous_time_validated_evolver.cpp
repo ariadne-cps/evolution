@@ -1086,8 +1086,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                              const StepSizeType& window_cap, bool carried, bool internal_window,
                              HybridEvolutionStepResult& publication) {
         const auto physical = carried
-                                  ? EvolutionDetail::carried_equation_reach(source.continuous_set(), window, window_cap)
-                                  : EvolutionDetail::local_equation_reach(source.continuous_set(), window, arguments, window_cap);
+                                ? EvolutionDetail::carried_equation_reach(source.continuous_set(), window, window_cap)
+                                : EvolutionDetail::local_equation_reach(source.continuous_set(), window, arguments, window_cap);
         const FlowFunctionModel flow_model([&]() {
             if (!clocked)
                 return physical;
@@ -1099,8 +1099,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
             const auto parameters = embed(source.continuous_set().constant_parameter_function(parameter_count), duration);
             return EvolutionDetail::clocked_crossing_flow(physical, clock, parameters);
         }());
-        if (!carried && !clocked && (!subset(integration_domain, flow_model.space_domain()) ||
-                         !subset(integration_domain, window.evolve_model().domain())))
+        if (!carried && !clocked && (!subset(integration_domain, flow_model.space_domain()) || !subset(integration_domain, window.evolve_model().domain())))
             throw std::invalid_argument("Hybrid equation maps do not cover the autonomous integration domain");
         const EvolutionDetail::HybridEquationGuardChart chart{physical, arguments, static_cast<bool>(carried), &step};
         const bool use_chart = clocked || static_cast<bool>(carried);
@@ -1130,10 +1129,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
 
         // Compute end conditions for flow
         const auto source_chart = carried
-                                      ? (clocked ? join(join(source.state_function(), source.time_function()),
-                                                        source.continuous_set().constant_parameter_function(parameter_count))
-                                                 : source.state_function())
-                                      : this->function_factory().create_identity(flow_model.space_domain());
+                                    ? (clocked ? join(join(source.state_function(), source.time_function()),
+                                                      source.continuous_set().constant_parameter_function(parameter_count))
+                                               : source.state_function())
+                                    : this->function_factory().create_identity(flow_model.space_domain());
         const bool no_crossings = crossings.empty();
         TimingData timing_data = use_chart
                                    ? EvolutionDetail::estimate_hybrid_timing(
@@ -1170,7 +1169,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                               step.evolve_model().argument_size() == argument_count;
     if (simple_chart) {
         unfiltered_full_step = consume(starting_set, step, numerical.arguments, maximum_step,
-                                       native_carried, false, result).unfiltered_full_step;
+                                       native_carried, false, result)
+                                   .unfiltered_full_step;
     } else {
         const auto windows = EvolutionDetail::equation_step_windows(
             starting_set.continuous_set(), step, numerical.arguments, maximum_step, native_carried);
@@ -1302,8 +1302,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     // Fresh inclusion input axes remain on their respective reach and
     // independent endpoint charts. Never use the equation suffix abstraction.
     const auto applied = native_carried
-        ? EvolutionDetail::apply_integration_step(source, step, EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics)
-        : EvolutionDetail::apply_integration_step(source, step, numerical.arguments, semantics);
+                           ? EvolutionDetail::apply_integration_step(source, step, EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics)
+                           : EvolutionDetail::apply_integration_step(source, step, numerical.arguments, semantics);
     const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
     if (semantics == Semantics::LOWER) {
         if (!EvolutionDetail::publish_lower_certified_step(
@@ -1408,7 +1408,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     const FloatDP full_duration(step.time_step(), dp);
     const bool unrestricted_clocked_lower = chart && semantics == Semantics::LOWER && crossings.empty();
     const bool independent_endpoint = (semantics == Semantics::UPPER || unrestricted_clocked_lower) &&
-        elapsed.lower_bound().raw() == full_duration && elapsed.upper_bound().raw() == full_duration;
+                                      elapsed.lower_bound().raw() == full_duration && elapsed.upper_bound().raw() == full_duration;
     if (independent_endpoint) {
         // At the certified endpoint use its independent map, rather than a
         // slice of a possibly wider tube. With no crossings, the same
@@ -1418,9 +1418,9 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
                                ? EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
                                                                          EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics)
                                : (chart ? EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
-                                                                         chart->initial_arguments, semantics)
+                                                                                  chart->initial_arguments, semantics)
                                         : EvolutionDetail::apply_integration_step(starting_set.continuous_set(), step,
-                                                                         EvolutionDetail::IntegrationStepCoordinates::STATE, semantics));
+                                                                                  EvolutionDetail::IntegrationStepCoordinates::STATE, semantics));
         reach_sets.front().replace_continuous_set(applied.reach.front());
         evolve_sets.front().replace_continuous_set(applied.evolved);
         if (timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME) {

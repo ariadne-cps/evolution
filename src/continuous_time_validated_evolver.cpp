@@ -364,8 +364,8 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         // kind and semantics. Publish only after the enclosure bridge succeeds.
         const auto& accepted = working_timed_set_model.controller;
         auto controller = accepted
-                              ? std::make_shared<CoordinatedIntegrationController>(*accepted)
-                              : std::make_shared<CoordinatedIntegrationController>(*coordinated);
+                            ? std::make_shared<CoordinatedIntegrationController>(*accepted)
+                            : std::make_shared<CoordinatedIntegrationController>(*coordinated);
         std::optional<AdaptiveReconditioningPolicy> policy;
         if (configuration().enable_reconditioning()) {
             policy.emplace(AdaptiveReconditioningConfiguration{
@@ -470,8 +470,8 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             // The common step owns its affine continuation and returns maps
             // already expressed on the enclosure's parameter domain.
             const auto request = previous_carried_step
-                                     ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(maximum_step_size))
-                                     : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(maximum_step_size), current_time);
+                                   ? ValidatedIntegrationRequest(dynamic, *previous_carried_step, suggest(maximum_step_size))
+                                   : ValidatedIntegrationRequest(dynamic, current_set.state_function(), suggest(maximum_step_size), current_time);
             auto common_step = integrator->step(request);
             step_size = common_step.time_step();
             applied = EvolutionDetail::apply_integration_step(current_set, common_step,

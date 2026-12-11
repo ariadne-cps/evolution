@@ -491,7 +491,9 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         const FloatDP budget(0x1p-16_x, dp);
         const std::vector<FloatDP> targets{budget};
         const CoordinatedAccuracyConfiguration settings{
-            CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt};
+            CoordinatedAccuracyTargets{targets, targets},
+            2u, false, std::nullopt
+        };
         for (auto* solver: {static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
             solver->set_function_factory(factory);
             if (symbolic)
@@ -506,18 +508,23 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                 else
                     solver->clear_affine_preconditioning();
                 auto evolver = solver == &first_order
-                                   ? ContinuousTimeEvolver<ValidatedTag>(system, first_order)
-                                   : ContinuousTimeEvolver<ValidatedTag>(system, high_order);
+                                 ? ContinuousTimeEvolver<ValidatedTag>(system, first_order)
+                                 : ContinuousTimeEvolver<ValidatedTag>(system, high_order);
                 evolver.configuration().set_maximum_step_size(0.03125);
                 if (coordinated)
                     evolver.configuration().set_coordinated_accuracy(settings);
-                auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}}));
+                auto initial = evolver.enclosure(ExactBoxType({
+                    {-0.125_x, 0.125_x}
+                }));
                 const auto domain = initial.parameter_domain();
                 const auto coordinate = factory.create_coordinate(domain, 0u);
                 initial.set_time_function(coordinate + Real(2));
                 auto parameters = factory.create_zeros(1u, domain);
                 parameters.set(0u, Real(1) - coordinate);
-                initial.bind_constant_parameters(RealSpace({p}), ExactBoxType({{0.875_x, 1.125_x}}), parameters);
+                initial.bind_constant_parameters(RealSpace({
+                                                     p
+                }),
+                                                 ExactBoxType({{0.875_x, 1.125_x}}), parameters);
                 for (const bool reconditioning: {false, true}) {
                     if (reconditioning && !coordinated)
                         continue; // standalone legacy reconditioning has a separate checkpoint contract
@@ -551,8 +558,13 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                         const auto box = cast_exact_box(final.euclidean_set().bounding_box());
                         // t+p=3+elapsed. Both constant extreme inputs are
                         // actual trajectories, not numerical budget charges.
-                        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.056640625_x, 0.322265625_x}}), box));
-                        ARIADNE_TESTING_PROVE(subset(box, ExactBoxType({{0.015625_x, 0.375_x}})));
+                        ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                                         {0.056640625_x, 0.322265625_x}
+                        }),
+                                                     box));
+                        ARIADNE_TESTING_PROVE(subset(box, ExactBoxType({
+                                                              {0.015625_x, 0.375_x}
+                        })));
                     }
                 }
             }

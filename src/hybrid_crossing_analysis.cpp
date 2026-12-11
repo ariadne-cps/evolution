@@ -98,8 +98,8 @@ EnclosureFunctionArguments equation_guard_chart_layout(SizeType state_dimension,
     if (output_dimension == state_dimension)
         return EnclosureFunctionArguments::STATE;
     return output_dimension == state_dimension + 1u
-               ? EnclosureFunctionArguments::STATE_TIME
-               : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
+             ? EnclosureFunctionArguments::STATE_TIME
+             : EnclosureFunctionArguments::STATE_TIME_PARAMETERS;
 }
 
 ValidatedVectorMultivariateFunctionPatch clocked_crossing_flow(

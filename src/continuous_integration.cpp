@@ -152,8 +152,8 @@ ValidatedIntegrationStep inclusion_step_impl(
     // The timed box capability also accepts a zero-dimensional input domain.
     if (inclusion.has_explicit_time() || np != 0u || inclusion.number_of_inputs() == 0u) {
         const auto function = inclusion.has_explicit_time()
-                                  ? inclusion.function()
-                                  : with_ignored_clock(inclusion.function(), inclusion.dimension());
+                                ? inclusion.function()
+                                : with_ignored_clock(inclusion.function(), inclusion.dimension());
         const ValidatedTimedInputFieldBoxAdapterDP field(
             function, cast_exact_box(bounded.second), IntervalDomainType(time, time + bounded.first),
             parameter_domain, inclusion.inputs());
@@ -437,7 +437,7 @@ class TimedAutonomousInclusion final : public ValidatedTimedBoxMultifunctionInte
 };
 
 ExactBoxType symbolic_domain(const ValidatedVectorMultivariateFunctionPatch& map,
-                              SymbolicRemainderPolicy policy) {
+                             SymbolicRemainderPolicy policy) {
     const auto* native = dynamic_cast<const ValidatedVectorMultivariateTaylorFunctionModelDP*>(map.raw_pointer());
     if (native == nullptr)
         throw std::invalid_argument("Coordinated integration requires native DP Taylor maps");
@@ -514,14 +514,14 @@ ValidatedIntegrationRequest carried_equation_request(
     if (timed || parameter_count != 0u) {
         const auto parameters = current.constant_parameter_function(parameter_count);
         return previous
-                   ? ValidatedIntegrationRequest::with_conditioning(field, *previous,
-                         current.time_function(), parameters, suggest(maximum_step))
-                   : ValidatedIntegrationRequest::with_conditioning(field, current.state_function(),
-                         current.time_function(), parameters, suggest(maximum_step));
+                 ? ValidatedIntegrationRequest::with_conditioning(field, *previous,
+                                                                  current.time_function(), parameters, suggest(maximum_step))
+                 : ValidatedIntegrationRequest::with_conditioning(field, current.state_function(),
+                                                                  current.time_function(), parameters, suggest(maximum_step));
     }
     return previous
-               ? ValidatedIntegrationRequest(field, *previous, suggest(maximum_step))
-               : ValidatedIntegrationRequest(field, current.state_function(), suggest(maximum_step), time);
+             ? ValidatedIntegrationRequest(field, *previous, suggest(maximum_step))
+             : ValidatedIntegrationRequest(field, current.state_function(), suggest(maximum_step), time);
 }
 } // namespace
 
@@ -553,8 +553,8 @@ ValidatedIntegrationStep carried_inclusion_step(
     const auto clock = current.time_function();
     const auto conditioning = join(clock, parameters);
     const auto origin = symbolic != nullptr
-                            ? symbolic_domain(conditioning, SymbolicRemainderPolicy(0u))
-                            : cast_exact_box(UpperBoxType(conditioning.range()));
+                          ? symbolic_domain(conditioning, SymbolicRemainderPolicy(0u))
+                          : cast_exact_box(UpperBoxType(conditioning.range()));
     const auto initial = [&]() {
         if (symbolic != nullptr) {
             if (previous != nullptr && previous->symbolic_continuation() != nullptr)
@@ -572,25 +572,25 @@ ValidatedIntegrationStep carried_inclusion_step(
     const auto solve = [&](const ValidatedTimedBoxMultifunctionInterface& field,
                            const Pair<StepSizeType, UpperBoxType>& bounded) {
         const auto request = previous
-                                 ? ValidatedIntegrationRequest::with_conditioning(std::cref(field), *previous,
-                                       clock, parameters, bounded.first, bounded.second)
-                                 : ValidatedIntegrationRequest::with_conditioning(std::cref(field), current.state_function(),
-                                       clock, parameters, bounded.first, bounded.second);
+                               ? ValidatedIntegrationRequest::with_conditioning(std::cref(field), *previous,
+                                                                                clock, parameters, bounded.first, bounded.second)
+                               : ValidatedIntegrationRequest::with_conditioning(std::cref(field), current.state_function(),
+                                                                                clock, parameters, bounded.first, bounded.second);
         return controller != nullptr
-                   ? solve_coordinated_step(current, solver, request, *controller, policy)
-                   : solver.step(request);
+                 ? solve_coordinated_step(current, solver, request, *controller, policy)
+                 : solver.step(request);
     };
     if (!model.has_input_function()) {
         const ValidatedIntervalTaylorBoxMultifunctionDP field(model.interval_taylor_multifunction());
         const auto bounded = interval_field_bound(field, initial, maximum_step,
-            dynamic_cast<const SelectedParametricMultifunctionIntegrator*>(&solver) != nullptr);
+                                                  dynamic_cast<const SelectedParametricMultifunctionIntegrator*>(&solver) != nullptr);
         const TimedAutonomousInclusion timed(field, time_domain(bounded.first));
         return solve(timed, bounded);
     }
 
     const auto field = model.has_explicit_time()
-                           ? model.function()
-                           : with_ignored_clock(model.function(), model.dimension());
+                         ? model.function()
+                         : with_ignored_clock(model.function(), model.dimension());
     // Bound the physical inclusion over the full clock and parameter
     // ranges, including the symbolic perturbation segments. The clocked
     // form below is only for the existing Euler bounder.
@@ -608,7 +608,7 @@ ValidatedIntegrationStep carried_inclusion_step(
     // actual finite model domain.
     const ExactBoxType field_domain(model.dimension(), ExactIntervalType(EntireInterval{}));
     const ValidatedTimedInputFieldBoxAdapterDP adapter(field, field_domain,
-        time_domain(bounded.first), parameter_domain, model.inputs());
+                                                       time_domain(bounded.first), parameter_domain, model.inputs());
     return solve(adapter, bounded);
 }
 } // namespace
@@ -762,8 +762,8 @@ List<ValidatedIntegrationStep> equation_step_windows(
         const auto patch = compose(cast_unrestricted(flow),
                                    join(embed(original_arguments, local_time), time + covered));
         const auto end = upper == step.time_step()
-                             ? original_endpoint
-                             : partial_evaluate(patch, patch.argument_size() - 1u, duration);
+                           ? original_endpoint
+                           : partial_evaluate(patch, patch.argument_size() - 1u, duration);
         windows.append(ValidatedIntegrationStep(
             duration, UpperBoxType(patch.range()), UpperBoxType(end.range()), {},
             List<ValidatedVectorMultivariateFunctionPatch>{patch}, end,

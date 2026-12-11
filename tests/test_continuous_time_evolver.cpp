@@ -30,6 +30,7 @@
 #include <iostream>
 
 #include "../src/evolution_time.hpp"
+#include "affine_series_test_integrator.hpp"
 #include "algebra/algebra.hpp"
 #include "algebra/matrix.hpp"
 #include "algebra/vector.hpp"
@@ -45,7 +46,6 @@
 #include "integration/integrator.hpp"
 #include "integration/posterior_taylor_integrator.hpp"
 #include "integration/validated_integration_request.hpp"
-#include "ariadne-integration.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/logging.hpp"
 #include "logging/test_runner.hpp"
@@ -53,7 +53,7 @@
 #include "set/list_set.hpp"
 #include "utility/tuple.hpp"
 
-#include "affine_series_test_integrator.hpp"
+#include "ariadne-integration.hpp"
 #include "ariadne-testing.hpp"
 #include "expression-set/expression_set.hpp"
 
@@ -157,7 +157,10 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             }
             ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
             const auto& final = result.final()[0u];
-            ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.3125_x, 0.4375_x}}), cast_exact_box(final.euclidean_set().bounding_box())));
+            ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                             {0.3125_x, 0.4375_x}
+            }),
+                                         cast_exact_box(final.euclidean_set().bounding_box())));
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_function().range()), ExactIntervalType(0.3125_x, 0.3125_x)));
         }
     }
@@ -200,7 +203,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         const FloatDP budget(0.0234375_x, dp);
         const CoordinatedAccuracyConfiguration settings{
             CoordinatedAccuracyTargets{std::nullopt, std::vector<FloatDP>{budget, budget}},
-            2u, false, CoordinatedDurationConfiguration{h, 4u}};
+            2u, false, CoordinatedDurationConfiguration{           h,                                   4u}
+        };
         evolver.configuration().set_maximum_step_size(0.125);
         evolver.configuration().set_enable_reconditioning(false);
         evolver.configuration().set_coordinated_accuracy(settings);
@@ -235,7 +239,10 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         // pre-clip the fresh trial after the chart changes.
         evolver.configuration().set_enable_reconditioning(true);
         evolver.configuration().set_maximum_spacial_error(0.0078125);
-        auto correlated = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}, {-0.125_x, 0.125_x}}));
+        auto correlated = evolver.enclosure(ExactBoxType({
+            {-0.125_x, 0.125_x},
+            {-0.125_x, 0.125_x}
+        }));
         const auto initial_domain = correlated.parameter_domain();
         correlated.set_time_function(evolver.function_factory().create_coordinate(initial_domain, 0u) + Real(2));
         correlated.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(2u, 0u));
@@ -321,8 +328,14 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             const FloatDP budget(0x1p-19_x, dp);
             const std::vector<FloatDP> targets{budget, budget};
             evolver.configuration().set_coordinated_accuracy(
-                CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
-            auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}, {0, 0}}));
+                CoordinatedAccuracyConfiguration{
+                    CoordinatedAccuracyTargets{targets, targets},
+                    2u, false, std::nullopt
+            });
+            auto initial = evolver.enclosure(ExactBoxType({
+                {-0.125_x, 0.125_x},
+                {       0,       0}
+            }));
             const auto domain = initial.parameter_domain();
             const auto& factory = evolver.function_factory();
             const auto initial_clock = factory.create_coordinate(domain, 0u) + Real(2);
@@ -362,8 +375,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         const std::vector<FloatDP> targets{budget};
         for (const bool timed: {false, true}) {
             const auto equation = timed
-                                      ? OrdinaryDifferentialAlgebraicEquation({dot(x) = p + time}, declaration, time)
-                                      : OrdinaryDifferentialAlgebraicEquation({dot(x) = p}, declaration);
+                                    ? OrdinaryDifferentialAlgebraicEquation({dot(x) = p + time}, declaration, time)
+                                    : OrdinaryDifferentialAlgebraicEquation({dot(x) = p}, declaration);
             for (const auto strategy: strategies) {
                 TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
                 integrator.set_function_factory(ValidatedFunctionPatchFactory(make_taylor_function_patch_factory(carried)));
@@ -375,15 +388,23 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                 evolver.configuration().set_maximum_reconditioning_parameters(1u);
                 evolver.configuration().set_maximum_step_size(0.0625);
                 evolver.configuration().set_coordinated_accuracy(
-                    CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
-                auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}}));
+                    CoordinatedAccuracyConfiguration{
+                        CoordinatedAccuracyTargets{targets, targets},
+                        2u, false, std::nullopt
+                });
+                auto initial = evolver.enclosure(ExactBoxType({
+                    {-0.125_x, 0.125_x}
+                }));
                 const auto domain = initial.parameter_domain();
                 const auto& factory = evolver.function_factory();
                 const auto coordinate = factory.create_coordinate(domain, 0u);
                 initial.set_time_function(coordinate + Real(2));
                 auto parameters = factory.create_zeros(1u, domain);
                 parameters.set(0u, coordinate + Real(1));
-                initial.bind_constant_parameters(RealSpace({p}), ExactBoxType({{0.875_x, 1.125_x}}), parameters);
+                initial.bind_constant_parameters(RealSpace({
+                                                     p
+                }),
+                                                 ExactBoxType({{0.875_x, 1.125_x}}), parameters);
                 initial.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(1u, 0u));
                 // One unused coordinate makes the dimension cap exercise
                 // actual abstraction, not just error-coordinate extension.

@@ -27,6 +27,7 @@
  */
 
 #include "../src/continuous_integration.hpp"
+#include "affine_series_test_integrator.hpp"
 #include "evolution/continuous_time_approximate_evolver.hpp"
 #include "evolution/continuous_time_evolver.hpp"
 #include "evolution/hybrid_continuous_time_approximate_evolver.hpp"
@@ -39,7 +40,6 @@
 #include "system/odae.hpp"
 #include "system/odai.hpp"
 
-#include "affine_series_test_integrator.hpp"
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;

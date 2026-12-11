@@ -28,12 +28,12 @@
 
 #include <stdexcept>
 
+#include "affine_series_test_integrator.hpp"
+#include "function/taylor_function.hpp"
+#include "integration/coordinated_integration_controller.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-evolution.hpp"
-#include "function/taylor_function.hpp"
-#include "integration/coordinated_integration_controller.hpp"
-#include "affine_series_test_integrator.hpp"
 #include "ariadne-testing.hpp"
 using namespace Ariadne;
 
@@ -148,7 +148,10 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                 evolver.configuration().set_maximum_step_size(0.03125);
                 evolver.configuration().set_enable_reconditioning(false);
                 evolver.configuration().set_coordinated_accuracy(
-                    CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+                    CoordinatedAccuracyConfiguration{
+                        CoordinatedAccuracyTargets{targets, targets},
+                        2u, false, std::nullopt
+                });
                 for (bool tree: {false, true}) {
                     if (tree)
                         evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());

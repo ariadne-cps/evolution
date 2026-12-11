@@ -1067,9 +1067,9 @@ Void Enclosure::add_certified_state_direction(
 }
 
 UpperIntervalType Enclosure::range_of(const EffectiveScalarMultivariateFunction& g,
-                                       EnclosureFunctionArguments arguments) const {
+                                      EnclosureFunctionArguments arguments) const {
     const auto map = argument_function(arguments,
-        enclosure_has_parameter_arguments(arguments) ? constant_parameter_count() : 0u);
+                                       enclosure_has_parameter_arguments(arguments) ? constant_parameter_count() : 0u);
     auto bounds = apply(compose(g, map), reduced_domain());
     if (_state_direction_slabs.empty())
         return bounds;

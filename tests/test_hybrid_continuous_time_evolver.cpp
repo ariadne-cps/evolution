@@ -1193,7 +1193,8 @@ Void TestHybridEvolver::test_formatting() {
                                                        UpperBoxType({
                                                            {-1, 1},
                                                            {-1, 1}
-    }), 2u));
+    }),
+                                                       2u));
     const CrossingData negative(CrossingGeometry::NEGATIVE);
     for (const auto& crossing: {transverse, maximum, negative}) {
         std::ostringstream text;

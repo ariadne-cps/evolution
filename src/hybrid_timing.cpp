@@ -115,8 +115,8 @@ ValidatedScalarMultivariateFunctionPatch select_temporal_evolution(
         // slice instead of silently classifying that step as before it.
         result.step_kind = StepKind::CONSTANT_EVOLUTION_TIME;
         result.finishing_kind = possibly(remaining_time_range.lower_bound() <= step_size)
-                                    ? FinishingKind::STRADDLE_FINAL_TIME
-                                    : FinishingKind::BEFORE_FINAL_TIME;
+                                  ? FinishingKind::STRADDLE_FINAL_TIME
+                                  : FinishingKind::BEFORE_FINAL_TIME;
         temporal_evolution_time = result.step_size;
     }
 

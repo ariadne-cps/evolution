@@ -33,9 +33,9 @@
 #include "function/symbolic_function.hpp"
 #include "function/taylor_function.hpp"
 #include "function/taylor_model.hpp"
-#include "integration/validated_integration_request.hpp"
 #include "integration/coordinated_integration_controller.hpp"
 #include "integration/symbolic_flow_step.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-testing.hpp"
@@ -58,7 +58,10 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         // Its physical Taylor materialization loses that correlation, but
         // the independently integrated sum retains it.
         using P = ValidatedVectorMultivariateTaylorFunctionModelDP;
-        const ExactBoxType chart({{1.0_x, 1.125_x}, {0.0_x, 0.125_x}});
+        const ExactBoxType chart({
+            {1.0_x, 1.125_x},
+            {0.0_x, 0.125_x}
+        });
         const FloatDP zero(0u, dp), radius(0.03125_x, dp);
         Matrix<FloatDP> generators(2u, 1u, radius);
         generators[1u][0u] = -radius;
@@ -76,7 +79,10 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         solver.set_directional_directions(Matrix<FloatDPBounds>(1u, 2u, FloatDPBounds(1u, dp)));
         Enclosure source(chart, ValidatedVectorMultivariateFunctionPatch(state.materialize()),
                          EnclosureConfiguration(solver.function_factory()));
-        const UpperBoxType bound({{-2, 2}, {-2, 2}});
+        const UpperBoxType bound({
+            {-2, 2},
+            {-2, 2}
+        });
         const auto step = solver.step(ValidatedIntegrationRequest(field, state, h, bound, StepSizeType(0u)));
         ARIADNE_TESTING_REQUIRE(step.directional_continuations().size() == 1u);
         for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
@@ -129,11 +135,14 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         const FloatDP budget(0x1p-19_x, dp);
         const std::vector<FloatDP> targets{budget};
         CoordinatedIntegrationController controller(
-            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+            CoordinatedAccuracyConfiguration{
+                CoordinatedAccuracyTargets{targets, targets},
+                2u, false, std::nullopt
+        });
         const AdaptiveReconditioningPolicy policy(
             AdaptiveReconditioningConfiguration{FloatDP(0.0078125_x, dp), std::nullopt, true});
         const auto step = compute_coordinated_equation_step(field, true, 0u, source, nullptr,
-                                                           StepSizeType(0u), h, solver, controller, &policy);
+                                                            StepSizeType(0u), h, solver, controller, &policy);
         ARIADNE_TESTING_REQUIRE(source.number_of_parameters() == 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(source.variable_kinds()[1u], EnclosureVariableKind::ERROR);
         ARIADNE_TESTING_EXPECT_EQUAL(source.constant_parameter_space(), RealSpace({p}));
@@ -253,8 +262,13 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(native_applied.evolved.variable_kinds()[1u], EnclosureVariableKind::INPUT);
         ARIADNE_TESTING_EXPECT_EQUAL(native_final.evolved.variable_kinds()[2u], EnclosureVariableKind::INPUT);
         const auto native_box = cast_exact_box(native_final.evolved.bounding_box());
-        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.171875_x, 0.171875_x}}), native_box));
-        ARIADNE_TESTING_PROVE(subset(native_box, ExactBoxType({{-0.1728515625_x, 0.1728515625_x}})));
+        ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                         {-0.171875_x, 0.171875_x}
+        }),
+                                     native_box));
+        ARIADNE_TESTING_PROVE(subset(native_box, ExactBoxType({
+                                                     {-0.1728515625_x, 0.1728515625_x}
+        })));
         const Vector<FloatDPBounds> native_point({FloatDPBounds(0, dp), FloatDPBounds(0, dp), FloatDPBounds(0, dp)});
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.046875_x, dp), native_final.evolved.time_function()(native_point)));
 

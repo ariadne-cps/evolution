@@ -133,7 +133,10 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
         ++integrations;
         const auto h = min(maximum_step, StepSizeType(0.25_x));
         const auto local_initial = shape == Shape::UNCOVERED_SOURCE
-                                       ? ExactBoxType({{1, 1}}) : initial;
+                                     ? ExactBoxType({
+                                           {1, 1}
+        })
+                                     : initial;
         auto domain = product(local_initial, ExactIntervalType(0u, h));
         if (shape == Shape::INPUT_COORDINATE) {
             domain = product(domain, ExactIntervalType(-1, 1));
@@ -143,7 +146,7 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
                                                                    factory.create_coordinate(domain, 0u) + factory.create_coordinate(domain, 1u) +
                                                                        FloatDPBounds(-0.0625_x, 0.0625_x, dp));
         auto endpoint = ValidatedVectorMultivariateFunctionPatch(1u,
-                                                                  factory.create_coordinate(local_initial, 0u) + Real(h));
+                                                                 factory.create_coordinate(local_initial, 0u) + Real(h));
         List<ValidatedVectorMultivariateFunctionPatch> reach{tube};
         UpperBoxType bounds(tube.range());
         if (shape == Shape::MULTIPATCH || shape == Shape::MULTIPATCH_EXACT) {
@@ -151,9 +154,10 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
             const auto slab = [&](const ExactIntervalType& time) {
                 const auto chart = product(initial, time);
                 const auto error = shape == Shape::MULTIPATCH_EXACT
-                                       ? FloatDPBounds(0u, dp) : FloatDPBounds(-0.0625_x, 0.0625_x, dp);
+                                     ? FloatDPBounds(0u, dp)
+                                     : FloatDPBounds(-0.0625_x, 0.0625_x, dp);
                 return ValidatedVectorMultivariateFunctionPatch(1u,
-                    factory.create_coordinate(chart, 0u) + factory.create_coordinate(chart, 1u) + error);
+                                                                factory.create_coordinate(chart, 0u) + factory.create_coordinate(chart, 1u) + error);
             };
             // Deliberately overlapping closed slabs. The next interval
             // must begin at the covered end, not at the second slab start.
@@ -167,33 +171,38 @@ class CertificateProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
             // Different full-source domains, time origins and independent
             // suffixes. The exact x'=1 trajectory is present for every
             // source point (the extra numerical errors can all be zero).
-            const auto wider = hull(initial, ExactBoxType({{-1, 1}}));
+            const auto wider = hull(initial, ExactBoxType({
+                                                 {-1, 1}
+            }));
             const StepSizeType origin(3u);
             const auto half = h / 2u;
             const auto quarter = half / 2u;
             const auto first_domain = product(product(initial, ExactIntervalType(origin, origin + half)),
                                               ExactIntervalType(-1, 1));
             const auto second_domain = product(product(wider, ExactIntervalType(origin + quarter, origin + h)),
-                                               ExactBoxType({{-0.5_x, 0.5_x}, {-1, 1}}));
+                                               ExactBoxType({
+                                                   {-0.5_x, 0.5_x},
+                                                   {    -1,     1}
+            }));
             const auto first = ValidatedVectorMultivariateFunctionPatch(1u,
-                factory.create_coordinate(first_domain, 0u) + factory.create_coordinate(first_domain, 1u) - Real(origin) +
-                0.015625_x * factory.create_coordinate(first_domain, 2u));
+                                                                        factory.create_coordinate(first_domain, 0u) + factory.create_coordinate(first_domain, 1u) - Real(origin) +
+                                                                            0.015625_x * factory.create_coordinate(first_domain, 2u));
             const auto second = ValidatedVectorMultivariateFunctionPatch(1u,
-                factory.create_coordinate(second_domain, 0u) + factory.create_coordinate(second_domain, 1u) - Real(origin) +
-                0.03125_x * factory.create_coordinate(second_domain, 2u) +
-                0.015625_x * factory.create_coordinate(second_domain, 3u));
+                                                                         factory.create_coordinate(second_domain, 0u) + factory.create_coordinate(second_domain, 1u) - Real(origin) +
+                                                                             0.03125_x * factory.create_coordinate(second_domain, 2u) +
+                                                                             0.015625_x * factory.create_coordinate(second_domain, 3u));
             const auto point = restriction(first, product(product(initial, ExactIntervalType(origin, origin)),
-                                                           ExactIntervalType(-1, 1)));
+                                                          ExactIntervalType(-1, 1)));
             const auto repeated = restriction(first, product(product(initial, ExactIntervalType(origin, origin + quarter)),
-                                                              ExactIntervalType(-1, 1)));
+                                                             ExactIntervalType(-1, 1)));
             // Equal starts, a redundant point and a nested overlap must
             // not introduce extra positive-duration processing windows.
             reach = List<ValidatedVectorMultivariateFunctionPatch>{point, first, repeated, second};
             bounds = hull(UpperBoxType(first.range()), UpperBoxType(second.range()));
             const auto endpoint_domain = product(initial, ExactIntervalType(-0.00390625_x, 0.00390625_x));
             endpoint = ValidatedVectorMultivariateFunctionPatch(1u,
-                factory.create_coordinate(endpoint_domain, 0u) + Real(h) +
-                factory.create_coordinate(endpoint_domain, 1u));
+                                                                factory.create_coordinate(endpoint_domain, 0u) + Real(h) +
+                                                                    factory.create_coordinate(endpoint_domain, 1u));
             return ValidatedIntegrationStep(h, bounds, endpoint.range(), {}, reach, endpoint,
                                             origin + StepSizeType(2u), 1u, false, ExactBoxType(0u), StepSizeType(2u));
         }
@@ -680,10 +689,15 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         evolver.configuration().set_enable_reconditioning(false);
         const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
         evolver.configuration().set_coordinated_accuracy(
-            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+            CoordinatedAccuracyConfiguration{
+                CoordinatedAccuracyTargets{targets, targets},
+                2u, false, std::nullopt
+        });
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             for (auto horizon: {0.5_x, 0.625_x}) {
-                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({{-0.125_x, 0.125_x}})));
+                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                                    {-0.125_x, 0.125_x}
+                })));
                 const auto orbit = evolver.orbit(initial, HybridTime(horizon, 1), semantics);
                 ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
                 ARIADNE_TESTING_PROVE(orbit.intermediate().size() >= 1u);
@@ -723,7 +737,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         const RealVariable x("x"), u("u");
         ContinuousTimeHybridAutomaton system;
         system.new_mode(q, OrdinaryDifferentialAlgebraicInclusion(
-            {dot(x) = u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+                               {dot(x) = u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
         const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
             dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
         const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
@@ -749,9 +763,15 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             evolver.configuration().set_enable_reconditioning(false);
             if (coordinated)
                 evolver.configuration().set_coordinated_accuracy(
-                    CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+                    CoordinatedAccuracyConfiguration{
+                        CoordinatedAccuracyTargets{targets, targets},
+                        2u, false, std::nullopt
+                });
             for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-                const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{-0.125_x, 0.125_x}})));
+                const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({
+                                                                             x
+                }),
+                                                                      ExactBoxType({{-0.125_x, 0.125_x}})));
                 const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
                 const auto first = evolver._process_working_set(root, termination, semantics, {});
                 ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
@@ -794,7 +814,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                         continue;
                     ++finals;
                     const auto& final = contribution.enclosure;
-                    ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.13671875_x, 0.13671875_x}}), cast_exact_box(final.state_bounding_box())));
+                    ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                                     {-0.13671875_x, 0.13671875_x}
+                    }),
+                                                 cast_exact_box(final.state_bounding_box())));
                     ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.09375_x, 0.09375_x)));
                     ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(0.09375_x, 0.09375_x)));
                 }
@@ -816,7 +839,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         evolver.configuration().set_enable_reconditioning(false);
         const HybridTerminationCriterion termination(HybridTime(0.3125_x, 1));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{0, 0.125_x}})));
+            const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({
+                                                                         x
+            }),
+                                                                  ExactBoxType({{0, 0.125_x}})));
             const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
             const auto first = evolver._process_working_set(root, termination, semantics, {});
             ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
@@ -844,7 +870,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 if (contribution.kind != HybridEvolutionSetKind::FINAL)
                     continue;
                 ++finals;
-                ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.3125_x, 0.4375_x}}), cast_exact_box(contribution.enclosure.state_bounding_box())));
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                                 {0.3125_x, 0.4375_x}
+                }),
+                                             cast_exact_box(contribution.enclosure.state_bounding_box())));
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(contribution.enclosure.time_range()), ExactIntervalType(0.3125_x, 0.3125_x)));
             }
             ARIADNE_TESTING_EXPECT_EQUAL(finals, 1u);
@@ -867,7 +896,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ContinuousTimeHybridAutomaton system;
         system.new_mode(equation, {dot(x) = 1});
         system.new_mode(inclusion, OrdinaryDifferentialAlgebraicInclusion(
-            {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+                                       {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
         system.new_mode(target, {dot(x) = 0});
         system.new_transition(equation, enter, inclusion, {next(x) = 0}, x >= Real(0.046875_x), EventKind::URGENT);
         system.new_transition(inclusion, leave, target, {next(x) = 2}, x >= Real(0.046875_x), EventKind::URGENT);
@@ -895,9 +924,14 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             evolver.configuration().set_maximum_step_size(0.03125);
             evolver.configuration().set_enable_reconditioning(false);
             evolver.configuration().set_coordinated_accuracy(
-                CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+                CoordinatedAccuracyConfiguration{
+                    CoordinatedAccuracyTargets{targets, targets},
+                    2u, false, std::nullopt
+            });
             for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-                const auto initial = evolver.enclosure(HybridExactBox(equation, space, ExactBoxType({{0, 0.00390625_x}})));
+                const auto initial = evolver.enclosure(HybridExactBox(equation, space, ExactBoxType({
+                                                                                           {0, 0.00390625_x}
+                })));
                 const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
                 const auto before_enter = evolver._process_working_set(root, termination, semantics, {});
                 ARIADNE_TESTING_REQUIRE(before_enter.successors.size() == 1u);
@@ -922,7 +956,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(carried_inclusion.previous_carried_step && carried_inclusion.controller);
                 ARIADNE_TESTING_PROVE(carried_inclusion.controller != carried_equation.controller);
                 ARIADNE_TESTING_EXPECT_EQUAL(carried_inclusion.enclosure.parameter_domain(), carried_inclusion.previous_carried_step->evolve_model().domain());
-                ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.02734375_x, 0.03515625_x}}), cast_exact_box(carried_inclusion.enclosure.state_bounding_box())));
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                                 {0.02734375_x, 0.03515625_x}
+                }),
+                                             cast_exact_box(carried_inclusion.enclosure.state_bounding_box())));
                 const auto leaving = evolver._process_working_set(carried_inclusion, termination, semantics, {});
                 std::optional<HybridEvolutionWorkItem> left;
                 for (const auto& successor: leaving.successors) {
@@ -942,7 +979,9 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 const auto& carried_target = in_target.successors.front().work;
                 ARIADNE_TESTING_REQUIRE(carried_target.previous_carried_step && carried_target.controller);
                 ARIADNE_TESTING_PROVE(carried_target.controller != carried_inclusion.controller);
-                ARIADNE_TESTING_PROVE(subset(cast_exact_box(carried_target.enclosure.state_bounding_box()), ExactBoxType({{2, 2}})));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_box(carried_target.enclosure.state_bounding_box()), ExactBoxType({
+                                                                                                                {2, 2}
+                })));
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried_target.enclosure.dwell_time_range()), ExactIntervalType(0.03125_x, 0.03125_x)));
                 const auto equation_report = carried_equation.controller->last_attempt_summary();
                 const auto inclusion_report = carried_inclusion.controller->last_attempt_summary();
@@ -990,9 +1029,14 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             evolver.configuration().set_maximum_step_size(0.25);
             evolver.configuration().set_enable_reconditioning(false);
             evolver.configuration().set_coordinated_accuracy(
-                CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+                CoordinatedAccuracyConfiguration{
+                    CoordinatedAccuracyTargets{targets, targets},
+                    2u, false, std::nullopt
+            });
             for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({{-0.03125_x, 0.03125_x}})));
+                const auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                                    {-0.03125_x, 0.03125_x}
+                })));
                 const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::PROCESS_STARTING_EVENTS};
                 const auto start = evolver._process_working_set(root, termination, semantics, {});
                 ARIADNE_TESTING_REQUIRE(start.successors.size() == 1u);
@@ -1026,8 +1070,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                                          cast_exact_interval(reset.state_function()[0u].range())));
                             ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.34375_x, 0.40625_x),
                                                          cast_exact_interval(reset.time_range())));
-                            const auto residual = reset.time_function() + reset.configuration().function_factory().create_coordinate(
-                                reset.parameter_domain(), 0u) - Real(0.375_x);
+                            const auto residual = reset.time_function() + reset.configuration().function_factory().create_coordinate(reset.parameter_domain(), 0u) - Real(0.375_x);
                             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
                                                          ExactIntervalType(-0x1p-16_x, 0x1p-16_x)));
                         }
@@ -1138,8 +1181,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                     restriction(tube, first), restriction(tube, second)};
                 const auto bounds = hull(UpperBoxType(reaches[0u].range()), UpperBoxType(reaches[1u].range()));
                 return ValidatedIntegrationStep(local.time_step(), hull(local.reach(), bounds), local.evolve(),
-                    {}, reaches, local.evolve_model(), local.initial_time(), local.reach_time_index(),
-                    local.has_explicit_time(), local.constant_parameter_domain(), local.reach_time_offset());
+                                                {}, reaches, local.evolve_model(), local.initial_time(), local.reach_time_index(),
+                                                local.has_explicit_time(), local.constant_parameter_domain(), local.reach_time_offset());
             }
         };
         const DiscreteLocation q(1);
@@ -1158,7 +1201,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         evolver.configuration().set_maximum_step_size(0.125);
         const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
         evolver.configuration().set_coordinated_accuracy(
-            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+            CoordinatedAccuracyConfiguration{
+                CoordinatedAccuracyTargets{targets, targets},
+                2u, false, std::nullopt
+        });
         const HybridTerminationCriterion termination(HybridTime(4, 1));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             evolver.configuration().set_enable_reconditioning(false);
@@ -1166,7 +1212,9 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             evolver.configuration().set_enable_subdivisions(false);
             evolver.configuration().set_maximum_enclosure_radius(1.0);
             *solver.integrations = 0u;
-            auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({{-0.125_x, 0.125_x}})));
+            auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                          {-0.125_x, 0.125_x}
+            })));
             const auto original_domain = initial.parameter_domain();
             auto continuous = initial.continuous_set();
             continuous.set_time_function(factory.create_coordinate(original_domain, 0u) + Real(2));
@@ -1227,7 +1275,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             evolver.configuration().set_enable_reconditioning(true);
             evolver.configuration().set_maximum_reconditioning_parameters(0u);
             ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error,
-                evolver._process_working_set(checkpoint, termination, semantics, {}));
+                                          evolver._process_working_set(checkpoint, termination, semantics, {}));
             ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
             ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
             const auto after_blocked = checkpoint.controller->last_attempt_summary();
@@ -1246,7 +1294,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             const auto& sibling = fork.successors.front().work;
             ARIADNE_TESTING_REQUIRE(next.controller && next.previous_carried_step && sibling.controller && sibling.previous_carried_step);
             ARIADNE_TESTING_PROVE(next.controller != checkpoint.controller && sibling.controller != checkpoint.controller &&
-                                 next.controller != sibling.controller);
+                                  next.controller != sibling.controller);
             ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
             const auto after_forks = checkpoint.controller->last_attempt_summary();
             ARIADNE_TESTING_PROVE(after_forks.accepted);
@@ -1290,7 +1338,9 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         probe.configuration().set_enable_reconditioning(false);
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             probe.integrations = 0u;
-            const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({{0, 0}})));
+            const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                              {0, 0}
+            })));
             const auto orbit = probe.orbit(initial, HybridTime(0.5_x, 1), semantics);
             ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 4u);
@@ -1323,34 +1373,36 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         const RealSpace space({x});
         const DiscreteEvent early("early"), late("late");
         for (auto contact_time: {0.125_x, 0.1875_x}) {
-          for (bool competing: {false, true}) {
-            ContinuousTimeHybridAutomaton system;
-            system.new_mode(q, {dot(x) = 1});
-            system.new_mode(target, {dot(x) = 0});
-            system.new_transition(q, late, target, {next(x) = x + 2}, x >= Real(contact_time), EventKind::URGENT);
-            if (competing)
-                system.new_transition(q, early, target, {next(x) = x + 1}, x >= Real(0.0625_x), EventKind::URGENT);
-            CertificateProbe probe(system);
-            probe.shape = CertificateProbe::Shape::MULTIPATCH_EXACT;
-            probe.configuration().set_maximum_step_size(0.25);
-            probe.configuration().set_enable_reconditioning(false);
-            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-                probe.integrations = 0u;
-                const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({{0, 0}})));
-                const auto orbit = probe.orbit(initial, HybridTime(0.25_x, 1), semantics);
-                ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
-                ARIADNE_TESTING_REQUIRE(orbit.final().size() > 0u);
-                for (const auto& final: orbit.final()) {
-                    ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
-                    ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
-                    ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().front(), competing ? early : late);
-                    const auto contact = competing ? 0.0625_x : contact_time;
-                    const auto reset = competing ? 1.0625_x : (contact_time == 0.125_x ? 2.125_x : 2.1875_x);
-                    ARIADNE_TESTING_PROVE(subset(ExactIntervalType(contact, contact), cast_exact_interval(final.time_range())));
-                    ARIADNE_TESTING_PROVE(subset(ExactIntervalType(reset, reset), cast_exact_interval(final.state_function()[0u].range())));
+            for (bool competing: {false, true}) {
+                ContinuousTimeHybridAutomaton system;
+                system.new_mode(q, {dot(x) = 1});
+                system.new_mode(target, {dot(x) = 0});
+                system.new_transition(q, late, target, {next(x) = x + 2}, x >= Real(contact_time), EventKind::URGENT);
+                if (competing)
+                    system.new_transition(q, early, target, {next(x) = x + 1}, x >= Real(0.0625_x), EventKind::URGENT);
+                CertificateProbe probe(system);
+                probe.shape = CertificateProbe::Shape::MULTIPATCH_EXACT;
+                probe.configuration().set_maximum_step_size(0.25);
+                probe.configuration().set_enable_reconditioning(false);
+                for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                    probe.integrations = 0u;
+                    const auto initial = probe.enclosure(HybridExactBox(q, space, ExactBoxType({
+                                                                                      {0, 0}
+                    })));
+                    const auto orbit = probe.orbit(initial, HybridTime(0.25_x, 1), semantics);
+                    ARIADNE_TESTING_EXPECT_EQUAL(probe.integrations, 1u);
+                    ARIADNE_TESTING_REQUIRE(orbit.final().size() > 0u);
+                    for (const auto& final: orbit.final()) {
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+                        ARIADNE_TESTING_REQUIRE(final.previous_events().size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().front(), competing ? early : late);
+                        const auto contact = competing ? 0.0625_x : contact_time;
+                        const auto reset = competing ? 1.0625_x : (contact_time == 0.125_x ? 2.125_x : 2.1875_x);
+                        ARIADNE_TESTING_PROVE(subset(ExactIntervalType(contact, contact), cast_exact_interval(final.time_range())));
+                        ARIADNE_TESTING_PROVE(subset(ExactIntervalType(reset, reset), cast_exact_interval(final.state_function()[0u].range())));
+                    }
                 }
             }
-          }
         }
     }
 
@@ -1366,7 +1418,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             probe.shape = shape;
             for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
                 probe.integrations = 0u;
-                auto initial = probe.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{-0.125_x, 0.125_x}})));
+                auto initial = probe.enclosure(HybridExactBox(q, RealSpace({
+                                                                     x
+                }),
+                                                              ExactBoxType({{-0.125_x, 0.125_x}})));
                 const auto original = initial.parameter_domain();
                 const auto source_x = probe.function_factory().create_coordinate(original, 0u);
                 initial.set_time_function(Real(2) + source_x);
@@ -1402,7 +1457,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                     const auto expected = second ? 0.25_x : 0.125_x;
                     const auto tube_value = tube.state_function()(point)[0u];
                     const auto uncertainty = shape == CertificateProbe::Shape::INPUT_COORDINATE
-                                                 ? 0.0625_x : (second ? 0.03125_x : 0.015625_x);
+                                               ? 0.0625_x
+                                               : (second ? 0.03125_x : 0.015625_x);
                     // Both endpoints of the independent numerical error
                     // range must be enclosed, not just its midpoint.
                     ARIADNE_TESTING_PROVE(refines(FloatDPBounds(expected, dp) - FloatDPBounds(uncertainty, dp), tube_value));
@@ -1428,7 +1484,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         probe.shape = CertificateProbe::Shape::MULTIPATCH_EXACT;
         probe.configuration().set_maximum_step_size(0.25);
         probe.configuration().set_enable_reconditioning(false);
-        auto initial = probe.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{0, 0.125_x}})));
+        auto initial = probe.enclosure(HybridExactBox(q, RealSpace({
+                                                             x
+        }),
+                                                      ExactBoxType({{0, 0.125_x}})));
         initial.set_time_function(2 + probe.function_factory().create_coordinate(initial.parameter_domain(), 0u));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             probe.integrations = 0u;
@@ -1762,7 +1821,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                          ExactIntervalType(-0.00000095367431640625_x, 0.00000095367431640625_x)));
             ARIADNE_TESTING_EXPECT_EQUAL(initial.state_dimension(), 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(initial.parameter_domain(), continuous.parameter_domain());
-    
+
             // Reuse the same computed certificate in the original handlers.
             // The numerical chart is larger than the physical state, and
             // the initial argument map preserves the carried parameter.
@@ -1800,7 +1859,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 }
                 return false;
             };
-    
+
             for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
                 transition.event_kind = EventKind::URGENT;
                 const HybridGuardContext context{initial, chart_flow, transition, crossing, semantics, factory, &chart};
@@ -1810,7 +1869,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.5_x, dp), urgent.elapsed_time(source_point)));
                 ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.5_x, dp), urgent.enclosure.time_function()(source_point)));
                 ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), urgent.enclosure.state_function()(source_point)[0u]));
-    
+
                 // The identical first-entry bound admits a pre-contact tube
                 // witness and rejects a point after the certified crossing.
                 auto reach = initial;
@@ -1822,7 +1881,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(sets.size() == 1u);
                 ARIADNE_TESTING_PROVE(accepts(sets[0], early_point));
                 ARIADNE_TESTING_PROVE(rejects(sets[0], late_point));
-    
+
                 // PERMISSIVE keeps the original tube activation, not only
                 // the first-contact slice. It has the opposite guard side.
                 transition.event_kind = EventKind::PERMISSIVE;
@@ -1832,7 +1891,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(accepts(optional.enclosure, late_point));
                 ARIADNE_TESTING_PROVE(rejects(optional.enclosure, early_point));
                 ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.40625_x, dp), optional.enclosure.state_function()(late_point)[0u]));
-    
+
                 // The derivative of the explicitly timed guard is +1.
                 // IMPACT must use the total derivative, not only grad_x g.
                 transition.event_kind = EventKind::IMPACT;
@@ -1915,7 +1974,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(subset(cast_exact_interval(residual.range()),
                                              ExactIntervalType(-0x1p-30_x, 0x1p-30_x)));
             };
-    
+
             // Absolute horizon 5/2: elapsed time is 1/2-x0, not 5/2
             // nor a duration computed from the midpoint of the source clock.
             const auto finishing = estimate(Real(2.5_x), true, true);
@@ -1923,7 +1982,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(finishing.finishing_kind, FinishingKind::AT_FINAL_TIME);
             expect_zero(finishing.parameter_dependent_evolution_time + source_x - 0.5_x);
             expect_zero(finishing.parameter_dependent_finishing_time - 2.5_x);
-    
+
             // No crossings and a clock spread < h/2: original unwinding
             // finishes all points at min(t0)+h=3.
             const auto unwound = estimate(Real(5), true, true);
@@ -1931,7 +1990,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(unwound.finishing_kind, FinishingKind::BEFORE_FINAL_TIME);
             expect_zero(unwound.parameter_dependent_finishing_time - 3);
             expect_zero(unwound.parameter_dependent_evolution_time + source_x - 1);
-    
+
             // A genuine partial guard crossing: g=t-p-2.625, first entry
             // r=2.625+p-t0 lies in [0.75,1.125]. Its partial activation at
             // the full step invokes the original creep rule, on the lifted
@@ -2163,7 +2222,11 @@ class TestHybridStepContracts : public Testing::ContextFixture {
     }
 
     void test_outer_horizon_section_preserves_clock_cancellation_and_feasibility() {
-        LinearGuardScenario scenario(ExactBoxType({{-1, -0.5_x}, {0, 0}}), Dyadic(1));
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {-1, -0.5_x},
+                                         { 0,      0}
+        }),
+                                     Dyadic(1));
         const auto source_domain = scenario.initial.parameter_domain();
         const auto x0 = scenario.factory.create_coordinate(source_domain, 0u);
         // Only x0 >= -3/4 can reach the horizon within this window:

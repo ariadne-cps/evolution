@@ -843,8 +843,8 @@ Void Enclosure::apply_parameterised_time_section(
     replacement._variable_kinds = List<EnclosureVariableKind>(n, EnclosureVariableKind::UNKNOWN);
     for (SizeType i = 0u; i != n; ++i)
         replacement._variable_kinds[i] = _variable_kinds[i];
-    replacement.new_negative_parameter_constraint(-elapsed + feasible_elapsed.lower_bound());
-    replacement.new_negative_parameter_constraint(elapsed - feasible_elapsed.upper_bound());
+    replacement.new_negative_parameter_constraint(-elapsed + FloatDPBounds(feasible_elapsed.lower_bound()));
+    replacement.new_negative_parameter_constraint(elapsed - FloatDPBounds(feasible_elapsed.upper_bound()));
     *this = std::move(replacement);
 }
 

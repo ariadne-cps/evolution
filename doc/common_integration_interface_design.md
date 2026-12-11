@@ -699,3 +699,10 @@ chart and for LOWER. Add a partial-horizon regression where clock/state
 cancellation yields x=1/4 and the certified window excludes x0<-3/4; retain
 the existing equality-only regression and all dependent timing assertions.
 No dependencies or format changes. No local build; functional CI required.
+
+The 8684857 Clang 16 Release build rejects the two arithmetic expressions
+combining the elapsed function patch with raw FloatDP domain endpoints.
+Wrap both endpoints in singleton FloatDPBounds, matching existing patch
+arithmetic with FloatDPBounds in enclosure.cpp. No change to the elapsed
+bounds, constraint signs, section algorithm or regression expectations.
+No dependency or format changes; compilation and tests remain to be verified.

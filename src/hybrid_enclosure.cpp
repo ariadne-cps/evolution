@@ -232,6 +232,10 @@ SizeType
     return this->_set.number_of_parameters();
 }
 
+const List<EnclosureVariableKind>& HybridEnclosure::variable_kinds() const {
+    return this->_set.variable_kinds();
+}
+
 Void HybridEnclosure::replace_continuous_set(const Enclosure& set) {
     ARIADNE_PRECONDITION(set.state_dimension() == this->state_dimension());
     ARIADNE_PRECONDITION(set.auxiliary_mapping().result_size() == this->auxiliary_space().dimension());

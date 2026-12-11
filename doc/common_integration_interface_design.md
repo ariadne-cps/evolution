@@ -586,3 +586,11 @@ result through the decltype(auto) test lambda. Store a value-owned summary
 after the blocked attempt, after both forks, and for each child before
 checking its accepted flag. Preserve the same checkpoint inspections and
 all test expectations. No production changes, local build or format.
+
+The f94ad61 macOS arm64 Debug link exposed a pre-existing missing
+implementation of the public HybridEnclosure::variable_kinds() const
+accessor, already declared in the header. Define it by forwarding to
+its owned labelled enclosure, preserving the const-reference contract.
+Keep the lifecycle regression unchanged: its variable-kind check now
+exercises the intended public API rather than bypassing it. No numerical
+policy, dependency or format changes. No local build was performed.

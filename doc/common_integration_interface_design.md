@@ -615,3 +615,11 @@ final outer enclosures. LOWER recombination is intentionally not enabled
 because the existing recombination contract is outer-only. No numerical
 policy, production implementation, dependency or existing test expectation
 changes. No local compilation or format was performed.
+
+The 0e45148 macOS Debug build exposed four existing local test vectors
+named order that now shadow Ariadne::order after the integrator header
+was included. Rename all four vectors and all their uses to execution_order;
+preserve the exact ordering assertions and the new recombination regression.
+No production changes, local build or format. Review the full translation
+unit for identifier conflicts when introducing new headers in subsequent
+aggregated regression increments.

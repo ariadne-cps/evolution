@@ -873,10 +873,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             initial, ImmediateCheckpointAdmissionPolicy{}, NoRecombinationPolicy{},
             AfterEachStepRecombinationTriggerPolicy{}, ReferenceEnclosureRecombiner{}, {},
             BoundedTimeLagCheckpointDispatchPolicy(1u, 10.0));
-        std::vector<int> order;
+        std::vector<int> execution_order;
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             const int value = label(item);
-            order.push_back(value);
+            execution_order.push_back(value);
             HybridEvolutionStepResult result;
             if (value == 0) {
                 result.continue_with(marked(initial, 3), HybridEvolutionSuccessorKind::SUBDIVISION);
@@ -886,7 +886,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             }
             return result;
         });
-        ARIADNE_TESTING_PROVE(order == std::vector<int>({0, 1, 3}));
+        ARIADNE_TESTING_PROVE(execution_order == std::vector<int>({0, 1, 3}));
         ARIADNE_TESTING_EXPECT_EQUAL(backend.release_orbit().final().size(), 2u);
         ARIADNE_TESTING_EXPECT_EXCEPTION(BoundedTimeLagCheckpointDispatchPolicy(1u, -1.0));
     }
@@ -1506,12 +1506,12 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         auto initial = seed();
         TreeHybridEvolutionBackend backend(initial);
         const auto root = backend.tree().root().value();
-        std::vector<int> order;
+        std::vector<int> execution_order;
         DiscreteEvent event("crossing");
         ARIADNE_TESTING_EXPECT_EXCEPTION(backend.release_orbit());
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             const auto marker = label(item);
-            order.push_back(marker);
+            execution_order.push_back(marker);
             HybridEvolutionStepResult result;
             if (marker < 2) {
                 ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete);
@@ -1535,7 +1535,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             }
             return result;
         });
-        ARIADNE_TESTING_PROVE(order == std::vector<int>({0, 1, 2, 100, 200, 300}));
+        ARIADNE_TESTING_PROVE(execution_order == std::vector<int>({0, 1, 2, 100, 200, 300}));
         const auto& tree = backend.tree();
         ARIADNE_TESTING_EXPECT_EQUAL(tree.size(), 4u);
         ARIADNE_TESTING_EXPECT_EQUAL(tree.object(root).entries.size(), 3u);
@@ -2179,11 +2179,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         auto initial = seed();
         TreeHybridEvolutionBackend backend(initial);
         const auto root = backend.tree().root().value();
-        std::vector<int> order;
+        std::vector<int> execution_order;
         int visits_to_first_piece = 0;
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             const auto marker = label(item);
-            order.push_back(marker);
+            execution_order.push_back(marker);
             HybridEvolutionStepResult result;
             if (marker == 0) {
                 result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
@@ -2198,7 +2198,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             }
             return result;
         });
-        ARIADNE_TESTING_PROVE(order == std::vector<int>({0, 1, 2, 1, 100}));
+        ARIADNE_TESTING_PROVE(execution_order == std::vector<int>({0, 1, 2, 1, 100}));
         const auto pieces = backend.tree().children(root);
         ARIADNE_TESTING_EXPECT_EQUAL(pieces.size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(backend.tree().object(root).entries.size(), 1u);
@@ -2219,9 +2219,9 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     void test_failure_preserves_incomplete_history_without_dispatching_children() {
         auto initial = seed();
         TreeHybridEvolutionBackend backend(initial);
-        std::vector<int> order;
+        std::vector<int> execution_order;
         ARIADNE_TESTING_EXPECT_EXCEPTION(backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
-            order.push_back(label(item));
+            execution_order.push_back(label(item));
             if (label(item) != 0)
                 throw std::runtime_error("Failed continuation");
             HybridEvolutionStepResult result;
@@ -2231,7 +2231,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }));
         const auto& tree = backend.tree();
         const auto root = tree.root().value();
-        ARIADNE_TESTING_PROVE(order == std::vector<int>({0, 1}));
+        ARIADNE_TESTING_PROVE(execution_order == std::vector<int>({0, 1}));
         ARIADNE_TESTING_PROVE(!tree.metadata(root).complete);
         ARIADNE_TESTING_PROVE(tree.object(root).entries.at(0).result.has_value());
         ARIADNE_TESTING_PROVE(!tree.object(root).entries.at(1).result.has_value());

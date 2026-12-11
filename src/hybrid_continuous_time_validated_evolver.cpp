@@ -371,6 +371,37 @@ const IntegratorBase* HybridContinuousTimeEvolverBase<ValidatedTag>::_native_int
     return dynamic_cast<const IntegratorBase*>(_integrator_ptr.get());
 }
 
+ValidatedIntegrationStep HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_coordinated_step(
+    HybridEnclosure& source, const StepSizeType& maximum_step,
+    const std::shared_ptr<const ValidatedIntegrationStep>& previous,
+    const std::shared_ptr<const CoordinatedIntegrationController>& accepted,
+    std::shared_ptr<CoordinatedIntegrationController>& controller) const {
+    // The numerical producer does not know the orbit semantics. Only the
+    // request's mathematical field and conditioning distinguish the solvers.
+    const auto location = source.location();
+    auto trial = fork_coordinated_controller(*configuration().coordinated_accuracy(), previous, accepted);
+    std::optional<AdaptiveReconditioningPolicy> policy;
+    if (configuration().enable_reconditioning())
+        policy.emplace(AdaptiveReconditioningConfiguration{
+            FloatDP(configuration().maximum_spacial_error(), dp), configuration().maximum_reconditioning_parameters(), true});
+    auto continuous = source.continuous_set();
+    const auto& native = *_native_integrator(location);
+    auto step = [&]() {
+        if (const auto* inclusion = this->system().inclusion(location))
+            return EvolutionDetail::compute_coordinated_inclusion_step(
+                *inclusion, continuous, previous.get(), maximum_step, native, *trial, policy ? &*policy : nullptr);
+        return EvolutionDetail::compute_coordinated_equation_step(
+            this->system().dynamic_function(location), this->system().time_variable(location).has_value(),
+            EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension(),
+            continuous, previous.get(), StepSizeType(0u), maximum_step, native, *trial, policy ? &*policy : nullptr);
+    }();
+    if (step.symbolic_continuation() == nullptr)
+        throw std::logic_error("Coordinated hybrid integration lost its native symbolic continuation");
+    source.replace_continuous_set(continuous);
+    controller = std::move(trial);
+    return step;
+}
+
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::_validate_mode(DiscreteLocation location, Semantics semantics) const {
     if (const auto& settings = configuration().coordinated_accuracy()) {
         const auto* native = _native_integrator(location);
@@ -992,19 +1023,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
     std::shared_ptr<CoordinatedIntegrationController> controller;
     const auto numerical = [&]() -> EvolutionDetail::AnchoredIntegrationStep {
         if (coordinated) {
-            controller = fork_coordinated_controller(*coordinated, previous, accepted);
-            std::optional<AdaptiveReconditioningPolicy> policy;
-            if (configuration().enable_reconditioning())
-                policy.emplace(AdaptiveReconditioningConfiguration{
-                    FloatDP(configuration().maximum_spacial_error(), dp), configuration().maximum_reconditioning_parameters(), true});
-            auto continuous = starting_set.continuous_set();
-            const auto* native = _native_integrator(location);
-            auto step = EvolutionDetail::compute_coordinated_equation_step(
-                field, timed, parameter_count, continuous, previous.get(), StepSizeType(0u), maximum_step,
-                *native, *controller, policy ? &*policy : nullptr);
-            if (step.symbolic_continuation() == nullptr)
-                throw std::logic_error("Coordinated hybrid integration lost its native symbolic continuation");
-            starting_set.replace_continuous_set(continuous);
+            auto step = this->_compute_coordinated_step(starting_set, maximum_step, previous, accepted, controller);
             return {std::move(step), this->function_factory().create_identity(starting_set.parameter_domain())};
         }
         if (clocked) {
@@ -1233,18 +1252,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     // Both numerical paths retain the physical clock and parameter maps.
     const auto numerical = [&]() -> EvolutionDetail::AnchoredIntegrationStep {
         if (coordinated) {
-            controller = fork_coordinated_controller(*coordinated, previous, accepted);
-            std::optional<AdaptiveReconditioningPolicy> policy;
-            if (configuration().enable_reconditioning())
-                policy.emplace(AdaptiveReconditioningConfiguration{
-                    FloatDP(configuration().maximum_spacial_error(), dp), configuration().maximum_reconditioning_parameters(), true});
-            auto continuous = starting_set.continuous_set();
-            auto step = EvolutionDetail::compute_coordinated_inclusion_step(
-                inclusion, continuous, previous.get(), maximum_step, *_native_integrator(initial.location()),
-                *controller, policy ? &*policy : nullptr);
-            if (step.symbolic_continuation() == nullptr)
-                throw std::logic_error("Coordinated hybrid inclusion lost its native symbolic continuation");
-            starting_set.replace_continuous_set(continuous);
+            auto step = this->_compute_coordinated_step(starting_set, maximum_step, previous, accepted, controller);
             return {std::move(step), this->function_factory().create_identity(starting_set.parameter_domain())};
         }
         const auto& source = starting_set.continuous_set();

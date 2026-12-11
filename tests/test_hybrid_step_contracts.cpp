@@ -769,6 +769,96 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         }
     }
 
+    void test_coordinated_mixed_mode_restarts() {
+        const DiscreteLocation equation(1), inclusion(2), target(3);
+        const RealVariable x("x"), u("u");
+        const RealSpace space({x});
+        const DiscreteEvent enter("enter"), leave("leave");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(equation, {dot(x) = 1});
+        system.new_mode(inclusion, OrdinaryDifferentialAlgebraicInclusion(
+            {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+        system.new_mode(target, {dot(x) = 0});
+        system.new_transition(equation, enter, inclusion, {next(x) = 0}, x >= Real(0.046875_x), EventKind::URGENT);
+        system.new_transition(inclusion, leave, target, {next(x) = 2}, x >= Real(0.046875_x), EventKind::URGENT);
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorSeriesIntegrator base(step_maximum_error = 1e-8, order = 8);
+        TaylorMultifunctionIntegrator first_order;
+        SelectedParametricMultifunctionIntegrator high_order(base, ZeroApproximation(), ConstantApproximation());
+        for (auto* solver: {static_cast<IntegratorBase*>(&base), static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
+            solver->set_function_factory(factory);
+            solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+        }
+        const std::vector<FloatDP> targets{FloatDP(0x1p-16_x, dp)};
+        const HybridTerminationCriterion termination(HybridTime(0.5_x, 3));
+        for (bool boxes: {false, true}) {
+            StepProbe evolver(system, factory);
+            evolver.set_integrator(base);
+            if (boxes)
+                evolver.set_integrator(first_order);
+            else
+                evolver.set_integrator(high_order);
+            evolver.configuration().set_maximum_step_size(0.03125);
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_coordinated_accuracy(
+                CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto initial = evolver.enclosure(HybridExactBox(equation, space, ExactBoxType({{0, 0.00390625_x}})));
+                const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+                const auto before_enter = evolver._process_working_set(root, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(before_enter.successors.size() == 1u);
+                const auto& carried_equation = before_enter.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried_equation.previous_carried_step && carried_equation.controller);
+                const auto entering = evolver._process_working_set(carried_equation, termination, semantics, {});
+                std::optional<HybridEvolutionWorkItem> entered;
+                for (const auto& successor: entering.successors) {
+                    if (successor.kind != HybridEvolutionSuccessorKind::TRANSITION)
+                        continue;
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), inclusion);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().back(), enter);
+                    entered = successor.work;
+                }
+                ARIADNE_TESTING_REQUIRE(entered.has_value());
+                const auto start_inclusion = evolver._process_working_set(*entered, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(start_inclusion.successors.size() == 1u);
+                const auto before_leave = evolver._process_working_set(start_inclusion.successors.front().work, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(before_leave.successors.size() == 1u);
+                const auto& carried_inclusion = before_leave.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried_inclusion.previous_carried_step && carried_inclusion.controller);
+                ARIADNE_TESTING_PROVE(carried_inclusion.controller != carried_equation.controller);
+                ARIADNE_TESTING_EXPECT_EQUAL(carried_inclusion.enclosure.parameter_domain(), carried_inclusion.previous_carried_step->evolve_model().domain());
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.02734375_x, 0.03515625_x}}), cast_exact_box(carried_inclusion.enclosure.state_bounding_box())));
+                const auto leaving = evolver._process_working_set(carried_inclusion, termination, semantics, {});
+                std::optional<HybridEvolutionWorkItem> left;
+                for (const auto& successor: leaving.successors) {
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                    if (successor.kind != HybridEvolutionSuccessorKind::TRANSITION)
+                        continue;
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.location(), target);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().back(), leave);
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.work.enclosure.previous_events().size(), 2u);
+                    left = successor.work;
+                }
+                ARIADNE_TESTING_REQUIRE(left.has_value());
+                const auto start_target = evolver._process_working_set(*left, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(start_target.successors.size() == 1u);
+                const auto in_target = evolver._process_working_set(start_target.successors.front().work, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(in_target.successors.size() == 1u);
+                const auto& carried_target = in_target.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(carried_target.previous_carried_step && carried_target.controller);
+                ARIADNE_TESTING_PROVE(carried_target.controller != carried_inclusion.controller);
+                ARIADNE_TESTING_PROVE(subset(cast_exact_box(carried_target.enclosure.state_bounding_box()), ExactBoxType({{2, 2}})));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(carried_target.enclosure.dwell_time_range()), ExactIntervalType(0.03125_x, 0.03125_x)));
+                ARIADNE_TESTING_PROVE(carried_equation.controller->last_attempt_summary().accepted);
+                ARIADNE_TESTING_PROVE(carried_inclusion.controller->last_attempt_summary().accepted);
+                ARIADNE_TESTING_PROVE(carried_target.controller->last_attempt_summary().accepted);
+            }
+        }
+    }
+
     void test_coordinated_event_successors_restart_history() {
         const DiscreteLocation q(1), target(2);
         const RealVariable x("x");
@@ -2063,6 +2153,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_full_steps_use_independent_endpoint_and_keep_hybrid_metadata);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_equation_full_and_shortened_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_inclusion_full_steps);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_mixed_mode_restarts);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);

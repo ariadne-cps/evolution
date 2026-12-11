@@ -457,6 +457,12 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     Void _validate_mode(DiscreteLocation, Semantics) const;
     //! Select the actual numerical backend for the current equation or inclusion mode.
     const IntegratorBase* _native_integrator(DiscreteLocation) const;
+    //! Execute the same coordinated numerical lifecycle for equations and inclusions.
+    ValidatedIntegrationStep _compute_coordinated_step(
+        HybridEnclosure&, const StepSizeType& maximum_step,
+        const std::shared_ptr<const ValidatedIntegrationStep>& previous,
+        const std::shared_ptr<const CoordinatedIntegrationController>& accepted,
+        std::shared_ptr<CoordinatedIntegrationController>& controller) const;
     //! Evolve an inclusion with the shared validated map. LOWER supports
     //! structured whole-source flow in event-free/PERMISSIVE-only modes;
     //! no outer-only jump candidates are published as LOWER witnesses.

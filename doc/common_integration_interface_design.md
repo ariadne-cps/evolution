@@ -758,3 +758,35 @@ zero-dimensional. Integration commit 0f48f4c686f03d49b9e0ecd946adbe989c353e52 ha
 parameter suffix without invoking the nonempty generator constructor.
 Update only the Integration gitlink; retain the regression unchanged.
 Functional CI must qualify this dependency update.
+
+
+### Activity 18 — Common hybrid numerical dispatch and mixed-mode continuation
+
+Evolution 0881408 passes Ubuntu, macOS and Coverage with the Integration
+clock-only fix. The maintainer reaffirms the architectural scope:
+UPPER and LOWER have identical continuous numerical evolution, including
+directional continuation and coordinated accuracy, where supported.
+For the same numerical checkpoint and duration request, solver selection,
+error allocation, certificates, reconditioning, numerical retry and
+accepted history must not depend on orbit semantics. Do not introduce
+semantics-specific numerical paths or use this migration to alter
+existing event, subdivision, stopping or horizon publication policies.
+The existing capability restriction on combining directional continuation
+and the coordinated controller is independent of UPPER/LOWER; do not
+silently disable either requested feature.
+
+Extract a single hybrid coordinated numerical dispatcher without a
+Semantics parameter. It selects the actual local field and solver, forks
+accepted history, prepares the same reconditioning policy, dispatches
+through the ordinary shared adapter and commits the prepared source and
+trial controller only after a native symbolic continuation is available.
+No change to the geometric equation consumer or inclusion event and
+horizon publication. No new defaults, dependencies or capability changes.
+
+Add one mixed-mode regression for equation -> inclusion -> equation
+with actual urgent resets, both inclusion backends and both semantics.
+Require accepted histories before the resets, fresh history on the
+reset branches and successful continuation with the destination solver,
+analytic inclusion bounds, stationary final state and reset dwell time.
+Do not add tests solely for coverage; no local build or apply-format.
+Functional CI must qualify this increment.

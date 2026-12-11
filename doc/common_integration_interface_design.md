@@ -706,3 +706,12 @@ Wrap both endpoints in singleton FloatDPBounds, matching existing patch
 arithmetic with FloatDPBounds in enclosure.cpp. No change to the elapsed
 bounds, constraint signs, section algorithm or regression expectations.
 No dependency or format changes; compilation and tests remain to be verified.
+
+The c16613f run reports 31 passed step-contract cases and one exception
+in the new outer horizon section regression, at the exact-literal
+precondition rather than at a failed numerical predicate. Replace the
+nonrepresentable decimal _x literal -0.7500000001_x by the nearest
+binary64 value written exactly as -0x1.80000000dbe70p-1_x. The effective
+threshold is -0.75 minus approximately 1.000000082740371e-10, preserving
+the intended tolerance to binary64 rounding. No production code, test
+scenario, inequality, dependency or format changes. Functional CI required.

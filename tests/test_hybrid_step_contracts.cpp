@@ -1933,7 +1933,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.875_x, dp), final.dwell_time_function()(witness)));
             // A source point that needs more than the certified duration
             // must not be admitted by extrapolating the composed state map.
-            ARIADNE_TESTING_PROVE(final.continuous_set().reduced_domain()[0u].lower_bound() >= FloatDP(-0.7500000001_x, dp));
+            ARIADNE_TESTING_PROVE(final.continuous_set().reduced_domain()[0u].lower_bound() >= FloatDP(-0x1.80000000dbe70p-1_x, dp));
         }
         ARIADNE_TESTING_EXPECT_EQUAL(finals, 1u);
     }

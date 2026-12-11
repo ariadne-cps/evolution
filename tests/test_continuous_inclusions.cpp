@@ -459,6 +459,14 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
     }
 
     Void test_coordinated_inclusion_continuations() {
+        check_coordinated_inclusion_continuations(false);
+    }
+
+    Void test_directional_coordinated_inclusion_continuations() {
+        check_coordinated_inclusion_continuations(true);
+    }
+
+    Void check_coordinated_inclusion_continuations(bool directional) {
         // Same carried chart, clock and physical parameter correlation for
         // both numerical methods, both semantics and supported affine modes.
         RealVariable x("x"), t("t"), p("p"), u("u");
@@ -478,6 +486,8 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         for (auto* solver: {static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
             solver->set_function_factory(factory);
             solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            if (directional)
+                solver->set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
             for (const bool affine: {false, true}) {
                 if (affine)
                     solver->set_affine_preconditioning(AffinePreconditioningStrategy::QR, ExactDouble(1e-5));
@@ -605,6 +615,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_lower_preserves_unsplit_initial_enclosure);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_pointwise_interval_field_and_domain_rejection);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_coordinated_inclusion_continuations);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_directional_coordinated_inclusion_continuations);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_owned_components_and_configuration);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_interval_bound_covers_the_selected_numerical_field);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

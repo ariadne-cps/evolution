@@ -170,9 +170,8 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
         if (this->system().inclusion() != nullptr && settings->local) {
             throw std::invalid_argument("Coordinated inclusions require prescribed steps without native local retuning");
         }
-        if (native->directional_continuation_enabled() ||
-            !std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy())) {
-            throw std::invalid_argument("Coordinated continuous evolution requires a supported symbolic integrator without directional continuation");
+        if (!std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy())) {
+            throw std::invalid_argument("Coordinated continuous evolution requires a supported symbolic integrator");
         }
         // Validate numerical settings even for a zero-duration orbit, without
         // storing mutable history on the evolver or its configuration.

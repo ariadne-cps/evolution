@@ -658,7 +658,8 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
 
     //! \brief Opt-in shared numerical controller for structured equations and prescribed inclusion steps.
-    //! \details No directional continuation or native local retuning of inclusions; unsupported configurations fail explicitly.
+    //! \details Optional directional certificates use the same numerical controller.
+    //! Inclusions do not support native local retuning; unsupported configurations fail explicitly.
     const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
     Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }
     Void clear_coordinated_accuracy() { _coordinated_accuracy.reset(); }

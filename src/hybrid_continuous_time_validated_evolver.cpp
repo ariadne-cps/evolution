@@ -413,9 +413,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_validate_mode(DiscreteLocat
     if (const auto& settings = configuration().coordinated_accuracy()) {
         const auto* native = _native_integrator(location);
         if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) || native == nullptr ||
-            native->directional_continuation_enabled() ||
             !std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy()))
-            throw std::invalid_argument("Coordinated hybrid evolution requires a supported symbolic integrator without directional continuation");
+            throw std::invalid_argument("Coordinated hybrid evolution requires a supported symbolic integrator");
         if (this->system().inclusion(location) != nullptr && settings->local)
             throw std::invalid_argument("Coordinated hybrid inclusions require prescribed steps without native local retuning");
         (void)CoordinatedIntegrationController(*settings);

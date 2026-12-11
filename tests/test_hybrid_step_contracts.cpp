@@ -818,6 +818,14 @@ class TestHybridStepContracts : public Testing::ContextFixture {
     }
 
     void test_coordinated_mixed_mode_restarts() {
+        check_coordinated_mixed_mode_restarts(false);
+    }
+
+    void test_directional_coordinated_mixed_mode_restarts() {
+        check_coordinated_mixed_mode_restarts(true);
+    }
+
+    void check_coordinated_mixed_mode_restarts(bool directional) {
         const DiscreteLocation equation(1), inclusion(2), target(3);
         const RealVariable x("x"), u("u");
         const RealSpace space({x});
@@ -838,6 +846,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         for (auto* solver: {static_cast<IntegratorBase*>(&base), static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
             solver->set_function_factory(factory);
             solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            if (directional)
+                solver->set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
         }
         const std::vector<FloatDP> targets{FloatDP(0x1p-16_x, dp)};
         const HybridTerminationCriterion termination(HybridTime(0.5_x, 3));
@@ -906,6 +916,19 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(equation_report.accepted);
                 ARIADNE_TESTING_PROVE(inclusion_report.accepted);
                 ARIADNE_TESTING_PROVE(target_report.accepted);
+                if (directional) {
+                    for (const auto* work: {&carried_equation, &carried_inclusion, &carried_target}) {
+                        const auto& step = *work->previous_carried_step;
+                        const auto& rows = step.directional_continuations();
+                        ARIADNE_TESTING_REQUIRE(rows.size() == 1u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(rows.front().evolve_model.domain(), work->enclosure.parameter_domain());
+                        ARIADNE_TESTING_EXPECT_EQUAL(rows.front().reach_models.size(), step.reach_models().size());
+                        for (SizeType i = 0u; i != rows.front().reach_models.size(); ++i)
+                            ARIADNE_TESTING_EXPECT_EQUAL(rows.front().reach_models[i].domain(), step.reach_models()[i].domain());
+                    }
+                    const auto& observable = carried_target.previous_carried_step->directional_continuations().front().evolve_model;
+                    ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2u, dp), cast_singleton(observable.range())));
+                }
             }
         }
     }
@@ -2206,6 +2229,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_inclusion_full_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_directional_equation_native_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_mixed_mode_restarts);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_directional_coordinated_mixed_mode_restarts);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);

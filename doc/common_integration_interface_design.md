@@ -819,3 +819,28 @@ for enclosure or guard refinement remain separate work. The combined
 directional/controller configuration remains unsupported in Integration.
 No local compilation, coverage campaign, apply-format or dependencies.
 Functional CI must qualify this increment.
+
+
+### 2026-12-11 — Compose directional and coordinated integration in Evolution
+
+Integration cce3efe makes directional evidence orthogonal to the controller,
+including reconditioning, on the accepted physical step. Consume the
+maintainer-formatted tip 23cf42e55764b3c7d708e246c4e49fe83cb95219.
+This supersedes earlier staging restrictions in this journal. Remove the
+Evolution-level exclusions and keep the supported symbolic backend and
+prescribed inclusion/no-local-retuning requirements. Both orbit semantics
+use precisely the same numerical path; no special combination solver,
+new numerical policy, event handling or default change. Evolution already
+retains the complete native step for coordinated continuation, including
+its directional metadata. Integration owns the directional endpoint
+transformation during reconditioning.
+
+Add composition variants of the existing ordinary equation, ordinary
+conditioned inclusion and hybrid mixed-mode regressions without altering
+the original scenarios or assertions. Verify native directional rows on
+all three hybrid modes and that reset checkpoints restart history. No
+coverage campaign or apply-format. The standalone equation increment
+607093a passed all five functional workflows; Integration's formatted tip
+is in CI at preparation time. This Evolution increment requires functional
+CI; standalone inclusion support and consumption of directional evidence
+by enclosures remain separate tasks.

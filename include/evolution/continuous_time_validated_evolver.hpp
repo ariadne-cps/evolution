@@ -277,7 +277,7 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Optional numerical controller settings, without trajectory history.
     //! \details Shared by UPPER and LOWER equations and inclusions, with or
     //! without external clock/parameter conditioning or a supported affine
-    //! frame. Requires a symbolic integrator and no directional continuation.
+    //! frame. Requires a symbolic integrator; directional certificates are optional.
     //! Inclusions use the prescribed bound-supplied contract and do not support
     //! native local retuning. Integration owns the numerical decisions,
     //! including the optional reconditioning plan.

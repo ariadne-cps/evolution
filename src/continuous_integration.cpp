@@ -529,7 +529,11 @@ ValidatedIntegrationStep compute_carried_equation_step(
     const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
     const Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
     const Dyadic& maximum_step, const IntegratorBase& solver) {
-    return solver.step(carried_equation_request(field, timed, parameter_count, current, previous, time, maximum_step));
+    auto step = solver.step(carried_equation_request(field, timed, parameter_count, current, previous, time, maximum_step));
+    if (std::holds_alternative<SymbolicRemainderPolicy>(solver.remainder_policy()) &&
+        step.symbolic_continuation() == nullptr)
+        throw std::logic_error("Carried equation integration lost its native symbolic continuation");
+    return step;
 }
 
 ValidatedIntegrationStep compute_coordinated_equation_step(
@@ -617,7 +621,11 @@ ValidatedIntegrationStep compute_carried_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
     const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
     const IntegratorBase& solver) {
-    return carried_inclusion_step(model, current, previous, maximum_step, solver, nullptr, nullptr);
+    auto step = carried_inclusion_step(model, current, previous, maximum_step, solver, nullptr, nullptr);
+    if (std::holds_alternative<SymbolicRemainderPolicy>(solver.remainder_policy()) &&
+        step.symbolic_continuation() == nullptr)
+        throw std::logic_error("Carried inclusion integration lost its native symbolic continuation");
+    return step;
 }
 
 ValidatedIntegrationStep compute_coordinated_inclusion_step(

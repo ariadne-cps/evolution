@@ -458,7 +458,7 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     //! Select the actual numerical backend for the current equation or inclusion mode.
     const IntegratorBase* _native_integrator(DiscreteLocation) const;
     //! Whether the selected solver requests standalone native directional continuation.
-    bool _uses_directional_continuation(DiscreteLocation) const;
+    bool _uses_carried_continuation(DiscreteLocation) const;
     //! Execute the same coordinated numerical lifecycle for equations and inclusions.
     ValidatedIntegrationStep _compute_coordinated_step(
         HybridEnclosure&, const StepSizeType& maximum_step,

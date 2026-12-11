@@ -57,7 +57,7 @@ ValidatedIntegrationStep solve_coordinated_step(
     CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
 
 /** @brief Execute an adaptive equation request on the original carried chart.
- * Retain the native endpoint, affine and directional continuation metadata
+ * Retain the native symbolic endpoint, affine and directional continuation metadata
  * without requiring a coordinated accuracy controller.
  */
 ValidatedIntegrationStep compute_carried_equation_step(
@@ -76,7 +76,7 @@ ValidatedIntegrationStep compute_coordinated_equation_step(
     CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
 
 /** @brief Standalone prescribed inclusion on the existing carried chart.
- * Retains native directional and affine evidence without a controller.
+ * Retains native symbolic, directional and affine evidence without a controller.
  */
 ValidatedIntegrationStep compute_carried_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion&, Enclosure&,

@@ -294,8 +294,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     const auto* native_integrator = _native_integrator();
     const bool affine = integrator != nullptr && native_integrator != nullptr &&
                         native_integrator->affine_preconditioning().has_value();
-    const bool directional = native_integrator != nullptr &&
-                             native_integrator->directional_continuation_enabled();
+    const bool carried = native_integrator != nullptr &&
+                         (native_integrator->directional_continuation_enabled() ||
+                          std::holds_alternative<SymbolicRemainderPolicy>(native_integrator->remainder_policy()));
 
     const auto& coordinated = configuration().coordinated_accuracy();
     // Legacy chart-changing reconditioning is never run on the coordinated
@@ -396,7 +397,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
                                                           EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
         next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
         next_controller = std::move(controller);
-    } else if (this->system().inclusion() != nullptr && directional) {
+    } else if (this->system().inclusion() != nullptr && carried) {
         auto common_step = EvolutionDetail::compute_carried_inclusion_step(
             *this->system().inclusion(), current_set, previous_carried_step.get(),
             maximum_step_size, *native_integrator);
@@ -425,9 +426,9 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         const SizeType parameter_count = _system->parameter_space().dimension();
         const FunctionType dynamic = EvolutionDetail::prepare_equation_field(
             equation_field, this->system().dimension(), this->system().has_explicit_time(), parameter_count);
-        if (directional) {
-            // A local step would discard the independently certified
-            // directional endpoint before the next request.
+        if (carried) {
+            // A local step would discard the native symbolic or directional
+            // endpoint before the next request.
             auto common_step = EvolutionDetail::compute_carried_equation_step(
                 equation_field, _system->has_explicit_time(), parameter_count, current_set,
                 previous_carried_step.get(), current_time, maximum_step_size, *native_integrator);

@@ -931,3 +931,15 @@ Compare the raw endpoint with exact zero. Retain the strict validated
 negative refined range, analytic containment, both semantics, reach and
 endpoint checks, and reset invalidation. No change to numerical code,
 tolerances, test scenario or dependencies. CI pending.
+
+## 2026-12-11 — Standalone symbolic continuation
+
+The symbolic remainder policy selects the native carried-step path in ordinary
+and hybrid evolution, even when coordinated accuracy is not configured. Both
+equations and inclusions reuse the existing carried requests and retain the
+accepted native symbolic endpoint. The coordinated controller still owns only
+its optional accuracy trials and numerical reconditioning plans. Without it,
+existing adaptive duration proposals and chart-changing reconditioning remain
+available; a replacement chart, subdivision or hybrid event invalidates the
+old continuation under the existing rules. A standalone symbolic request must
+return native symbolic evidence rather than silently fall back to a local flow.

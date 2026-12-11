@@ -302,7 +302,11 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         check_coordinated_autonomous_analytic_maps(true, false);
     }
 
-    Void check_coordinated_autonomous_analytic_maps(bool directional, bool symbolic = true) {
+    Void test_standalone_symbolic_autonomous_maps() {
+        check_coordinated_autonomous_analytic_maps(false, true, false);
+    }
+
+    Void check_coordinated_autonomous_analytic_maps(bool directional, bool symbolic = true, bool coordinated = true) {
         RealVariable x("x"), y("y"), output("output");
         OrdinaryDifferentialAlgebraicEquation equation(
             List<DottedRealAssignment>{dot(x) = 1, dot(y) = x},
@@ -327,11 +331,12 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             evolver.configuration().set_maximum_step_size(0.0625);
             const FloatDP budget(0x1p-19_x, dp);
             const std::vector<FloatDP> targets{budget, budget};
-            evolver.configuration().set_coordinated_accuracy(
-                CoordinatedAccuracyConfiguration{
-                    CoordinatedAccuracyTargets{targets, targets},
-                    2u, false, std::nullopt
-            });
+            if (coordinated)
+                evolver.configuration().set_coordinated_accuracy(
+                    CoordinatedAccuracyConfiguration{
+                        CoordinatedAccuracyTargets{targets, targets},
+                        2u, false, std::nullopt
+                });
             auto initial = evolver.enclosure(ExactBoxType({
                 {-0.125_x, 0.125_x},
                 {       0,       0}
@@ -849,6 +854,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_equation_carried_requests);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_continuation);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_autonomous_analytic_maps);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_standalone_symbolic_autonomous_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_coordinated_autonomous_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_interval_coordinated_autonomous_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_conditioned_maps);

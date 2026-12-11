@@ -715,3 +715,37 @@ binary64 value written exactly as -0x1.80000000dbe70p-1_x. The effective
 threshold is -0.75 minus approximately 1.000000082740371e-10, preserving
 the intended tolerance to binary64 rounding. No production code, test
 scenario, inequality, dependency or format changes. Functional CI required.
+
+
+## 2026-12-11 — Activity 18: coordinated hybrid inclusion continuation
+
+The exact e1b3fcd baseline passed all five functional workflows. Issue
+#19 is closed. Extend the existing hybrid inclusion path to use the same
+prescribed coordinated inclusion request and reconditioning executor as
+ordinary continuous evolution. Validate the actual selected solver for
+each mode, not the equation solver; retain the explicit rejection of
+directional continuation and inclusion local retuning. Accept a fully
+configured SelectedParametricMultifunctionIntegrator independently of the
+equation solver, just as for first-order Taylor. No default changes.
+
+Fork accepted controller history through the shared hybrid helper. Apply
+the actual prepared source chart and the native parameter-coordinate
+reach/endpoint bridge, preserving each slab's independent input suffix.
+Reuse the existing inclusion whole-tube event publication for both
+semantics, not equation crossing or equation suffix abstraction. Keep
+native history only on a single certified uninterrupted full endpoint
+strictly before the horizon, with no added filtering constraints or
+contracted chart, and an exact match to the independent native endpoint
+domain (which may grow with input axes). Resets and other checkpoints
+restart. No change to existing noncoordinated dispatch, event policy,
+or inclusion first-contact capabilities.
+
+Add a targeted regression for the newly introduced ordinary full-step
+hybrid continuation using first- and high-order inclusion backends,
+UPPER and LOWER, native history ownership and growing endpoint charts,
+analytic bounds and terminal clock/dwell. Further mixed-mode, guarded,
+conditioned and multipatch inclusion behavior remains to be validated
+as part of Activity 18. General coverage work is delegated to Mistral;
+only regressions associated with newly implemented behavior are added
+here. No local build, apply-format, dependency updates or benchmarks.
+Functional CI must qualify this increment.

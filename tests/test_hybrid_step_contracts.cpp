@@ -36,11 +36,14 @@
 #include "function/taylor_model.hpp"
 #include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
+#include "integration/multifunction_integrator.hpp"
+#include "integration/selected_inclusion_integrator.hpp"
 #include "integration/validated_integration_request.hpp"
 #include "integration/validated_integration_step.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/test_runner.hpp"
 #include "system/hybrid_automata.hpp"
+#include "system/odai.hpp"
 
 #include "ariadne-testing.hpp"
 #include "equation-solving/interval_newton_method.hpp"
@@ -698,6 +701,70 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                         ARIADNE_TESTING_PROVE(refines(residual, FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp)));
                     }
                 }
+            }
+        }
+    }
+
+    void test_coordinated_inclusion_full_steps() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x"), u("u");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, OrdinaryDifferentialAlgebraicInclusion(
+            {dot(x) = u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        TaylorMultifunctionIntegrator first_order;
+        TaylorSeriesIntegrator base(step_maximum_error = 1e-8, order = 8);
+        SelectedParametricMultifunctionIntegrator high_order(base, ZeroApproximation(), ConstantApproximation());
+        const std::vector<FloatDP> targets{FloatDP(0x1p-16_x, dp)};
+        const HybridTerminationCriterion termination(HybridTime(0.09375_x, 1));
+        for (auto* solver: {static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
+            solver->set_function_factory(factory);
+            solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            StepProbe evolver(system, factory);
+            if (solver == &first_order)
+                evolver.set_integrator(first_order);
+            else
+                evolver.set_integrator(high_order);
+            evolver.configuration().set_maximum_step_size(0.03125);
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_coordinated_accuracy(
+                CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+            for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+                const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{-0.125_x, 0.125_x}})));
+                const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+                const auto first = evolver._process_working_set(root, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+                const auto& checkpoint = first.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(checkpoint.previous_carried_step != nullptr && checkpoint.controller != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), checkpoint.previous_carried_step->evolve_model().domain());
+                ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.number_of_parameters(), solver == &first_order ? 1u : 2u);
+                const auto first_report = checkpoint.controller->last_attempt_summary();
+                ARIADNE_TESTING_PROVE(first_report.accepted);
+                const auto second = evolver._process_working_set(checkpoint, termination, semantics, {});
+                ARIADNE_TESTING_REQUIRE(second.successors.size() == 1u);
+                const auto& next = second.successors.front().work;
+                ARIADNE_TESTING_REQUIRE(next.previous_carried_step != nullptr && next.controller != nullptr);
+                ARIADNE_TESTING_PROVE(next.controller != checkpoint.controller);
+                ARIADNE_TESTING_EXPECT_EQUAL(next.enclosure.parameter_domain(), next.previous_carried_step->evolve_model().domain());
+                ARIADNE_TESTING_EXPECT_EQUAL(next.enclosure.number_of_parameters(), solver == &first_order ? 1u : 3u);
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(next.enclosure.time_range()), ExactIntervalType(0.0625_x, 0.0625_x)));
+                const auto unchanged = checkpoint.controller->last_attempt_summary();
+                ARIADNE_TESTING_PROVE(unchanged.accepted);
+                const auto last = evolver._process_working_set(next, termination, semantics, {});
+                ARIADNE_TESTING_PROVE(last.successors.empty());
+                SizeType finals = 0u;
+                for (const auto& contribution: last.contributions) {
+                    if (contribution.kind != HybridEvolutionSetKind::FINAL)
+                        continue;
+                    ++finals;
+                    const auto& final = contribution.enclosure;
+                    ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.13671875_x, 0.13671875_x}}), cast_exact_box(final.state_bounding_box())));
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.09375_x, 0.09375_x)));
+                    ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.dwell_time_range()), ExactIntervalType(0.09375_x, 0.09375_x)));
+                }
+                ARIADNE_TESTING_EXPECT_EQUAL(finals, 1u);
             }
         }
     }
@@ -1995,6 +2062,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_split_keeps_primary_and_additional_branch_order);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_full_steps_use_independent_endpoint_and_keep_hybrid_metadata);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_equation_full_and_shortened_steps);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_inclusion_full_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);

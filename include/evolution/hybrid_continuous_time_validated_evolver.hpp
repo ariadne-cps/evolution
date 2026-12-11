@@ -59,6 +59,7 @@ using LockGuard = std::lock_guard<T>;
 
 /** @brief IntegratorInterface represents hybrid evolution strategies, transitions and timing. */
 class IntegratorInterface;
+class IntegratorBase;
 class ValidatedIntegrationStep;
 class SingleFlowIntegratorBase;
 class InputApproximation;
@@ -167,6 +168,8 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     Void set_integrator(const IntegratorInterface& integrator);
     //! \brief Select one reach and one endpoint method for inclusion modes.
     Void set_integrator(const SingleFlowIntegratorBase&, const InputApproximation& reach, const InputApproximation& evolve);
+    //! \brief Select a fully configured high-order inclusion solver, retaining the equation solver.
+    Void set_integrator(const SelectedParametricMultifunctionIntegrator&);
     //! \brief Select first-order Taylor certificates for inclusion modes.
     //! \details Both UPPER and LOWER use the same physical integration.
     //! In LOWER, the outer tube encloses the continuation of a reached subset
@@ -452,12 +455,16 @@ class HybridContinuousTimeEvolverBase<ValidatedTag>
     /** @brief Perform the specified evolution operation. */
     Void _create(const SystemType& system, const FunctionFactoryType& factory);
     Void _validate_mode(DiscreteLocation, Semantics) const;
+    //! Select the actual numerical backend for the current equation or inclusion mode.
+    const IntegratorBase* _native_integrator(DiscreteLocation) const;
     //! Evolve an inclusion with the shared validated map. LOWER supports
     //! structured whole-source flow in event-free/PERMISSIVE-only modes;
     //! no outer-only jump candidates are published as LOWER witnesses.
     Void _evolve_inclusion(const HybridEnclosure&, const Real& final_time,
                            Semantics semantics, HybridEvolutionStepResult&,
-                           std::optional<AdaptiveStepProposal>) const;
+                           std::optional<AdaptiveStepProposal>,
+                           const std::shared_ptr<const ValidatedIntegrationStep>& previous = {},
+                           const std::shared_ptr<const CoordinatedIntegrationController>& accepted = {}) const;
     std::shared_ptr<IntegratorInterface> _integrator_ptr;
     std::shared_ptr<const SelectedParametricMultifunctionIntegrator> _inclusion_integrator_ptr;
     std::shared_ptr<const TaylorMultifunctionIntegrator> _taylor_inclusion_integrator_ptr;
@@ -642,8 +649,8 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     Bool enable_adaptive_step_proposal() const { return _enable_adaptive_step_proposal; }
     Void set_enable_adaptive_step_proposal(Bool value) { _enable_adaptive_step_proposal = value; }
 
-    //! \brief Opt-in shared numerical controller for structured single-slab equations.
-    //! \details No directional continuation or inclusion modes; unsupported configurations fail explicitly.
+    //! \brief Opt-in shared numerical controller for structured equations and prescribed inclusion steps.
+    //! \details No directional continuation or native local retuning of inclusions; unsupported configurations fail explicitly.
     const std::optional<CoordinatedAccuracyConfiguration>& coordinated_accuracy() const { return _coordinated_accuracy; }
     Void set_coordinated_accuracy(const CoordinatedAccuracyConfiguration& settings) { _coordinated_accuracy = settings; }
     Void clear_coordinated_accuracy() { _coordinated_accuracy.reset(); }

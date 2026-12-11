@@ -844,3 +844,31 @@ coverage campaign or apply-format. The standalone equation increment
 is in CI at preparation time. This Evolution increment requires functional
 CI; standalone inclusion support and consumption of directional evidence
 by enclosures remain separate tasks.
+
+## 2026-12-11 — Adopt completed Integration and native inclusion continuation
+
+Integration 7361ddb passed all five functional workflows. Adopt the
+maintainer-formatted b8ab912 at the maintainer's request; its exact-SHA
+functional CI is in progress and Format still fails at preparation.
+It pins qualified Function 4ab783e (six green workflows).
+Evolution e3b0a5f passed its five functional workflows. Do not modify
+Function or Integration. Remove the obsolete symbolic-only controller
+restriction in continuous and hybrid evolution; validate the symbolic
+continuation only when the requested policy is symbolic. Prepare the
+inclusion's physical bound from the actual native policy, retaining
+symbolic perturbation domains or interval ranges as appropriate. Reuse
+one carried inclusion request preparation for both standalone directional
+and coordinated dispatch. The same selected solver, borrowed field and
+prescribed bound are used in both orbit semantics. No extra controller
+on standalone paths. Preserve native history on unfiltered full endpoints,
+including independent input suffixes. Structural checkpoints still restart;
+legacy noncoordinated reconditioning and adaptive proposals remain intact.
+
+Extend the existing analytic equation and correlated inclusion regressions
+and hybrid full-step consumer to native interval control and standalone
+directional inclusion for both methods, both semantics and appropriate
+affine modes. First-order interval retains independent velocity axes;
+symbolic abstracts them. Existing symbolic cases remain. No event policy
+change or new defaults. Next remaining functional objective is actual
+use of directional evidence in enclosure/guard refinement, not another
+Integration refactoring. No apply-format or coverage campaign; CI pending.

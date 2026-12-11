@@ -170,9 +170,6 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
         if (this->system().inclusion() != nullptr && settings->local) {
             throw std::invalid_argument("Coordinated inclusions require prescribed steps without native local retuning");
         }
-        if (!std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy())) {
-            throw std::invalid_argument("Coordinated continuous evolution requires a supported symbolic integrator");
-        }
         // Validate numerical settings even for a zero-duration orbit, without
         // storing mutable history on the evolver or its configuration.
         (void)CoordinatedIntegrationController(*settings);
@@ -297,7 +294,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     const auto* native_integrator = _native_integrator();
     const bool affine = integrator != nullptr && native_integrator != nullptr &&
                         native_integrator->affine_preconditioning().has_value();
-    const bool directional = integrator != nullptr && native_integrator != nullptr &&
+    const bool directional = native_integrator != nullptr &&
                              native_integrator->directional_continuation_enabled();
 
     const auto& coordinated = configuration().coordinated_accuracy();
@@ -388,7 +385,8 @@ Void ContinuousTimeEvolver<ValidatedTag>::
                 previous_carried_step.get(), current_time, maximum_step_size,
                 *native_integrator, *controller, reconditioning);
         }();
-        if (common_step.symbolic_continuation() == nullptr)
+        if (std::holds_alternative<SymbolicRemainderPolicy>(native_integrator->remainder_policy()) &&
+            common_step.symbolic_continuation() == nullptr)
             throw std::logic_error("Coordinated integration lost its native symbolic continuation");
         step_size = common_step.time_step();
         // Both equations and inclusions return carried maps, never compose
@@ -398,6 +396,14 @@ Void ContinuousTimeEvolver<ValidatedTag>::
                                                           EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
         next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
         next_controller = std::move(controller);
+    } else if (this->system().inclusion() != nullptr && directional) {
+        auto common_step = EvolutionDetail::compute_carried_inclusion_step(
+            *this->system().inclusion(), current_set, previous_carried_step.get(),
+            maximum_step_size, *native_integrator);
+        step_size = common_step.time_step();
+        applied = EvolutionDetail::apply_integration_step(current_set, common_step,
+                                                          EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
+        next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
     } else if (this->system().inclusion() != nullptr) {
         const auto parameters = current_set.constant_parameter_function(this->system().parameter_space().dimension());
         const auto& model = *this->system().inclusion();

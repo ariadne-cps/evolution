@@ -466,7 +466,16 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         check_coordinated_inclusion_continuations(true);
     }
 
-    Void check_coordinated_inclusion_continuations(bool directional) {
+    Void test_interval_coordinated_inclusion_continuations() {
+        check_coordinated_inclusion_continuations(true, false);
+    }
+
+    Void test_standalone_directional_inclusion_continuations() {
+        check_coordinated_inclusion_continuations(true, true, false);
+        check_coordinated_inclusion_continuations(true, false, false);
+    }
+
+    Void check_coordinated_inclusion_continuations(bool directional, bool symbolic = true, bool coordinated = true) {
         // Same carried chart, clock and physical parameter correlation for
         // both numerical methods, both semantics and supported affine modes.
         RealVariable x("x"), t("t"), p("p"), u("u");
@@ -485,7 +494,10 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
             CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt};
         for (auto* solver: {static_cast<IntegratorBase*>(&first_order), static_cast<IntegratorBase*>(&high_order)}) {
             solver->set_function_factory(factory);
-            solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            if (symbolic)
+                solver->set_remainder_policy(SymbolicRemainderPolicy(32u));
+            else
+                solver->set_remainder_policy(IntervalRemainderPolicy{});
             if (directional)
                 solver->set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
             for (const bool affine: {false, true}) {
@@ -497,7 +509,8 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                                    ? ContinuousTimeEvolver<ValidatedTag>(system, first_order)
                                    : ContinuousTimeEvolver<ValidatedTag>(system, high_order);
                 evolver.configuration().set_maximum_step_size(0.03125);
-                evolver.configuration().set_coordinated_accuracy(settings);
+                if (coordinated)
+                    evolver.configuration().set_coordinated_accuracy(settings);
                 auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}}));
                 const auto domain = initial.parameter_domain();
                 const auto coordinate = factory.create_coordinate(domain, 0u);
@@ -506,6 +519,8 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                 parameters.set(0u, Real(1) - coordinate);
                 initial.bind_constant_parameters(RealSpace({p}), ExactBoxType({{0.875_x, 1.125_x}}), parameters);
                 for (const bool reconditioning: {false, true}) {
+                    if (reconditioning && !coordinated)
+                        continue; // standalone legacy reconditioning has a separate checkpoint contract
                     evolver.configuration().set_enable_reconditioning(reconditioning);
                     evolver.configuration().set_maximum_spacial_error(0.001953125);
                     for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
@@ -518,7 +533,7 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                         ARIADNE_TESTING_EXPECT_EQUAL(final.constant_parameter_space(), RealSpace({p}));
                         ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
                         if (!reconditioning)
-                            ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), solver == &first_order ? 1u : 3u);
+                            ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), symbolic && solver == &first_order ? 1u : 3u);
                         Vector<FloatDPBounds> sample(final.number_of_parameters(), FloatDPBounds(0u, dp));
                         sample[0u] = FloatDPBounds(0.125_x, dp);
                         const auto clock = final.time_function()(sample);
@@ -616,6 +631,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_pointwise_interval_field_and_domain_rejection);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_coordinated_inclusion_continuations);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_directional_coordinated_inclusion_continuations);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_interval_coordinated_inclusion_continuations);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_standalone_directional_inclusion_continuations);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_owned_components_and_configuration);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_interval_bound_covers_the_selected_numerical_field);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

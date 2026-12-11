@@ -75,6 +75,14 @@ ValidatedIntegrationStep compute_coordinated_equation_step(
     const Dyadic& maximum_step, const IntegratorBase&,
     CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
 
+/** @brief Standalone prescribed inclusion on the existing carried chart.
+ * Retains native directional and affine evidence without a controller.
+ */
+ValidatedIntegrationStep compute_carried_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion&, Enclosure&,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase&);
+
 /** @brief Construct and certify a prescribed inclusion request on the carried chart.
  *  Keeps the borrowed field alive through numerical dispatch. Only preparation
  *  of the field and certified bound differs from the equation request.

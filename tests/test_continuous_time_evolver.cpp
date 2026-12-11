@@ -291,7 +291,11 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         check_coordinated_autonomous_analytic_maps(true);
     }
 
-    Void check_coordinated_autonomous_analytic_maps(bool directional) {
+    Void test_interval_coordinated_autonomous_maps() {
+        check_coordinated_autonomous_analytic_maps(true, false);
+    }
+
+    Void check_coordinated_autonomous_analytic_maps(bool directional, bool symbolic = true) {
         RealVariable x("x"), y("y"), output("output");
         OrdinaryDifferentialAlgebraicEquation equation(
             List<DottedRealAssignment>{dot(x) = 1, dot(y) = x},
@@ -303,7 +307,10 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             const Sweeper<FloatDP> carried = GradedPolicySweeper<FloatDP>(
                 dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
             integrator.set_function_factory(ValidatedFunctionPatchFactory(make_taylor_function_patch_factory(carried)));
-            integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
+            if (symbolic)
+                integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
+            else
+                integrator.set_remainder_policy(IntervalRemainderPolicy{});
             if (directional)
                 integrator.set_directional_directions(Matrix<FloatDPBounds>(1u, 2u, FloatDPBounds(1u, dp)));
             if (strategy)
@@ -822,6 +829,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_continuation);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_autonomous_analytic_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_coordinated_autonomous_maps);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_interval_coordinated_autonomous_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_conditioned_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_single_trajectory);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_failure);

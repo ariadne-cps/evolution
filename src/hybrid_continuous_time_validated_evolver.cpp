@@ -371,9 +371,7 @@ const IntegratorBase* HybridContinuousTimeEvolverBase<ValidatedTag>::_native_int
     return dynamic_cast<const IntegratorBase*>(_integrator_ptr.get());
 }
 
-bool HybridContinuousTimeEvolverBase<ValidatedTag>::_uses_directional_equation(DiscreteLocation location) const {
-    if (this->system().inclusion(location) != nullptr)
-        return false;
+bool HybridContinuousTimeEvolverBase<ValidatedTag>::_uses_directional_continuation(DiscreteLocation location) const {
     const auto* native = _native_integrator(location);
     return native != nullptr && native->directional_continuation_enabled();
 }
@@ -402,7 +400,8 @@ ValidatedIntegrationStep HybridContinuousTimeEvolverBase<ValidatedTag>::_compute
             EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension(),
             continuous, previous.get(), StepSizeType(0u), maximum_step, native, *trial, policy ? &*policy : nullptr);
     }();
-    if (step.symbolic_continuation() == nullptr)
+    if (std::holds_alternative<SymbolicRemainderPolicy>(native.remainder_policy()) &&
+        step.symbolic_continuation() == nullptr)
         throw std::logic_error("Coordinated hybrid integration lost its native symbolic continuation");
     source.replace_continuous_set(continuous);
     controller = std::move(trial);
@@ -412,9 +411,8 @@ ValidatedIntegrationStep HybridContinuousTimeEvolverBase<ValidatedTag>::_compute
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::_validate_mode(DiscreteLocation location, Semantics semantics) const {
     if (const auto& settings = configuration().coordinated_accuracy()) {
         const auto* native = _native_integrator(location);
-        if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) || native == nullptr ||
-            !std::holds_alternative<SymbolicRemainderPolicy>(native->remainder_policy()))
-            throw std::invalid_argument("Coordinated hybrid evolution requires a supported symbolic integrator");
+        if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) || native == nullptr)
+            throw std::invalid_argument("Coordinated hybrid evolution requires a supported validated integrator");
         if (this->system().inclusion(location) != nullptr && settings->local)
             throw std::invalid_argument("Coordinated hybrid inclusions require prescribed steps without native local retuning");
         (void)CoordinatedIntegrationController(*settings);
@@ -894,7 +892,7 @@ HybridEvolutionStepResult HybridContinuousTimeEvolverBase<ValidatedTag>::
             break;
         case HybridEvolutionPhase::EVOLVE_CONTINUOUSLY:
             this->_log_summary(working_set.enclosure, statistics);
-            if (configuration().coordinated_accuracy() || _uses_directional_equation(working_set.enclosure.location()))
+            if (configuration().coordinated_accuracy() || _uses_directional_continuation(working_set.enclosure.location()))
                 this->_evolution_step_impl(working_set.enclosure, termination.maximum_time(), semantics, result,
                                            working_set.step_history, working_set.previous_carried_step, working_set.controller);
             else
@@ -1014,7 +1012,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
         this->_evolve_inclusion(starting_set, final_time, semantics, result, std::move(step_history), previous, accepted);
         return;
     }
-    const bool directional = _uses_directional_equation(location);
+    const bool directional = _uses_directional_continuation(location);
     const bool native_carried = static_cast<bool>(coordinated) || directional;
     const auto dimension = starting_set.state_dimension();
     const auto parameter_count = EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension();
@@ -1251,6 +1249,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     const std::shared_ptr<const CoordinatedIntegrationController>& accepted) const {
     const auto& inclusion = *this->system().inclusion(initial.location());
     const auto& coordinated = configuration().coordinated_accuracy();
+    const bool directional = _uses_directional_continuation(initial.location());
+    const bool native_carried = static_cast<bool>(coordinated) || directional;
     HybridEnclosure starting_set = initial;
     // Both semantics use the same inclusion field and structured
     // numerical map. UPPER may additionally construct outer jump
@@ -1269,6 +1269,14 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     const auto numerical = [&]() -> EvolutionDetail::AnchoredIntegrationStep {
         if (coordinated) {
             auto step = this->_compute_coordinated_step(starting_set, maximum_step, previous, accepted, controller);
+            return {std::move(step), this->function_factory().create_identity(starting_set.parameter_domain())};
+        }
+        if (directional) {
+            if (accepted)
+                throw std::logic_error("Standalone directional continuation cannot inherit a coordinated controller");
+            auto continuous = starting_set.continuous_set();
+            auto step = EvolutionDetail::compute_carried_inclusion_step(
+                inclusion, continuous, previous.get(), maximum_step, *_native_integrator(initial.location()));
             return {std::move(step), this->function_factory().create_identity(starting_set.parameter_domain())};
         }
         const auto& source = starting_set.continuous_set();
@@ -1291,7 +1299,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
     const auto& source = starting_set.continuous_set();
     // Fresh inclusion input axes remain on their respective reach and
     // independent endpoint charts. Never use the equation suffix abstraction.
-    const auto applied = coordinated
+    const auto applied = native_carried
         ? EvolutionDetail::apply_integration_step(source, step, EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics)
         : EvolutionDetail::apply_integration_step(source, step, numerical.arguments, semantics);
     const double processed_time = std::min(step.time_step().get_d(), remaining.get_d());
@@ -1304,7 +1312,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
         result = EvolutionDetail::publish_outer_step(
             starting_set, applied, transitions, final_time, processed_time);
     }
-    if (coordinated) {
+    if (native_carried) {
         // Only a single, uninterrupted, unfiltered full endpoint can
         // inherit the numerical continuation. Its chart may have grown
         // with fresh input axes; compare with the independent native endpoint,
@@ -1322,9 +1330,9 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(
                 successor.work.controller = controller;
             }
         }
-    } else {
-        carry_step_history(result, std::move(step_history), configured_step, maximum_step, step.time_step());
     }
+    if (!coordinated)
+        carry_step_history(result, std::move(step_history), configured_step, maximum_step, step.time_step());
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::

@@ -497,18 +497,28 @@ ValidatedIntegrationStep compute_coordinated_equation_step(
     return solve_coordinated_step(current, solver, request, controller, policy);
 }
 
-ValidatedIntegrationStep compute_coordinated_inclusion_step(
+namespace {
+ValidatedIntegrationStep carried_inclusion_step(
     const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
     const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
-    const IntegratorBase& solver, CoordinatedIntegrationController& controller,
+    const IntegratorBase& solver, CoordinatedIntegrationController* controller,
     const AdaptiveReconditioningPolicy* policy) {
-    const auto remainder = std::get<SymbolicRemainderPolicy>(solver.remainder_policy());
+    const auto remainder = solver.remainder_policy();
+    const auto* symbolic = std::get_if<SymbolicRemainderPolicy>(&remainder);
     const auto parameters = current.constant_parameter_function(model.parameter_space().dimension());
     const auto clock = current.time_function();
-    const auto origin = symbolic_domain(join(clock, parameters), SymbolicRemainderPolicy(0u));
-    const auto initial = previous != nullptr && previous->symbolic_continuation() != nullptr
-                             ? symbolic_flow_domain(previous->symbolic_continuation()->evolve_model())
-                             : symbolic_domain(current.state_function(), remainder);
+    const auto conditioning = join(clock, parameters);
+    const auto origin = symbolic != nullptr
+                            ? symbolic_domain(conditioning, SymbolicRemainderPolicy(0u))
+                            : cast_exact_box(UpperBoxType(conditioning.range()));
+    const auto initial = [&]() {
+        if (symbolic != nullptr) {
+            if (previous != nullptr && previous->symbolic_continuation() != nullptr)
+                return symbolic_flow_domain(previous->symbolic_continuation()->evolve_model());
+            return symbolic_domain(current.state_function(), *symbolic);
+        }
+        return cast_exact_box(UpperBoxType(current.state_function().range()));
+    }();
     const auto parameter_domain = ExactBoxType(project(origin, range(1u, origin.dimension())));
     const auto time_domain = [&](const StepSizeType& h) {
         return cast_exact_interval(UpperIntervalType(origin[0u]) + UpperIntervalType(0u, h));
@@ -522,7 +532,9 @@ ValidatedIntegrationStep compute_coordinated_inclusion_step(
                                        clock, parameters, bounded.first, bounded.second)
                                  : ValidatedIntegrationRequest::with_conditioning(std::cref(field), current.state_function(),
                                        clock, parameters, bounded.first, bounded.second);
-        return solve_coordinated_step(current, solver, request, controller, policy);
+        return controller != nullptr
+                   ? solve_coordinated_step(current, solver, request, *controller, policy)
+                   : solver.step(request);
     };
     if (!model.has_input_function()) {
         const ValidatedIntervalTaylorBoxMultifunctionDP field(model.interval_taylor_multifunction());
@@ -554,6 +566,22 @@ ValidatedIntegrationStep compute_coordinated_inclusion_step(
     const ValidatedTimedInputFieldBoxAdapterDP adapter(field, field_domain,
         time_domain(bounded.first), parameter_domain, model.inputs());
     return solve(adapter, bounded);
+}
+} // namespace
+
+ValidatedIntegrationStep compute_carried_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase& solver) {
+    return carried_inclusion_step(model, current, previous, maximum_step, solver, nullptr, nullptr);
+}
+
+ValidatedIntegrationStep compute_coordinated_inclusion_step(
+    const OrdinaryDifferentialAlgebraicInclusion& model, Enclosure& current,
+    const ValidatedIntegrationStep* previous, const Dyadic& maximum_step,
+    const IntegratorBase& solver, CoordinatedIntegrationController& controller,
+    const AdaptiveReconditioningPolicy* policy) {
+    return carried_inclusion_step(model, current, previous, maximum_step, solver, &controller, policy);
 }
 
 AnchoredIntegrationStep compute_clocked_equation_step(const EffectiveVectorMultivariateFunction& field,

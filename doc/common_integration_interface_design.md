@@ -797,3 +797,25 @@ reference to a member of the temporary report. Store the three reports
 in named const locals before proving their accepted flags, as in the
 other controller regressions. All scenarios and assertions remain
 unchanged; no production, tolerance or dependency changes. CI pending.
+
+
+### 2026-12-11 — Standalone directional equation continuation in Evolution
+
+Evolution 8a2d38e passes all five functional workflows. Adopt carried
+requests for explicitly configured directional equations, ordinary and
+hybrid, without enabling coordinated accuracy. Share request construction
+with the coordinated adapter, including correlated clock and parameter
+maps. Retain the native result on ordinary continuations and unchanged
+full hybrid checkpoints, using the existing carried geometric consumer.
+Directional certificates remain optional native evidence, not state axes.
+No change to event policies, default paths or legacy adaptive duration
+proposals. Structural checkpoints restart history. UPPER and LOWER use
+the identical numerical dispatch and native-history rules.
+
+Two targeted regressions observe carried ordinary requests and native
+hybrid directional rows, clock metadata and shortened terminal steps in
+both semantics. Directional inclusion adoption and use of certificates
+for enclosure or guard refinement remain separate work. The combined
+directional/controller configuration remains unsupported in Integration.
+No local compilation, coverage campaign, apply-format or dependencies.
+Functional CI must qualify this increment.

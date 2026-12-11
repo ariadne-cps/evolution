@@ -462,24 +462,38 @@ ValidatedIntegrationStep solve_coordinated_step(
     return std::move(*accepted.step);
 }
 
+namespace {
+ValidatedIntegrationRequest carried_equation_request(
+    const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
+    const Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step) {
+    if (timed || parameter_count != 0u) {
+        const auto parameters = current.constant_parameter_function(parameter_count);
+        return previous
+                   ? ValidatedIntegrationRequest::with_conditioning(field, *previous,
+                         current.time_function(), parameters, suggest(maximum_step))
+                   : ValidatedIntegrationRequest::with_conditioning(field, current.state_function(),
+                         current.time_function(), parameters, suggest(maximum_step));
+    }
+    return previous
+               ? ValidatedIntegrationRequest(field, *previous, suggest(maximum_step))
+               : ValidatedIntegrationRequest(field, current.state_function(), suggest(maximum_step), time);
+}
+} // namespace
+
+ValidatedIntegrationStep compute_carried_equation_step(
+    const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
+    const Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase& solver) {
+    return solver.step(carried_equation_request(field, timed, parameter_count, current, previous, time, maximum_step));
+}
+
 ValidatedIntegrationStep compute_coordinated_equation_step(
     const EffectiveVectorMultivariateFunction& field, bool timed, SizeType parameter_count,
     Enclosure& current, const ValidatedIntegrationStep* previous, const Dyadic& time,
     const Dyadic& maximum_step, const IntegratorBase& solver,
     CoordinatedIntegrationController& controller, const AdaptiveReconditioningPolicy* policy) {
-    const auto request = [&]() {
-        if (timed || parameter_count != 0u) {
-            const auto parameters = current.constant_parameter_function(parameter_count);
-            return previous
-                       ? ValidatedIntegrationRequest::with_conditioning(field, *previous,
-                             current.time_function(), parameters, suggest(maximum_step))
-                       : ValidatedIntegrationRequest::with_conditioning(field, current.state_function(),
-                             current.time_function(), parameters, suggest(maximum_step));
-        }
-        return previous
-                   ? ValidatedIntegrationRequest(field, *previous, suggest(maximum_step))
-                   : ValidatedIntegrationRequest(field, current.state_function(), suggest(maximum_step), time);
-    }();
+    const auto request = carried_equation_request(field, timed, parameter_count, current, previous, time, maximum_step);
     return solve_coordinated_step(current, solver, request, controller, policy);
 }
 

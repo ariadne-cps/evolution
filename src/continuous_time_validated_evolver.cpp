@@ -298,6 +298,8 @@ Void ContinuousTimeEvolver<ValidatedTag>::
     const auto* native_integrator = _native_integrator();
     const bool affine = integrator != nullptr && native_integrator != nullptr &&
                         native_integrator->affine_preconditioning().has_value();
+    const bool directional = integrator != nullptr && native_integrator != nullptr &&
+                             native_integrator->directional_continuation_enabled();
 
     const auto& coordinated = configuration().coordinated_accuracy();
     // Legacy chart-changing reconditioning is never run on the coordinated
@@ -418,7 +420,17 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         const SizeType parameter_count = _system->parameter_space().dimension();
         const FunctionType dynamic = EvolutionDetail::prepare_equation_field(
             equation_field, this->system().dimension(), this->system().has_explicit_time(), parameter_count);
-        if (_system->has_explicit_time()) {
+        if (directional) {
+            // A local step would discard the independently certified
+            // directional endpoint before the next request.
+            auto common_step = EvolutionDetail::compute_carried_equation_step(
+                equation_field, _system->has_explicit_time(), parameter_count, current_set,
+                previous_carried_step.get(), current_time, maximum_step_size, *native_integrator);
+            step_size = common_step.time_step();
+            applied = EvolutionDetail::apply_integration_step(current_set, common_step,
+                                                              EvolutionDetail::IntegrationStepCoordinates::PARAMETERS, semantics);
+            next_carried_step = std::make_shared<ValidatedIntegrationStep>(std::move(common_step));
+        } else if (_system->has_explicit_time()) {
             const auto parameters = current_set.constant_parameter_function(parameter_count);
             const auto numerical = EvolutionDetail::compute_clocked_equation_step(dynamic, current_set, parameters, maximum_step_size, *integrator);
             step_size = numerical.step.time_step();

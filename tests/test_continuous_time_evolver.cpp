@@ -126,6 +126,42 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         }
     }
 
+    Void test_directional_equation_carried_requests() {
+        class DirectionalIntegrator : public TaylorSeriesIntegrator {
+          public:
+            using TaylorSeriesIntegrator::TaylorSeriesIntegrator;
+            std::shared_ptr<std::vector<StepSizeType>> starts = std::make_shared<std::vector<StepSizeType>>();
+            std::shared_ptr<std::vector<int>> carried = std::make_shared<std::vector<int>>();
+            DirectionalIntegrator* clone() const override { return new DirectionalIntegrator(*this); }
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
+                starts->push_back(request.initial_time());
+                carried->push_back(request.has_initial_mapping() ? 1 : 0);
+                return TaylorSeriesIntegrator::_unconditioned_step(request);
+            }
+        };
+        const RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        DirectionalIntegrator solver(step_maximum_error = 1e-8, order = 8);
+        solver.set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, solver);
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            solver.starts->clear();
+            solver.carried->clear();
+            const auto result = evolver.orbit(RealVariablesBox({Real(0) <= x <= Real(0.125_x)}), Real(0.3125_x), semantics);
+            ARIADNE_TESTING_REQUIRE(solver.starts->size() == 3u && solver.carried->size() == 3u);
+            for (SizeType i = 0u; i != 3u; ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL(solver.starts->at(i), StepSizeType(0.125_x) * i);
+                ARIADNE_TESTING_EXPECT_EQUAL(solver.carried->at(i), 1);
+            }
+            ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
+            const auto& final = result.final()[0u];
+            ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.3125_x, 0.4375_x}}), cast_exact_box(final.euclidean_set().bounding_box())));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_function().range()), ExactIntervalType(0.3125_x, 0.3125_x)));
+        }
+    }
+
     Void test_coordinated_continuation() {
         // The known local radius forces a real controller retry, not an
         // artificial change to the expected orbit or to its duration cap.
@@ -772,6 +808,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_equation_carried_requests);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_continuation);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_autonomous_analytic_maps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_coordinated_conditioned_maps);

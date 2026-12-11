@@ -769,6 +769,54 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         }
     }
 
+    void test_directional_equation_native_history() {
+        const DiscreteLocation q(1);
+        const RealVariable x("x");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1});
+        TaylorSeriesIntegrator solver(step_maximum_error = 1e-8, order = 8);
+        solver.set_directional_directions(Matrix<FloatDPBounds>(1u, 1u, FloatDPBounds(1u, dp)));
+        StepProbe evolver(system, solver.function_factory());
+        evolver.set_integrator(solver);
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        const HybridTerminationCriterion termination(HybridTime(0.3125_x, 1));
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x}), ExactBoxType({{0, 0.125_x}})));
+            const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+            const auto first = evolver._process_working_set(root, termination, semantics, {});
+            ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+            const auto& checkpoint = first.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(checkpoint.previous_carried_step != nullptr);
+            ARIADNE_TESTING_PROVE(!checkpoint.controller);
+            const auto& rows = checkpoint.previous_carried_step->directional_continuations();
+            ARIADNE_TESTING_REQUIRE(rows.size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(rows.front().evolve_model.domain(), checkpoint.enclosure.parameter_domain());
+            const auto second = evolver._process_working_set(checkpoint, termination, semantics, {});
+            ARIADNE_TESTING_REQUIRE(second.successors.size() == 1u);
+            const auto& next = second.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(next.previous_carried_step != nullptr);
+            ARIADNE_TESTING_PROVE(!next.controller);
+            ARIADNE_TESTING_EXPECT_EQUAL(next.previous_carried_step->initial_time(), checkpoint.previous_carried_step->final_time());
+            const auto& next_rows = next.previous_carried_step->directional_continuations();
+            ARIADNE_TESTING_REQUIRE(next_rows.size() == 1u);
+            const Vector<FloatDPBounds> sample{FloatDPBounds(0.125_x, dp)};
+            const auto observable = next_rows.front().evolve_model(sample);
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.375_x, dp), observable));
+            const auto last = evolver._process_working_set(next, termination, semantics, {});
+            ARIADNE_TESTING_PROVE(last.successors.empty());
+            SizeType finals = 0u;
+            for (const auto& contribution: last.contributions) {
+                if (contribution.kind != HybridEvolutionSetKind::FINAL)
+                    continue;
+                ++finals;
+                ARIADNE_TESTING_PROVE(subset(ExactBoxType({{0.3125_x, 0.4375_x}}), cast_exact_box(contribution.enclosure.state_bounding_box())));
+                ARIADNE_TESTING_PROVE(subset(cast_exact_interval(contribution.enclosure.time_range()), ExactIntervalType(0.3125_x, 0.3125_x)));
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(finals, 1u);
+        }
+    }
+
     void test_coordinated_mixed_mode_restarts() {
         const DiscreteLocation equation(1), inclusion(2), target(3);
         const RealVariable x("x"), u("u");
@@ -2156,6 +2204,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_full_steps_use_independent_endpoint_and_keep_hybrid_metadata);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_equation_full_and_shortened_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_inclusion_full_steps);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_directional_equation_native_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_mixed_mode_restarts);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);

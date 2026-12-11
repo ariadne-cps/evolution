@@ -371,6 +371,13 @@ const IntegratorBase* HybridContinuousTimeEvolverBase<ValidatedTag>::_native_int
     return dynamic_cast<const IntegratorBase*>(_integrator_ptr.get());
 }
 
+bool HybridContinuousTimeEvolverBase<ValidatedTag>::_uses_directional_equation(DiscreteLocation location) const {
+    if (this->system().inclusion(location) != nullptr)
+        return false;
+    const auto* native = _native_integrator(location);
+    return native != nullptr && native->directional_continuation_enabled();
+}
+
 ValidatedIntegrationStep HybridContinuousTimeEvolverBase<ValidatedTag>::_compute_coordinated_step(
     HybridEnclosure& source, const StepSizeType& maximum_step,
     const std::shared_ptr<const ValidatedIntegrationStep>& previous,
@@ -888,7 +895,7 @@ HybridEvolutionStepResult HybridContinuousTimeEvolverBase<ValidatedTag>::
             break;
         case HybridEvolutionPhase::EVOLVE_CONTINUOUSLY:
             this->_log_summary(working_set.enclosure, statistics);
-            if (configuration().coordinated_accuracy())
+            if (configuration().coordinated_accuracy() || _uses_directional_equation(working_set.enclosure.location()))
                 this->_evolution_step_impl(working_set.enclosure, termination.maximum_time(), semantics, result,
                                            working_set.step_history, working_set.previous_carried_step, working_set.controller);
             else
@@ -1008,6 +1015,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
         this->_evolve_inclusion(starting_set, final_time, semantics, result, std::move(step_history), previous, accepted);
         return;
     }
+    const bool directional = _uses_directional_equation(location);
+    const bool native_carried = static_cast<bool>(coordinated) || directional;
     const auto dimension = starting_set.state_dimension();
     const auto parameter_count = EvolutionDetail::hybrid_parameter_space(this->system(), location).dimension();
     const bool timed = this->system().time_variable(location).has_value();
@@ -1026,6 +1035,14 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
             auto step = this->_compute_coordinated_step(starting_set, maximum_step, previous, accepted, controller);
             return {std::move(step), this->function_factory().create_identity(starting_set.parameter_domain())};
         }
+        if (directional) {
+            if (accepted)
+                throw std::logic_error("Standalone directional continuation cannot inherit a coordinated controller");
+            auto step = EvolutionDetail::compute_carried_equation_step(
+                field, timed, parameter_count, starting_set.continuous_set(), previous.get(),
+                StepSizeType(0u), maximum_step, *_native_integrator(location));
+            return {std::move(step), this->function_factory().create_identity(starting_set.parameter_domain())};
+        }
         if (clocked) {
             return EvolutionDetail::compute_clocked_equation_step(
                 EvolutionDetail::prepare_equation_field(field, dimension, timed, parameter_count),
@@ -1040,9 +1057,9 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
     // The field's declared conditioning layout must agree with the
     // producer. Numerical time origins and time-axis positions are
     // representation details normalized by the common chart adapter.
-    if (!coordinated && !clocked && (step.has_explicit_time() || step.constant_parameter_domain().dimension() != 0u))
+    if (!native_carried && !clocked && (step.has_explicit_time() || step.constant_parameter_domain().dimension() != 0u))
         throw std::invalid_argument("Hybrid event analysis requires an autonomous local state flow");
-    if (!coordinated && clocked && (!step.has_explicit_time() || step.constant_parameter_domain().dimension() != parameter_count + 1u))
+    if (!native_carried && clocked && (!step.has_explicit_time() || step.constant_parameter_domain().dimension() != parameter_count + 1u))
         throw std::invalid_argument("Hybrid event analysis requires the original clock and parameter conditioning coordinates");
     const auto dynamic = clocked
                            ? EvolutionDetail::clocked_crossing_field(field, dimension, timed, parameter_count)
@@ -1154,10 +1171,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                               step.evolve_model().argument_size() == argument_count;
     if (simple_chart) {
         unfiltered_full_step = consume(starting_set, step, numerical.arguments, maximum_step,
-                                       static_cast<bool>(coordinated), false, result).unfiltered_full_step;
+                                       native_carried, false, result).unfiltered_full_step;
     } else {
         const auto windows = EvolutionDetail::equation_step_windows(
-            starting_set.continuous_set(), step, numerical.arguments, maximum_step, static_cast<bool>(coordinated));
+            starting_set.continuous_set(), step, numerical.arguments, maximum_step, native_carried);
         // Process a full numerical certificate transactionally. Internal
         // boundaries do not schedule new integrations or publish artificial
         // intermediate orbit points. Event/reset successors are independent.
@@ -1208,7 +1225,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
             completed.stop_reason = HybridEvolutionStopReason::NONE;
         result = std::move(completed);
     }
-    if (coordinated) {
+    if (native_carried) {
         // Only the original accepted numerical step can be carried across
         // work items, never an intermediate processing-window certificate.
         if (unfiltered_full_step) {
@@ -1222,9 +1239,9 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                 }
             }
         }
-    } else {
-        carry_step_history(result, std::move(step_history), configured_step, maximum_step, step.time_step());
     }
+    if (!coordinated)
+        carry_step_history(result, std::move(step_history), configured_step, maximum_step, step.time_step());
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolve_inclusion(

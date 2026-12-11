@@ -56,6 +56,15 @@ ValidatedIntegrationStep solve_coordinated_step(
     Enclosure&, const IntegratorBase&, const ValidatedIntegrationRequest&,
     CoordinatedIntegrationController&, const AdaptiveReconditioningPolicy*);
 
+/** @brief Execute an adaptive equation request on the original carried chart.
+ * Retain the native endpoint, affine and directional continuation metadata
+ * without requiring a coordinated accuracy controller.
+ */
+ValidatedIntegrationStep compute_carried_equation_step(
+    const EffectiveVectorMultivariateFunction&, bool timed, SizeType parameter_count,
+    const Enclosure&, const ValidatedIntegrationStep* previous, const Dyadic& time,
+    const Dyadic& maximum_step, const IntegratorBase&);
+
 /** @brief Prepare an adaptive equation request on the original carried chart.
  *  Both ordinary and hybrid evolution use the physical field and its actual
  *  clock/parameter maps, with numerical dispatch and reconditioning shared.

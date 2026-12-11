@@ -659,3 +659,11 @@ rejected redundant suffix, invalid uncovered source, exact internal-boundary
 urgent contact and true clock creep before a subsequent slab. Preserve
 previous coverage and expectations. No dependency changes, apply-format or
 local build. CI must validate the aggregate.
+
+The 1b0eb34 Ubuntu Clang 16 Release diagnostic identifies mixed bool
+and Ariadne::Boolean return types in the chart compatibility lambda.
+Give the lambda an explicit bool result and convert the domain predicate
+with definitely(), consistently with existing certified domain checks.
+The dimension rejection, exact carried-prefix equality, local argument
+coverage and all regression expectations are unchanged. No local build,
+dependency or format changes.

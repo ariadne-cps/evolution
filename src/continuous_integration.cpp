@@ -625,11 +625,11 @@ List<ValidatedIntegrationStep> equation_step_windows(
     if (carried ? m != source_domain.dimension()
                 : m != initial.state_dimension() + step.constant_parameter_domain().dimension())
         throw std::invalid_argument("Hybrid equation windows have incompatible original arguments");
-    const auto compatible = [&](const ExactBoxType& domain) {
+    const auto compatible = [&](const ExactBoxType& domain) -> bool {
         if (domain.dimension() < m)
             return false;
         const ExactBoxType prefix(project(domain, range(0u, m)));
-        return carried ? prefix == source_domain : subset(argument_bounds, prefix);
+        return definitely(carried ? prefix == source_domain : subset(argument_bounds, prefix));
     };
     // These are numerical uncertainty axes of a single-valued equation,
     // not additional physical inputs. Enclose their entire contribution

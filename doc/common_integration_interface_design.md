@@ -921,3 +921,13 @@ intersecting with an upper directional bound returns an upper interval.
 Initialize the accumulator explicitly as UpperBoxType, matching the public
 return type and preserving outward bounds throughout the intersection.
 No change to the refinement algorithm, tests or dependencies. CI pending.
+
+The efed58c CI reports an inconclusive assertion in the new directional
+range regression: testing an UpperBound against zero in the positive
+direction cannot establish positivity of the underlying quantity. The
+intended assertion concerns the stored numerical upper endpoint of the
+ordinary outer enclosure, not existence of a positive actual guard value.
+Compare the raw endpoint with exact zero. Retain the strict validated
+negative refined range, analytic containment, both semantics, reach and
+endpoint checks, and reset invalidation. No change to numerical code,
+tolerances, test scenario or dependencies. CI pending.

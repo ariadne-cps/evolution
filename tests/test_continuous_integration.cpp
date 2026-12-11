@@ -85,7 +85,10 @@ class TestContinuousIntegration : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(enclosure.number_of_certified_state_directions(), 1u);
                 const auto ordinary = apply(compose(guard, enclosure.state_function()), enclosure.reduced_domain());
                 const auto refined = enclosure.range_of(guard);
-                ARIADNE_TESTING_PROVE(ordinary.upper_bound() > 0);
+                // This checks the numerical endpoint of an outer bound,
+                // not that any actual trajectory reaches a positive value.
+                // A positive UpperBound cannot itself prove positivity.
+                ARIADNE_TESTING_PROVE(ordinary.upper_bound().raw() > FloatDP(0u, dp));
                 ARIADNE_TESTING_PROVE(refined.upper_bound() < 0);
                 ARIADNE_TESTING_PROVE(refines(FloatDPBounds(-0.28125_x, -0.03125_x, dp), cast_singleton(refined)));
                 const HybridEnclosure hybrid(DiscreteLocation(1), RealSpace({RealVariable("x"), RealVariable("y")}), enclosure);

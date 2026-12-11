@@ -36,6 +36,7 @@
 #include "function/taylor_model.hpp"
 #include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
+#include "integration/validated_integration_request.hpp"
 #include "integration/validated_integration_step.hpp"
 #include "log_verbosity_scope.hpp"
 #include "logging/test_runner.hpp"
@@ -802,6 +803,172 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                                              {0.25_x, 0.375_x}
             }),
                                          cast_exact_box(final.state_bounding_box())));
+        }
+    }
+
+    void test_native_coordinated_multipatch_checkpoint_lifecycle() {
+        // Split the genuine numerical certificate, not the physical
+        // integration or its independent endpoint. The controller must
+        // compose and certify both actual Taylor patches.
+        class PartitionedPicard : public TaylorPicardIntegrator {
+          public:
+            using TaylorPicardIntegrator::TaylorPicardIntegrator;
+            std::shared_ptr<SizeType> integrations = std::make_shared<SizeType>(0u);
+            PartitionedPicard* clone() const override { return new PartitionedPicard(*this); }
+
+          protected:
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
+                ++*integrations;
+                const auto local = TaylorPicardIntegrator::_unconditioned_step(request);
+                const auto& tube = local.reach_models()[0u];
+                const auto index = local.reach_time_index().value();
+                const auto original = tube.domain();
+                const StepSizeType lower(original[index].lower_bound());
+                const StepSizeType upper(original[index].upper_bound());
+                const auto half = local.time_step() / 2u;
+                const auto quarter = half / 2u;
+                auto first = original;
+                auto second = original;
+                first[index] = ExactIntervalType(lower, lower + half);
+                second[index] = ExactIntervalType(lower + quarter, upper);
+                List<ValidatedVectorMultivariateFunctionPatch> reaches{
+                    restriction(tube, first), restriction(tube, second)};
+                const auto bounds = hull(UpperBoxType(reaches[0u].range()), UpperBoxType(reaches[1u].range()));
+                return ValidatedIntegrationStep(local.time_step(), hull(local.reach(), bounds), local.evolve(),
+                    {}, reaches, local.evolve_model(), local.initial_time(), local.reach_time_index(),
+                    local.has_explicit_time(), local.constant_parameter_domain(), local.reach_time_offset());
+            }
+        };
+        const DiscreteLocation q(1);
+        const RealVariable x("x"), output("output");
+        const RealSpace space({x});
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1}, {let(output) = 2 * x});
+        const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
+            dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
+        const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
+        PartitionedPicard solver(StepMaximumError(1e-8));
+        solver.set_function_factory(factory);
+        solver.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        StepProbe evolver(system, factory);
+        evolver.set_integrator(solver);
+        evolver.configuration().set_maximum_step_size(0.125);
+        const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp)};
+        evolver.configuration().set_coordinated_accuracy(
+            CoordinatedAccuracyConfiguration{CoordinatedAccuracyTargets{targets, targets}, 2u, false, std::nullopt});
+        const HybridTerminationCriterion termination(HybridTime(4, 1));
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            evolver.configuration().set_enable_reconditioning(false);
+            evolver.configuration().set_maximum_reconditioning_parameters(std::nullopt);
+            evolver.configuration().set_enable_subdivisions(false);
+            evolver.configuration().set_maximum_enclosure_radius(1.0);
+            *solver.integrations = 0u;
+            auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({{-0.125_x, 0.125_x}})));
+            const auto original_domain = initial.parameter_domain();
+            auto continuous = initial.continuous_set();
+            continuous.set_time_function(factory.create_coordinate(original_domain, 0u) + Real(2));
+            continuous.new_positive_state_constraint(EffectiveScalarMultivariateFunction::coordinate(1u, 0u) + 1);
+            // The first axis is protected by the clock and constraint;
+            // the extra coordinate can be abstracted without changing x.
+            continuous.adjoin_parameters(ExactBoxType(1u, ExactIntervalType(-1, 1)), EnclosureVariableKind::ERROR);
+            initial.replace_continuous_set(continuous);
+            const auto expanded_domain = initial.parameter_domain();
+            const HybridEvolutionWorkItem root{initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY};
+            const auto first = evolver._process_working_set(root, termination, semantics, {});
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
+            ARIADNE_TESTING_REQUIRE(first.successors.size() == 1u);
+            const auto& checkpoint = first.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(checkpoint.previous_carried_step != nullptr && checkpoint.controller != nullptr);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.previous_carried_step->reach_models().size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.previous_carried_step->time_step(), StepSizeType(0.125_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
+            const auto accepted = checkpoint.controller->last_attempt_summary();
+            ARIADNE_TESTING_PROVE(accepted.accepted);
+            ARIADNE_TESTING_EXPECT_EQUAL(accepted.reaches.size(), 2u);
+            ARIADNE_TESTING_REQUIRE(accepted.endpoint.has_value());
+            ARIADNE_TESTING_PROVE(accepted.endpoint->complete);
+            for (const auto& certificate: accepted.reaches)
+                ARIADNE_TESTING_PROVE(certificate.complete);
+            SizeType swept = 0u, intermediate = 0u;
+            for (const auto& contribution: first.contributions) {
+                if (contribution.kind == HybridEvolutionSetKind::REACH)
+                    ++swept;
+                if (contribution.kind == HybridEvolutionSetKind::INTERMEDIATE)
+                    ++intermediate;
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(swept, 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(intermediate, 1u);
+
+            // A structural subdivision must not carry a certificate on
+            // the original larger chart. LOWER must not select a child.
+            evolver.configuration().set_enable_subdivisions(true);
+            evolver.configuration().set_maximum_enclosure_radius(0.03125);
+            const auto split = evolver._process_working_set(checkpoint, termination, semantics, {});
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
+            if (semantics == Semantics::UPPER) {
+                ARIADNE_TESTING_PROVE(split.successors.size() > 1u);
+                for (const auto& successor: split.successors) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(successor.kind, HybridEvolutionSuccessorKind::SUBDIVISION);
+                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
+                }
+            } else {
+                ARIADNE_TESTING_PROVE(split.successors.empty());
+                ARIADNE_TESTING_EXPECT_EQUAL(split.stop_reason, HybridEvolutionStopReason::LOWER_SIZE_LIMIT);
+            }
+            evolver.configuration().set_enable_subdivisions(false);
+            evolver.configuration().set_maximum_enclosure_radius(1.0);
+
+            // Cap zero cannot retain the protected coordinate. Failure
+            // must occur before a new numerical trial, and must not mutate
+            // the accepted controller or the original checkpoint.
+            evolver.configuration().set_enable_reconditioning(true);
+            evolver.configuration().set_maximum_reconditioning_parameters(0u);
+            ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error,
+                evolver._process_working_set(checkpoint, termination, semantics, {}));
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
+            ARIADNE_TESTING_PROVE(checkpoint.controller->last_attempt_summary().accepted);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.controller->last_attempt_summary().reaches.size(), 2u);
+
+            // The same accepted checkpoint now undergoes a genuine Ready
+            // chart change. Reuse it twice to check that each child forks
+            // the history and retains the independent native endpoint.
+            evolver.configuration().set_maximum_reconditioning_parameters(1u);
+            const auto second = evolver._process_working_set(checkpoint, termination, semantics, {});
+            const auto fork = evolver._process_working_set(checkpoint, termination, semantics, {});
+            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 3u);
+            ARIADNE_TESTING_REQUIRE(second.successors.size() == 1u && fork.successors.size() == 1u);
+            const auto& next = second.successors.front().work;
+            const auto& sibling = fork.successors.front().work;
+            ARIADNE_TESTING_REQUIRE(next.controller && next.previous_carried_step && sibling.controller && sibling.previous_carried_step);
+            ARIADNE_TESTING_PROVE(next.controller != checkpoint.controller && sibling.controller != checkpoint.controller &&
+                                 next.controller != sibling.controller);
+            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
+            ARIADNE_TESTING_PROVE(checkpoint.controller->last_attempt_summary().accepted);
+            for (const auto* work: {&next, &sibling}) {
+                const auto& final = work->enclosure;
+                ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), original_domain);
+                ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
+                ARIADNE_TESTING_EXPECT_EQUAL(final.variable_kinds()[0u], initial.variable_kinds()[0u]);
+                ARIADNE_TESTING_EXPECT_EQUAL(work->previous_carried_step->reach_models().size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(work->previous_carried_step->evolve_model().domain(), original_domain);
+                ARIADNE_TESTING_PROVE(work->controller->last_attempt_summary().accepted);
+                const Vector<FloatDPBounds> point{FloatDPBounds(0.0625_x, dp)};
+                const auto tolerance = FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp);
+                const auto state = final.state_function()(point)[0u];
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.3125_x, dp), state));
+                ARIADNE_TESTING_PROVE(refines(state, FloatDPBounds(0.3125_x, dp) + tolerance));
+                ARIADNE_TESTING_PROVE(refines(final.time_function()(point), FloatDPBounds(2.3125_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(2.3125_x, dp), final.time_function()(point)));
+                ARIADNE_TESTING_PROVE(refines(final.dwell_time_function()(point), FloatDPBounds(0.25_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.25_x, dp), final.dwell_time_function()(point)));
+                const auto aux = final.auxiliary_function()(point)[0u];
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.625_x, dp), aux));
+                ARIADNE_TESTING_PROVE(refines(aux, FloatDPBounds(0.625_x, dp) + tolerance));
+                const auto constraint = final.continuous_set().constraint_function()(point)[0u];
+                ARIADNE_TESTING_PROVE(refines(constraint, FloatDPBounds(1.0625_x, dp)));
+                ARIADNE_TESTING_PROVE(refines(FloatDPBounds(1.0625_x, dp), constraint));
+            }
         }
     }
 
@@ -1637,6 +1804,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_shortened_steps_use_the_tube_at_the_stopping_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constrained_source_stays_inside_the_certified_composition_domain);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_native_coordinated_multipatch_checkpoint_lifecycle);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_equation_windows_preserve_native_endpoint);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_equation_events_respect_prefix);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unsupported_step_shapes_are_rejected_before_publication);

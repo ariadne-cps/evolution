@@ -557,3 +557,25 @@ the half and quarter durations by successive exact halvings. The overlap,
 step duration, analytic expectations and production code remain unchanged.
 The multipatch behavior still requires functional CI validation after this
 fixture correction. No local build or format was performed.
+
+
+## 2026-12-10 — Native coordinated multipatch and checkpoint lifecycle
+
+The ae1f60c macOS and Ubuntu workflows passed the corrected overlapping
+slab regressions; the other functional workflows were still running.
+Add a separate regression using a real TaylorPicard local solve, split
+its validated reach map into two overlapping restrictions and preserve its
+independent endpoint and numerical metadata. This goes through the actual
+Integration controller and symbolic composition rather than overriding
+the Evolution numerical dispatcher. In UPPER and LOWER check both complete
+reach certificates, the independent endpoint, one native integration,
+two swept contributions, one numerical checkpoint and native history.
+Exercise subdivision with an accepted checkpoint (LOWER size stop rather
+than selecting a child), a blocked reconditioning cap before numerical
+trial, then a successful abstraction of an unused coordinate with the
+clock/constraint-protected axis retained. Fork the same input twice and
+check independent controller snapshots, state, correlated clock, dwell,
+auxiliary and constraint maps. No change to production code, existing
+tests, dependencies, defaults or formatting. Heterogeneous additional
+uncertainty axes and tree recombination remain separate open validation
+items. No local compilation was performed.

@@ -579,3 +579,10 @@ auxiliary and constraint maps. No change to production code, existing
 tests, dependencies, defaults or formatting. Heterogeneous additional
 uncertainty axes and tree recombination remain separate open validation
 items. No local compilation was performed.
+
+The bb262d5 Ubuntu Clang 16 Debug diagnostic identifies three assertions
+returning a reference to a member of the temporary last_attempt_summary()
+result through the decltype(auto) test lambda. Store a value-owned summary
+after the blocked attempt, after both forks, and for each child before
+checking its accepted flag. Preserve the same checkpoint inspections and
+all test expectations. No production changes, local build or format.

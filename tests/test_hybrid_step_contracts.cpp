@@ -927,8 +927,9 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 evolver._process_working_set(checkpoint, termination, semantics, {}));
             ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
             ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
-            ARIADNE_TESTING_PROVE(checkpoint.controller->last_attempt_summary().accepted);
-            ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.controller->last_attempt_summary().reaches.size(), 2u);
+            const auto after_blocked = checkpoint.controller->last_attempt_summary();
+            ARIADNE_TESTING_PROVE(after_blocked.accepted);
+            ARIADNE_TESTING_EXPECT_EQUAL(after_blocked.reaches.size(), 2u);
 
             // The same accepted checkpoint now undergoes a genuine Ready
             // chart change. Reuse it twice to check that each child forks
@@ -944,7 +945,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(next.controller != checkpoint.controller && sibling.controller != checkpoint.controller &&
                                  next.controller != sibling.controller);
             ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.enclosure.parameter_domain(), expanded_domain);
-            ARIADNE_TESTING_PROVE(checkpoint.controller->last_attempt_summary().accepted);
+            const auto after_forks = checkpoint.controller->last_attempt_summary();
+            ARIADNE_TESTING_PROVE(after_forks.accepted);
             for (const auto* work: {&next, &sibling}) {
                 const auto& final = work->enclosure;
                 ARIADNE_TESTING_EXPECT_EQUAL(final.parameter_domain(), original_domain);
@@ -952,7 +954,8 @@ class TestHybridStepContracts : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(final.variable_kinds()[0u], initial.variable_kinds()[0u]);
                 ARIADNE_TESTING_EXPECT_EQUAL(work->previous_carried_step->reach_models().size(), 2u);
                 ARIADNE_TESTING_EXPECT_EQUAL(work->previous_carried_step->evolve_model().domain(), original_domain);
-                ARIADNE_TESTING_PROVE(work->controller->last_attempt_summary().accepted);
+                const auto child_summary = work->controller->last_attempt_summary();
+                ARIADNE_TESTING_PROVE(child_summary.accepted);
                 const Vector<FloatDPBounds> point{FloatDPBounds(0.0625_x, dp)};
                 const auto tolerance = FloatDPBounds(-0x1p-16_x, 0x1p-16_x, dp);
                 const auto state = final.state_function()(point)[0u];

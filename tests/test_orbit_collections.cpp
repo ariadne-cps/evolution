@@ -175,8 +175,16 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
     }
     Void test_observable_ranges() {
         EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
-        LabelledEnclosure first(ExactBoxType({{0, 1}, {0, 1}}), space, config);
-        LabelledEnclosure second(ExactBoxType({{2, 3}, {0, 1}}), space, config);
+        LabelledEnclosure first(ExactBoxType({
+                                    {0, 1},
+                                    {0, 1}
+        }),
+                                space, config);
+        LabelledEnclosure second(ExactBoxType({
+                                     {2, 3},
+                                     {0, 1}
+        }),
+                                 space, config);
         const RealExpression observable = x - y;
         const auto function = make_function(space, observable);
         ARIADNE_TESTING_PROVE(subset(ExactIntervalType(-1, 1), cast_exact_interval(first.range_of(observable))));
@@ -192,7 +200,11 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(range_of(plain, function)), expected);
         ListSet<HybridEnclosure> hybrid;
         hybrid.adjoin(HybridEnclosure(DiscreteLocation(1), first));
-        hybrid.adjoin(HybridEnclosure(DiscreteLocation(2), LabelledEnclosure(ExactBoxType({{0, 1}, {2, 3}}), RealSpace({y, x}), config)));
+        hybrid.adjoin(HybridEnclosure(DiscreteLocation(2), LabelledEnclosure(ExactBoxType({
+                                                                                 {0, 1},
+                                                                                 {2, 3}
+        }),
+                                                                             RealSpace({y, x}), config)));
         ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(hybrid.range_of(observable)), expected);
         const ListSet<LabelledEnclosure> empty;
         ARIADNE_TESTING_PROVE(definitely(empty.range_of(observable).is_empty()));
@@ -203,7 +215,7 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(first.range_of(observable)), ExactIntervalType(0, 0)));
         // Clock and auxiliary maps must be evaluated on their common chart.
         second.set_time_function(config.function_factory().create_coordinate(second.parameter_domain(), 0u));
-        second.set_auxiliary(RealSpace({z}), make_function(space, Vector<RealExpression>({x+y})));
+        second.set_auxiliary(RealSpace({z}), make_function(space, Vector<RealExpression>({x + y})));
         const RealExpression timed = z - second.time_variable() - y;
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(second.range_of(timed)), ExactIntervalType(0, 0)));
     }

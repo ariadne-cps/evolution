@@ -348,8 +348,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("dwell_time_range", &HybridEnclosure::dwell_time_range)
         .def("previous_events", [](const HybridEnclosure& enclosure) {
             const auto& events = enclosure.previous_events();
-            return std::vector<DiscreteEvent>(events.begin(), events.end());
-        })
+            return std::vector<DiscreteEvent>(events.begin(), events.end()); })
         .def("continuous_set", &HybridEnclosure::continuous_set, reference_internal)
         .def("__str__", &__cstr__<HybridEnclosure>);
     using HybridEnclosureList = ListSet<HybridEnclosure>;

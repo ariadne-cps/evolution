@@ -534,7 +534,12 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
                         ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_constraints(), initial.number_of_constraints());
                         if (!reconditioning)
                             ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), symbolic && solver == &first_order ? 1u : 3u);
+                        // Fresh interval velocity axes need not contain zero.
+                        // Probe each suffix at an admissible exact endpoint.
                         Vector<FloatDPBounds> sample(final.number_of_parameters(), FloatDPBounds(0u, dp));
+                        const auto final_domain = final.parameter_domain();
+                        for (SizeType i = 1u; i != final.number_of_parameters(); ++i)
+                            sample[i] = FloatDPBounds(final_domain[i].lower_bound(), dp);
                         sample[0u] = FloatDPBounds(0.125_x, dp);
                         const auto clock = final.time_function()(sample);
                         const auto parameter = final.constant_parameter_function(1u)(sample)[0u];

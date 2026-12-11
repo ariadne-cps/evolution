@@ -872,3 +872,13 @@ symbolic abstracts them. Existing symbolic cases remain. No event policy
 change or new defaults. Next remaining functional objective is actual
 use of directional evidence in enclosure/guard refinement, not another
 Integration refactoring. No apply-format or coverage campaign; CI pending.
+
+The 28b94d6 Evolution CI reaches the test suite after dependency alignment.
+The two new continuous inclusion cases abort because the sample used zero
+for every appended coordinate, including native interval first-order
+velocity axes whose certified domains are strictly positive. Select an
+exact lower endpoint of every appended domain instead, preserving the
+original source coordinate and all chart, clock, parameter, dwell and
+analytic enclosure assertions. This is a test-domain correction, not a
+numerical defect or tolerance change. No source or dependency changes;
+functional CI pending.

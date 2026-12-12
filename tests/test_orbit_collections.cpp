@@ -224,7 +224,11 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
 
     Void test_directional_plotting() {
         EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
-        LabelledEnclosure enclosure(ExactBoxType({{0, 1}, {0, 1}}), space, config);
+        LabelledEnclosure enclosure(ExactBoxType({
+                                        {0, 1},
+                                        {0, 1}
+        }),
+                                    space, config);
         const RealExpression observable = x + 2 * y;
         enclosure.new_zero_state_constraint(make_function(space, observable - 1));
         enclosure.set_time_function(config.function_factory().create_coordinate(enclosure.parameter_domain(), 0u));

@@ -1753,7 +1753,9 @@ Void Enclosure::_draw_with_directional_support(CanvasInterface& canvas, const Pr
     const auto u = EffectiveScalarMultivariateFunction::coordinate(observable_dimension, ix);
     const auto v = EffectiveScalarMultivariateFunction::coordinate(observable_dimension, iy);
     const std::array<EffectiveScalarMultivariateFunction, 4> observables{u, v, u + v, u - v};
-    constexpr std::array<std::array<double, 2>, 4> normals{{{1.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, -1.0}}};
+    constexpr std::array<std::array<double, 2>, 4> normals{
+        {{1.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, -1.0}}
+    };
     for (SizeType i = 0u; i != observables.size(); ++i) {
         try {
             const auto interval = range_of(observables[i], arguments);
@@ -2032,7 +2034,7 @@ Void LabelledEnclosure::draw(CanvasInterface& canvas, const Variables2d& axes) c
     Projection2d proj = projection(this->state_time_auxiliary_space(), axes);
     ValidatedConstrainedImageSet set(this->domain(), this->state_time_auxiliary_function(), this->constraints());
     const auto arguments = state_space().contains(time_variable()) ? EnclosureFunctionArguments::STATE_AUXILIARY
-                                                                  : EnclosureFunctionArguments::STATE_TIME_AUXILIARY;
+                                                                   : EnclosureFunctionArguments::STATE_TIME_AUXILIARY;
     _draw_with_directional_support(canvas, proj, set, arguments);
 }
 

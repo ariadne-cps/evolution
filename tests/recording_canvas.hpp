@@ -27,6 +27,7 @@
  */
 
 #pragma once
+#include "rendering/geometry2d.hpp"
 #include "rendering/rendering_interface.hpp"
 #include "rendering/rendering_manager.hpp"
 using namespace Ariadne;
@@ -39,6 +40,7 @@ class RecordingCanvas final : public CanvasInterface {
     SizeType initialisations = 0u;
     SizeType finalisations = 0u;
     SizeType boundaries = 0u;
+    List<Point2d> boundary_points;
     SizeType primitives = 0u;
     SizeType styles = 0u;
     StringType horizontal_axis;
@@ -91,7 +93,8 @@ class RecordingCanvas final : public CanvasInterface {
     Void fill() override { ++primitives; }
     /** @brief Perform the specified evolution operation. */
     Void fill_boundary(const List<Point2d>& boundary) override {
-        static_cast<void>(boundary);
+        for (const auto& point: boundary)
+            boundary_points.push_back(point);
         ++boundaries;
     }
     /** @brief Perform the specified evolution operation. */

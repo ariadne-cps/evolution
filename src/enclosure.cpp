@@ -28,6 +28,8 @@
 
 #include "evolution/enclosure.hpp"
 
+#include <array>
+#include <cmath>
 #include <iomanip>
 #include <stdexcept>
 
@@ -62,6 +64,7 @@
 #include "rendering/rendering_manager.hpp"
 #include "set/affine_set.hpp"
 #include "set/function_set.hpp"
+#include "set/polytope.hpp"
 #include "symbolic/space.hpp"
 #include "utility/exceptions.hpp"
 #include "utility/macros.hpp"
@@ -1077,18 +1080,48 @@ UpperIntervalType Enclosure::range_of(const EffectiveScalarMultivariateFunction&
     auto bounds = apply(compose(g, map), reduced_domain());
     if (_state_direction_slabs.empty())
         return bounds;
-    const UpperBoxType physical(map.range());
-    if (!definitely(physical.is_bounded()))
-        return bounds;
-    const auto box = cast_exact_box(physical);
-    // Evaluate the residual on the physical argument box, not by subtracting
-    // independently widened state components on the carried chart. For an
-    // affine aligned guard this cancels the physical linear term exactly.
-    // For other guards the residual is still an outer bound. The slab only
-    // concerns state coordinates; clock and parameter terms stay in the residual.
+    // Evaluate residuals in physical coordinates. In particular, substitute
+    // auxiliary definitions before evaluating on a physical box: an auxiliary
+    // such as x+y is not an independent physical coordinate.
     try {
+        auto physical_map = map;
+        auto physical_observable = g;
+        if (arguments == EnclosureFunctionArguments::STATE_AUXILIARY ||
+            arguments == EnclosureFunctionArguments::STATE_TIME_AUXILIARY) {
+            const bool include_time = arguments == EnclosureFunctionArguments::STATE_TIME_AUXILIARY;
+            const bool auxiliary_uses_time = enclosure_has_time_argument(_auxiliary_arguments);
+            physical_map = argument_function(_auxiliary_arguments, _auxiliary_parameter_count);
+            const SizeType auxiliary_argument_size = physical_map.result_size();
+            // The physical auxiliary arguments already include state and may
+            // also include time, constant parameters or the current inputs.
+            // Append the clock only when the observable needs it separately.
+            if (include_time && !auxiliary_uses_time)
+                physical_map = join(physical_map, _time_function);
+            const SizeType physical_size = physical_map.result_size();
+            auto auxiliary_arguments = EffectiveVectorMultivariateFunction::zeros(auxiliary_argument_size, physical_size);
+            for (SizeType i = 0u; i != auxiliary_argument_size; ++i)
+                auxiliary_arguments.set(i, EffectiveScalarMultivariateFunction::coordinate(physical_size, i));
+            const auto auxiliary = compose(_auxiliary_mapping, auxiliary_arguments);
+            auto lift = EffectiveVectorMultivariateFunction::zeros(g.argument_size(), physical_size);
+            for (SizeType i = 0u; i != state_dimension(); ++i)
+                lift.set(i, EffectiveScalarMultivariateFunction::coordinate(physical_size, i));
+            SizeType offset = state_dimension();
+            if (include_time) {
+                const SizeType time_index = auxiliary_uses_time ? state_dimension() : auxiliary_argument_size;
+                lift.set(offset++, EffectiveScalarMultivariateFunction::coordinate(physical_size, time_index));
+            }
+            for (SizeType i = 0u; i != auxiliary.result_size(); ++i)
+                lift.set(offset + i, auxiliary.get(i));
+            physical_observable = compose(g, lift);
+        }
+        const UpperBoxType physical(physical_map.range());
+        if (!definitely(physical.is_bounded()))
+            return bounds;
+        const auto box = cast_exact_box(physical);
+        // State coordinates remain the leading arguments. Clock, parameter and
+        // input terms remain in the residual; only certified state rows cancel.
         const auto& factory = configuration().function_factory();
-        const auto model = factory.create(box, ValidatedScalarMultivariateFunction(g));
+        const auto model = factory.create(box, ValidatedScalarMultivariateFunction(physical_observable));
         for (const auto& slab: _state_direction_slabs) {
             auto linear = factory.create_zero(box);
             for (SizeType i = 0u; i != state_dimension(); ++i)
@@ -1661,8 +1694,82 @@ const ValidatedScalarMultivariateFunctionPatch Enclosure::get_function(SizeType 
     }
 }
 
+Void Enclosure::_draw_with_directional_support(CanvasInterface& canvas, const Projection2d& projection,
+                                               const ValidatedConstrainedImageSet& set,
+                                               EnclosureFunctionArguments arguments) const {
+    const auto& drawer = DrawerManager::instance().drawer();
+    if (_state_direction_slabs.empty()) {
+        drawer.draw(canvas, projection, set);
+        return;
+    }
+    const SizeType ix = projection.x_coordinate();
+    const SizeType iy = projection.y_coordinate();
+    if (ix >= set.dimension() || iy >= set.dimension() || ix == iy) {
+        drawer.draw(canvas, projection, set);
+        return;
+    }
+    if (definitely(reduced_domain().is_empty()))
+        return;
+
+    SizeType argument_size = set.dimension();
+    if (ix < state_dimension() && iy < state_dimension()) {
+        arguments = EnclosureFunctionArguments::STATE;
+        argument_size = state_dimension();
+    } else if (arguments == EnclosureFunctionArguments::STATE_TIME_AUXILIARY &&
+               ix <= state_dimension() && iy <= state_dimension()) {
+        arguments = EnclosureFunctionArguments::STATE_TIME;
+        argument_size = state_dimension() + 1u;
+    }
+    std::vector<CertifiedSupportHalfplane2d> cuts;
+    const auto append_bounds = [&](double nx, double ny, const UpperIntervalType& interval) {
+        const double lower = interval.lower_bound().raw().get_d();
+        const double upper = interval.upper_bound().raw().get_d();
+        if (std::isfinite(upper))
+            cuts.push_back({nx, ny, upper});
+        if (std::isfinite(lower))
+            cuts.push_back({-nx, -ny, -lower});
+    };
+
+    // Preserve every directly projectable certified state row, even when it
+    // is not one of the standard sampled directions.
+    for (const auto& slab: _state_direction_slabs) {
+        bool supported = true;
+        for (SizeType i = 0u; i != state_dimension(); ++i) {
+            if (i != ix && i != iy && slab.direction[i].lower_raw() != FloatDP(0u, dp)) {
+                supported = false;
+                break;
+            }
+        }
+        if (!supported)
+            continue;
+        const double nx = ix < state_dimension() ? slab.direction[ix].lower_raw().get_d() : 0.0;
+        const double ny = iy < state_dimension() ? slab.direction[iy].lower_raw().get_d() : 0.0;
+        if (nx != 0.0 || ny != 0.0)
+            append_bounds(nx, ny, slab.bounds);
+    }
+
+    // Axis and diagonal supports also transfer information from certificates
+    // involving hidden state coordinates, clocks and nonlinear auxiliaries.
+    const auto u = EffectiveScalarMultivariateFunction::coordinate(argument_size, ix);
+    const auto v = EffectiveScalarMultivariateFunction::coordinate(argument_size, iy);
+    const std::array<EffectiveScalarMultivariateFunction, 4> observables{u, v, u + v, u - v};
+    constexpr std::array<std::array<double, 2>, 4> normals{{{1.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, -1.0}}};
+    for (SizeType i = 0u; i != observables.size(); ++i) {
+        try {
+            const auto interval = range_of(observables[i], arguments);
+            if (definitely(interval.is_empty()))
+                return;
+            append_bounds(normals[i][0], normals[i][1], interval);
+        } catch (const std::exception&) {
+            // An optional support evaluation must not prevent ordinary drawing.
+        }
+    }
+    drawer.draw(canvas, projection, set, cuts);
+}
+
 Void Enclosure::draw(CanvasInterface& canvas, const Projection2d& projection) const {
-    DrawerManager::instance().drawer().draw(canvas, projection, this->state_time_auxiliary_set());
+    _draw_with_directional_support(canvas, projection, this->state_time_auxiliary_set(),
+                                   EnclosureFunctionArguments::STATE_TIME_AUXILIARY);
 }
 
 template<class K, class V>
@@ -1924,7 +2031,9 @@ Void LabelledEnclosure::apply_map(const ValidatedVectorMultivariateFunction& f, 
 Void LabelledEnclosure::draw(CanvasInterface& canvas, const Variables2d& axes) const {
     Projection2d proj = projection(this->state_time_auxiliary_space(), axes);
     ValidatedConstrainedImageSet set(this->domain(), this->state_time_auxiliary_function(), this->constraints());
-    DrawerManager::instance().drawer().draw(canvas, proj, set);
+    const auto arguments = state_space().contains(time_variable()) ? EnclosureFunctionArguments::STATE_AUXILIARY
+                                                                  : EnclosureFunctionArguments::STATE_TIME_AUXILIARY;
+    _draw_with_directional_support(canvas, proj, set, arguments);
 }
 
 OutputStream& LabelledEnclosure::_write(OutputStream& os) const {

@@ -957,3 +957,27 @@ interval. Hybrid expressions are resolved per location. The free `range_of`
 operation also covers the generic Euclidean `ListSet<Enclosure>` without
 changing the Set dependency; labelled and hybrid collections additionally
 provide member overloads. Python exposes the same labelled/hybrid overloads.
+
+## 2026-12-12 — Directional certificates in plotting
+
+Use the formatted Drawing main with exact rational support clipping. The
+ordinary enclosure drawing is unchanged when no directional certificate is
+present. Otherwise, compute two-sided supports in the projected axes and
+both diagonal directions using the existing validated range operation;
+include every certified physical row whose nonzero components are entirely
+in the selected state axes. The chosen drawer intersects each ordinary outer
+polygon with these support halfplanes before conversion to display coordinates.
+Custom drawers may ignore optional cuts; unavailable support evaluations do
+not invalidate the ordinary drawing. The labelled and hybrid paths share the
+same logic, including recorded collection drawing and the duplicate global-time
+coordinate convention.
+
+For auxiliary observables, retain the original correlated range and refine
+it after substituting the effective auxiliary mapping on its physical input
+layout. State coordinates remain the leading arguments, and global time,
+constant parameters and current inputs retain their bindings. An auxiliary
+is not an independent coordinate in the residual calculation. Regression:
+constrain x+2*y=1, certify the same physical row, plot its named auxiliary
+against time and the state projection with both drawers, including hybrid
+forwarding. No changes to the numerical evolution or the stored chart.
+CI and formatting remain to be checked.

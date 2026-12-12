@@ -29,6 +29,8 @@
 #include <memory>
 #include <sstream>
 
+#include "drawing/drawer.hpp"
+#include "drawing/drawer_manager.hpp"
 #include "drawing/labelled_figure.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"
@@ -220,6 +222,54 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(second.range_of(timed)), ExactIntervalType(0, 0)));
     }
 
+    Void test_directional_plotting() {
+        EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
+        LabelledEnclosure enclosure(ExactBoxType({{0, 1}, {0, 1}}), space, config);
+        const RealExpression observable = x + 2 * y;
+        enclosure.new_zero_state_constraint(make_function(space, observable - 1));
+        enclosure.set_time_function(config.function_factory().create_coordinate(enclosure.parameter_domain(), 0u));
+        enclosure.set_auxiliary(RealSpace({z}), make_function(space, Vector<RealExpression>({observable})));
+
+        // Select the box drawer to isolate the additional certificate from the
+        // affine drawer's own constraint-based outer projection.
+        struct RestoreDrawer {
+            Drawer previous;
+            ~RestoreDrawer() { DrawerManager::instance().set_drawer(previous); }
+        } restore{DrawerManager::instance().drawer()};
+        DrawerManager::instance().set_drawer(BoxDrawer());
+        RecordingCanvas ordinary;
+        enclosure.draw(ordinary, Variables2d(enclosure.time_variable(), z));
+        ARIADNE_TESTING_EXPECT_EQUAL(ordinary.boundaries, 1u);
+        bool has_nonconserved_vertex = false;
+        for (const auto& point: ordinary.boundary_points)
+            if (point.y != 1.0)
+                has_nonconserved_vertex = true;
+        ARIADNE_TESTING_PROVE(has_nonconserved_vertex);
+
+        // The equality above proves this certificate on the constrained set.
+        enclosure.add_certified_state_direction(
+            Vector<FloatDPBounds>({FloatDPBounds(1u, dp), FloatDPBounds(2u, dp)}), UpperIntervalType(1, 1));
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(enclosure.range_of(RealExpression(z))), ExactIntervalType(1, 1)));
+        for (const auto& drawer: {Drawer(BoxDrawer()), Drawer(AffineDrawer(1u))}) {
+            DrawerManager::instance().set_drawer(drawer);
+            RecordingCanvas labelled;
+            enclosure.draw(labelled, Variables2d(enclosure.time_variable(), z));
+            ARIADNE_TESTING_PROVE(labelled.boundaries > 0u);
+            for (const auto& point: labelled.boundary_points)
+                ARIADNE_TESTING_EXPECT_EQUAL(point.y, 1.0);
+            RecordingCanvas plain;
+            enclosure.euclidean_set().draw(plain, Projection2d(4u, 0u, 1u));
+            ARIADNE_TESTING_PROVE(plain.boundaries > 0u);
+            for (const auto& point: plain.boundary_points)
+                ARIADNE_TESTING_EXPECT_EQUAL(point.x + 2.0 * point.y, 1.0);
+            RecordingCanvas hybrid;
+            HybridEnclosure(DiscreteLocation(1), enclosure).draw(hybrid, {}, Variables2d(enclosure.time_variable(), z));
+            ARIADNE_TESTING_PROVE(hybrid.boundaries > 0u);
+            for (const auto& point: hybrid.boundary_points)
+                ARIADNE_TESTING_EXPECT_EQUAL(point.y, 1.0);
+        }
+    }
+
     Void test_enclosure_collections() {
         EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
         Enclosure enclosure(ExactBoxType({
@@ -271,5 +321,6 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_hybrid_collections);
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_enclosure_collections);
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_observable_ranges);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_directional_plotting);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

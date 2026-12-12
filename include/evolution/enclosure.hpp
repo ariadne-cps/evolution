@@ -473,6 +473,11 @@ class Enclosure
     //! \brief Write to an output stream.
     OutputStream& _write(OutputStream&) const;
 
+  protected:
+    //! \brief Refine the selected drawer's projection using certified observable supports.
+    Void _draw_with_directional_support(CanvasInterface&, const Projection2d&, const ValidatedConstrainedImageSet&,
+                                        EnclosureFunctionArguments) const;
+
   private:
     //! \brief Introduces a new independent variable with values in the interval \a ivl.
     //! Equivalent to constructing the set \f$S\times I\f$.

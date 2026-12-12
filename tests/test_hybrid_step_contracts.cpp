@@ -898,8 +898,10 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system, solver.function_factory());
         evolver.set_integrator(solver);
         evolver.configuration().set_maximum_step_size(0.125);
-        const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x}),
-                                                             ExactBoxType({{0, 0.125_x}})));
+        const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({
+                                                                     x
+        }),
+                                                              ExactBoxType({{0, 0.125_x}})));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             const auto orbit = evolver.orbit(initial, HybridTime(0.3125_x, 1), semantics);
             ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);

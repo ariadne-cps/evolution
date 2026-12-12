@@ -21,7 +21,7 @@ endif()
 require_same_dependency_commit(Build CHAINS
     "build" "tree|build" "integration|build" "system|build" "equation-solving|build" "expression-set|build")
 require_same_dependency_commit(Symbolic CHAINS
-    "system|hybrid|symbolic" "expression-set|symbolic")
+    "system|hybrid|symbolic" "expression-set|symbolic" "drawing|labelled|symbolic")
 require_same_dependency_commit(Function CHAINS
     "integration|function"
     "system|hybrid|symbolic|function"

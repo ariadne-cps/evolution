@@ -26,9 +26,10 @@
  *  @brief Evolve ordinary system declarations containing retained neural functions.
  */
 
+#include "logging/test_runner.hpp"
+
 #include "ariadne-evolution.hpp"
 #include "ariadne-testing.hpp"
-#include "logging/test_runner.hpp"
 
 using namespace Ariadne;
 
@@ -39,7 +40,10 @@ class TestNeuralEvolution : public Testing::ContextFixture {
     Void test_validated_neural_map() {
         RealVariable x("x"), u("u");
         const auto network = make_function(NeuralParameterSnapshot(
-            NeuralNetwork(1, {{1, NeuralActivation::Identity}, {1, NeuralActivation::Identity}}),
+            NeuralNetwork(1, {
+                                 {1, NeuralActivation::Identity},
+                                 {1, NeuralActivation::Identity}
+        }),
             {2.0, 0.0, 0.25, 0.5}));
         const auto output = Ariadne::apply(network, RealVectorExpression({RealExpression(x)}));
         ARIADNE_TESTING_PROVE(output.is_application());
@@ -47,7 +51,9 @@ class TestNeuralEvolution : public Testing::ContextFixture {
             List<PrimedRealAssignment>{next(x) = u}, List<RealAssignment>{let(u) = output[0]});
         DiscreteTimeEvolver<ValidatedTag> evolver(mapping);
         evolver.configuration().set_maximum_enclosure_radius(1.0);
-        const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.5_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0.0_x, 0.5_x}
+        }));
         const auto orbit = evolver.orbit(initial, Integer(2), Semantics::UPPER);
         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
         // Independent oracle: N(x)=x/2+1/2, N(N(x))=x/4+3/4.
@@ -61,7 +67,10 @@ class TestNeuralEvolution : public Testing::ContextFixture {
     Void test_validated_neural_flow() {
         RealVariable x("x"), u("u");
         const auto network = make_function(NeuralParameterSnapshot(
-            NeuralNetwork(1, {{1, NeuralActivation::Identity}}), {1.0, 1.0}));
+            NeuralNetwork(1, {
+                                 {1, NeuralActivation::Identity}
+        }),
+            {1.0, 1.0}));
         const auto output = Ariadne::apply(network, RealVectorExpression({RealExpression(x)}));
         const OrdinaryDifferentialAlgebraicEquation equation(
             List<DottedRealAssignment>{dot(x) = u - x}, List<RealAssignment>{let(u) = output[0]});

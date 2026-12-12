@@ -110,7 +110,10 @@ int main() {
     // A frozen neural controller is a mathematical Function, not a new
     // kind of dynamical system. For a checkpoint, use load_neural_function(directory).
     const auto controller = make_function(NeuralParameterSnapshot(
-        NeuralNetwork(1, {{1, NeuralActivation::Identity}}), {0.5, 0.5}));
+        NeuralNetwork(1, {
+                             {1, NeuralActivation::Identity}
+    }),
+        {0.5, 0.5}));
     const auto feedback = Ariadne::apply(controller, RealVectorExpression({RealExpression(x)}));
     RealVariable neural_output("neural_output");
     const DifferenceAlgebraicEquation neural_map(

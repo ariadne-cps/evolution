@@ -22,7 +22,6 @@ target_link_libraries(pyariadne-evolution INTERFACE
     pyariadne-equation_solving
     pyariadne-integration
     pyariadne-system
-    pyariadne-neural_set
     pyariadne-expression_set
     pyariadne-tree
     pyariadne-drawing)

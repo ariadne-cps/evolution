@@ -18,6 +18,7 @@ paradigms and set semantics.
 | Nonautonomous ODAE, sampled | Explicit `TimeVariable` in a continuous field |
 | Ordinary structured ODAI, sampled and validated | Explicit `MidpointInputSampling` vs validated full-input `Semantics::UPPER` |
 | Ordinary difference equation, sampled and validated | `DiscreteTimeEvolver<ApproximateTag>` and `DiscreteTimeEvolver<ValidatedTag>` with both UPPER and LOWER |
+| Neural feedback in a difference equation | Retained Function application in an ordinary auxiliary assignment, followed by two validated steps |
 | Ordinary difference inclusion, sampled and validated | `DiscreteTimeEvolver<ApproximateTag>` with explicit input policy vs `DiscreteTimeInclusionEvolver` with UPPER |
 | Hybrid discrete map and reset alternatives | `HybridDiscreteTimeEvolver<ApproximateTag>` branch-complete sampled paths vs `HybridDiscreteTimeEvolver<ValidatedTag>` with an integer termination criterion and UPPER |
 | Hybrid discrete inclusion with auxiliary event | Sampled and validated permissive transition where the same `a=x+u` determines guard, progression invariant and reset; whole-box input correlations are retained |

@@ -7,10 +7,9 @@ target_include_directories(pyariadne-evolution-submodule-obj PRIVATE
     "${PYTHON_COMMON_SOURCE_DIR}/include"
     $<TARGET_PROPERTY:pyariadne-integration,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:pyariadne-drawing,INTERFACE_INCLUDE_DIRECTORIES>
-    $<TARGET_PROPERTY:pyariadne-expression_set,INTERFACE_INCLUDE_DIRECTORIES>
-    $<TARGET_PROPERTY:pyariadne-neural_set,INTERFACE_INCLUDE_DIRECTORIES>)
+    $<TARGET_PROPERTY:pyariadne-expression_set,INTERFACE_INCLUDE_DIRECTORIES>)
 target_link_libraries(pyariadne-evolution-submodule-obj PRIVATE
-    evolution pyariadne-python-common pybind11::module pyariadne-system pyariadne-neural_set pyariadne-expression_set pyariadne-integration pyariadne-tree pyariadne-drawing)
+    evolution pyariadne-python-common pybind11::module pyariadne-system pyariadne-expression_set pyariadne-integration pyariadne-tree pyariadne-drawing)
 set_target_properties(pyariadne-evolution-submodule-obj PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(pyariadne-evolution INTERFACE)

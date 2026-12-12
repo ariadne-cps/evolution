@@ -281,7 +281,52 @@ def test_first_order_pde_binding_access():
     assert callable(a.first_order_pde)
 
 
+def test_neural_function_evolution():
+    import tempfile
+    from pathlib import Path
+
+    x, u = a.RealVariable("x"), a.RealVariable("u")
+    snapshot = a.NeuralParameterSnapshot(
+        a.NeuralNetwork(1, [a.NeuralDenseLayerSpec(1, a.NeuralActivation.Identity)]),
+        [0.5, 0.5])
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = str(Path(temporary) / "checkpoint")
+        a.neural_save_snapshot_atomic(snapshot, directory)
+        network = a.load_neural_function(directory)
+    output = a.apply(network, a.RealVectorExpression([a.RealExpression(x)]))
+    assert output.is_application()
+    mapping = a.DifferenceAlgebraicEquation([a.next(x) << u], [a.let(u) << output[0]])
+    evolver = a.DiscreteTimeEvolver[a.ValidatedTag](mapping)
+    initial = a.RealExpressionBoundedConstraintSet([(0 <= x) & (x <= a.Real(1)/2)], [])
+    orbit = evolver.orbit(initial, a.Integer(2), a.Semantics.UPPER)
+    assert len(orbit.final()) == 1
+    assert orbit.final()[0].state_set().dimension() == 1
+    bounds = orbit.final().range_of(a.RealExpression(x))
+    assert bounds.lower_bound().raw().get_d() <= 0.75
+    assert bounds.upper_bound().raw().get_d() >= 0.875
+    assert bounds.lower_bound().raw().get_d() > 0.749
+    assert bounds.upper_bound().raw().get_d() < 0.876
+
+    flow_network = a.make_function(a.NeuralParameterSnapshot(
+        a.NeuralNetwork(1, [a.NeuralDenseLayerSpec(1, a.NeuralActivation.Identity)]),
+        [1.0, 1.0]))
+    feedback = a.apply(flow_network, a.RealVectorExpression([a.RealExpression(x)]))
+    equation = a.OrdinaryDifferentialAlgebraicEquation(
+        [a.dot(x) << (u - x)], [a.let(u) << feedback[0]])
+    flow = a.ContinuousTimeEvolver[a.ValidatedTag](equation, a.TaylorPicardIntegrator(1e-5))
+    flow.configuration().set_maximum_step_size(0.03125)
+    point = a.RealExpressionBoundedConstraintSet([(0 <= x) & (x <= 0)], [])
+    result = flow.orbit(point, a.Real(1)/16, a.Semantics.UPPER)
+    assert len(result.final()) == 1
+    bounds = result.final().range_of(a.RealExpression(x))
+    assert bounds.lower_bound().raw().get_d() <= 0.0625
+    assert bounds.upper_bound().raw().get_d() >= 0.0625
+    assert bounds.lower_bound().raw().get_d() > 0.0624
+    assert bounds.upper_bound().raw().get_d() < 0.0626
+
+
 if __name__ == "__main__":
+    test_neural_function_evolution()
     test_first_order_pde_binding_access()
     test_evolution_bindings()
     test_paradigm_contracts()

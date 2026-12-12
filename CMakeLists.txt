@@ -19,15 +19,19 @@ endif()
 
 
 require_same_dependency_commit(Build CHAINS
-    "build" "tree|build" "integration|build" "system|build" "equation-solving|build")
+    "build" "tree|build" "integration|build" "system|build" "equation-solving|build" "expression-set|build")
+require_same_dependency_commit(Symbolic CHAINS
+    "system|hybrid|symbolic" "expression-set|symbolic")
 require_same_dependency_commit(Function CHAINS
     "integration|function"
     "system|hybrid|symbolic|function"
+    "system|neural-function|function"
+    "expression-set|symbolic|function"
     "equation-solving|function")
 require_same_dependency_commit(Logging CHAINS
     "tree|threading|logging"
     "integration|logging"
-    "system|ann|threading|logging"
+    "system|neural-function|ann|threading|logging"
     "equation-solving|logging"
     "benchmarking|logging")
 

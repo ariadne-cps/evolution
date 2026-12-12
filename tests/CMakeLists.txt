@@ -55,6 +55,7 @@ set(UNIT_TESTS
     test_continuous_time_evolver
     test_continuous_time_evolver_header
     test_continuous_time_approximate_evolver
+    test_neural_evolution
     test_evolution_dependency_boundary
     test_ordinary_dynamics_contract
     test_continuous_integration

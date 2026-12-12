@@ -107,6 +107,20 @@ int main() {
     std::cout << "Validated discrete equation LOWER: " << discrete_lower.final().size()
               << " final enclosure(s)\n";
 
+    // A frozen neural controller is a mathematical Function, not a new
+    // kind of dynamical system. For a checkpoint, use load_neural_function(directory).
+    const auto controller = make_function(NeuralParameterSnapshot(
+        NeuralNetwork(1, {{1, NeuralActivation::Identity}}), {0.5, 0.5}));
+    const auto feedback = Ariadne::apply(controller, RealVectorExpression({RealExpression(x)}));
+    RealVariable neural_output("neural_output");
+    const DifferenceAlgebraicEquation neural_map(
+        List<PrimedRealAssignment>{next(x) = neural_output},
+        List<RealAssignment>{let(neural_output) = feedback[0]});
+    DiscreteTimeEvolver<ValidatedTag> neural_evolver(neural_map);
+    const auto neural_orbit = neural_evolver.orbit(initial, Integer(2), Semantics::UPPER);
+    std::cout << "Validated neural map UPPER: " << neural_orbit.final().size()
+              << " final enclosure(s)\n";
+
     // The same structured inclusion can be sampled or fully enclosed.
     const DifferenceAlgebraicInclusion discrete_inclusion(
         List<PrimedRealAssignment>{next(x) = x + u},

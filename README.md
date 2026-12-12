@@ -30,8 +30,22 @@ See the [tutorial](tutorial/README.md), [design documentation](doc/) and [benchm
 
 ## Dependencies
 
-Evolution uses [System](https://github.com/ariadne-cps/system), [Integration](https://github.com/ariadne-cps/integration), [Equation Solving](https://github.com/ariadne-cps/equation-solving), [Tree](https://github.com/ariadne-cps/tree), [Drawing](https://github.com/ariadne-cps/drawing), [Expression Set](https://github.com/ariadne-cps/expression-set) and [Neural Set](https://github.com/ariadne-cps/neural-set) as Git submodules.
+Evolution uses [System](https://github.com/ariadne-cps/system), [Integration](https://github.com/ariadne-cps/integration), [Equation Solving](https://github.com/ariadne-cps/equation-solving), [Tree](https://github.com/ariadne-cps/tree), [Drawing](https://github.com/ariadne-cps/drawing) and [Expression Set](https://github.com/ariadne-cps/expression-set) as Git submodules.
 [Build](https://github.com/ariadne-cps/build) provides shared build configuration, [Testing](https://github.com/ariadne-cps/testing) supports tests, and [Benchmarking](https://github.com/ariadne-cps/benchmarking) supports standalone benchmarks.
+
+## Evolution with neural functions
+
+Neural Function is available through System. Load a frozen checkpoint with
+`load_neural_function(directory)`, apply the resulting Function to a
+`RealVectorExpression` using Symbolic's `apply`, and use the output expressions
+in ordinary auxiliary, differential or difference assignments. The existing
+approximate and validated evolvers consume the compiled mathematical system
+without a separate neural-system type or an explicit symbolic expansion.
+
+The usual numerical capability restrictions still apply: in particular, a
+smooth Taylor-based integration method is not a general solver for a
+nonsmooth ReLU vector field. Neuro-Symbolic's explicit expansion and specialist
+constrained-set adapters are independent of Evolution and are not dependencies.
 
 ## Build and test
 

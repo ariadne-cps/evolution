@@ -32,10 +32,6 @@
 
 #include "ariadne-evolution.hpp"
 #include "ariadne-testing.hpp"
-#include "neural-set/validated.hpp"
-
-// NeuralValidatedEvaluator belongs to Neural Set, not Evolution's umbrella.
-static_assert(sizeof(Ariadne::NeuralValidatedEvaluator) > 0);
 
 class TestFirstOrderPDEEvolutionHeader : public Ariadne::Testing::ContextFixture {
   public:

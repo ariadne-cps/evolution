@@ -70,6 +70,18 @@ def main():
         orbit = validated_discrete.orbit(initial, a.Integer(1), semantics)
         print(f"Validated discrete equation {name}: {len(orbit.final())} final enclosure(s)")
 
+    # For a frozen checkpoint, use a.load_neural_function(directory).
+    controller = a.make_function(a.NeuralParameterSnapshot(
+        a.NeuralNetwork(1, [a.NeuralDenseLayerSpec(1, a.NeuralActivation.Identity)]),
+        [0.5, 0.5]))
+    feedback = a.apply(controller, a.RealVectorExpression([a.RealExpression(x)]))
+    neural_output = a.RealVariable("neural_output")
+    neural_map = a.DifferenceAlgebraicEquation(
+        [a.next(x) << neural_output], [a.let(neural_output) << feedback[0]])
+    neural_evolver = a.DiscreteTimeEvolver[a.ValidatedTag](neural_map)
+    neural_orbit = neural_evolver.orbit(initial, a.Integer(2), a.Semantics.UPPER)
+    print(f"Validated neural map UPPER: {len(neural_orbit.final())} final enclosure(s)")
+
     discrete_inclusion = a.DifferenceAlgebraicInclusion([a.next(x) << (x + u)], inputs)
     discrete_initial = exact_box(0.0, 0.0)
     sampled_discrete_inclusion = a.DiscreteTimeEvolver[a.ApproximateTag](

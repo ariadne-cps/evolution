@@ -1098,6 +1098,10 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
             const auto duration = physical.domain()[physical.argument_size() - 1u];
             const auto clock = embed(source.time_function(), duration) +
                                this->function_factory().create_coordinate(physical.domain(), source.number_of_parameters());
+            // A clocked equation need not have trajectory-constant parameters.
+            // Avoid embedding a zero-output Taylor map in that case.
+            if (parameter_count == 0u)
+                return join(physical, clock);
             const auto parameters = embed(source.continuous_set().constant_parameter_function(parameter_count), duration);
             return EvolutionDetail::clocked_crossing_flow(physical, clock, parameters);
         }());

@@ -981,3 +981,24 @@ constrain x+2*y=1, certify the same physical row, plot its named auxiliary
 against time and the state projection with both drawers, including hybrid
 forwarding. No changes to the numerical evolution or the stored chart.
 CI and formatting remain to be checked.
+
+## 2026-12-12 — Clocked carried equations without constant parameters
+
+The ARCH SPRE22 run with automatic directional continuation exposed an
+empty-vector embedding precondition in Function. The supplied LLDB stack
+locates the call in the carried hybrid equation window consumer, while
+building the crossing chart. A time-dependent guard or invariant makes
+an autonomous equation clocked even without constant physical parameters.
+When their count is zero, construct the state/clock chart directly, with
+no parameter embedding. For nonempty parameters retain the existing
+validated embedding and crossing flow. No change to numerical policy,
+event semantics, Function, Integration or dependency Gitlinks.
+
+Add a hybrid step-contract regression with GradedTaylorSeriesIntegrator,
+automatic directional continuation, an autonomous equation, a temporal
+permissive guard and invariant, and no constant parameters. Check both
+semantics over multiple steps and a shortened horizon against the
+analytic state and global time, with no transition before the horizon.
+No local compilation or apply-format; functional CI remains to qualify
+this increment. The general empty-vector embedding contract in Function
+is a separate issue.

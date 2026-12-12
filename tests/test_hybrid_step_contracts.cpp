@@ -880,6 +880,41 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         }
     }
 
+    void test_dynamic_directional_clocked_equation_without_parameters() {
+        const DiscreteLocation q(1), target(2);
+        const RealVariable x("x");
+        const TimeVariable t;
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1});
+        system.new_mode(target, {dot(x) = 0});
+        // Only the events use global time; the physical equation is autonomous.
+        system.new_transition(q, DiscreteEvent("timeout"), target,
+                              {next(x) = x}, t >= 1, EventKind::PERMISSIVE);
+        system.new_invariant(q, t <= 2, DiscreteEvent("deadline"));
+        ARIADNE_TESTING_PROVE(system.time_variable(q).has_value());
+
+        GradedTaylorSeriesIntegrator solver(StepMaximumError(8e-5));
+        solver.set_dynamic_directional_continuation(true);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system, solver.function_factory());
+        evolver.set_integrator(solver);
+        evolver.configuration().set_maximum_step_size(0.125);
+        const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x}),
+                                                             ExactBoxType({{0, 0.125_x}})));
+        for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto orbit = evolver.orbit(initial, HybridTime(0.3125_x, 1), semantics);
+            ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+            const auto& final = orbit.final()[0u];
+            ARIADNE_TESTING_EXPECT_EQUAL(final.location(), q);
+            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 0u);
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()),
+                                         ExactIntervalType(0.3125_x, 0.3125_x)));
+            ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.3125_x, 0.4375_x),
+                                         cast_exact_interval(final.state_function()[0u].range())));
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.state_function()[0u].range()),
+                                         ExactIntervalType(0.312_x, 0.438_x)));
+        }
+    }
+
     void test_coordinated_mixed_mode_restarts() {
         check_coordinated_mixed_mode_restarts(false);
     }
@@ -2327,6 +2362,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_interval_coordinated_inclusion_full_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_standalone_directional_inclusion_native_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_directional_equation_native_history);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_dynamic_directional_clocked_equation_without_parameters);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_mixed_mode_restarts);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_directional_coordinated_mixed_mode_restarts);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_coordinated_event_successors_restart_history);

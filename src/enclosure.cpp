@@ -1711,14 +1711,14 @@ Void Enclosure::_draw_with_directional_support(CanvasInterface& canvas, const Pr
     if (definitely(reduced_domain().is_empty()))
         return;
 
-    SizeType argument_size = set.dimension();
+    SizeType observable_dimension = set.dimension();
     if (ix < state_dimension() && iy < state_dimension()) {
         arguments = EnclosureFunctionArguments::STATE;
-        argument_size = state_dimension();
+        observable_dimension = state_dimension();
     } else if (arguments == EnclosureFunctionArguments::STATE_TIME_AUXILIARY &&
                ix <= state_dimension() && iy <= state_dimension()) {
         arguments = EnclosureFunctionArguments::STATE_TIME;
-        argument_size = state_dimension() + 1u;
+        observable_dimension = state_dimension() + 1u;
     }
     std::vector<CertifiedSupportHalfplane2d> cuts;
     const auto append_bounds = [&](double nx, double ny, const UpperIntervalType& interval) {
@@ -1750,8 +1750,8 @@ Void Enclosure::_draw_with_directional_support(CanvasInterface& canvas, const Pr
 
     // Axis and diagonal supports also transfer information from certificates
     // involving hidden state coordinates, clocks and nonlinear auxiliaries.
-    const auto u = EffectiveScalarMultivariateFunction::coordinate(argument_size, ix);
-    const auto v = EffectiveScalarMultivariateFunction::coordinate(argument_size, iy);
+    const auto u = EffectiveScalarMultivariateFunction::coordinate(observable_dimension, ix);
+    const auto v = EffectiveScalarMultivariateFunction::coordinate(observable_dimension, iy);
     const std::array<EffectiveScalarMultivariateFunction, 4> observables{u, v, u + v, u - v};
     constexpr std::array<std::array<double, 2>, 4> normals{{{1.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, -1.0}}};
     for (SizeType i = 0u; i != observables.size(); ++i) {

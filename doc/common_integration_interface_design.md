@@ -1002,3 +1002,11 @@ analytic state and global time, with no transition before the horizon.
 No local compilation or apply-format; functional CI remains to qualify
 this increment. The general empty-vector embedding contract in Function
 is a separate issue.
+
+The 26af721 CI reaches the final range assertion but throws while
+constructing its non-dyadic ExactDouble literals (0.312_x and 0.438_x).
+Use exactly representable endpoints 0.31201171875 and 0.43798828125,
+a symmetric margin of 2^-11 about the analytic interval. This is
+slightly stricter than the intended original margin of 0.0005.
+Keep the analytic containment, both semantics and the entire scenario
+unchanged. No production code or dependency changes; CI pending.

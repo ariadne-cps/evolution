@@ -911,7 +911,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.3125_x, 0.4375_x),
                                          cast_exact_interval(final.state_function()[0u].range())));
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.state_function()[0u].range()),
-                                         ExactIntervalType(0.312_x, 0.438_x)));
+                                         ExactIntervalType(0.31201171875_x, 0.43798828125_x)));
         }
     }
 

@@ -33,7 +33,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -103,6 +102,8 @@ template<class F>
 /** @brief Orbit represents orbit containers for continuous and discrete systems. */
 class Orbit<Point<Approximation<F>>> {
   public:
+    /** @brief Approximate trajectories have no validated set semantics. */
+    Semantics semantics() const { return Semantics::NONE; }
     Orbit(const Point<Approximation<F>>& pt) : _curve(new InterpolatedCurve(0, pt)) {}
     Void insert(F t, const Point<Approximation<F>>& pt) { this->_curve->insert(t, pt); }
     const InterpolatedCurve& curve() const { return *this->_curve; }
@@ -115,6 +116,8 @@ template<class F>
 /** @brief Orbit represents orbit containers for continuous and discrete systems. */
 class Orbit<List<Point<Approximation<F>>>> {
   public:
+    /** @brief Approximate trajectories have no validated set semantics. */
+    Semantics semantics() const { return Semantics::NONE; }
     /** @brief Construct the object. */
     Orbit(const List<Point<Approximation<F>>>& ptLst);
     /** @brief Perform the specified evolution operation. */
@@ -131,6 +134,8 @@ template<class F>
 class Orbit<LabelledPoint<Approximation<F>>>
     : public LabelledDrawable2dInterface {
   public:
+    /** @brief Approximate trajectories have no validated set semantics. */
+    Semantics semantics() const { return Semantics::NONE; }
     Orbit(const LabelledPoint<Approximation<F>>& pt) : _curve(new LabelledInterpolatedCurve(pt)) {}
     Void insert(F t, const LabelledPoint<Approximation<F>>& pt) { this->_curve->insert(t, pt); }
     const LabelledInterpolatedCurve& curves() const { return *this->_curve; }
@@ -146,6 +151,8 @@ template<class F>
 class Orbit<List<LabelledPoint<Approximation<F>>>>
     : public LabelledDrawable2dInterface {
   public:
+    /** @brief Approximate trajectories have no validated set semantics. */
+    Semantics semantics() const { return Semantics::NONE; }
     /** @brief Construct the object. */
     Orbit(const List<LabelledPoint<Approximation<F>>>& ptLst,
           OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED);
@@ -179,12 +186,12 @@ class Orbit<Enclosure> {
     typedef ListSet<ES> EnclosureListType;
 
     Orbit(const ES& set, OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED,
-          std::optional<Semantics> semantics = std::nullopt)
+          Semantics semantics = Semantics::NONE)
         : _initial(set), _time_domain(time_domain), _semantics(semantics) {}
     /** @brief Time domain declared by the producing evolution. */
     OrbitTimeDomain time_domain() const { return _time_domain; }
     /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
-    std::optional<Semantics> semantics() const { return _semantics; }
+    Semantics semantics() const { return _semantics; }
     Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
     Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
     Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
@@ -201,7 +208,7 @@ class Orbit<Enclosure> {
   private:
     ES _initial;
     OrbitTimeDomain _time_domain;
-    std::optional<Semantics> _semantics;
+    Semantics _semantics;
     ESL _reach;
     ESL _intermediate;
     ESL _final;
@@ -219,12 +226,12 @@ class Orbit<LabelledEnclosure>
     typedef ESL EnclosureListType;
 
     Orbit(const ES& set, OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED,
-          std::optional<Semantics> semantics = std::nullopt)
+          Semantics semantics = Semantics::NONE)
         : _initial(set), _time_domain(time_domain), _semantics(semantics) {}
     /** @brief Time domain declared by the producing evolution. */
     OrbitTimeDomain time_domain() const { return _time_domain; }
     /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
-    std::optional<Semantics> semantics() const { return _semantics; }
+    Semantics semantics() const { return _semantics; }
     virtual Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
     virtual Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
     virtual Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
@@ -244,7 +251,7 @@ class Orbit<LabelledEnclosure>
   private:
     ES _initial;
     OrbitTimeDomain _time_domain;
-    std::optional<Semantics> _semantics;
+    Semantics _semantics;
     ESL _reach;
     ESL _intermediate;
     ESL _final;

@@ -45,7 +45,8 @@ class Orbit;
 //! \see EvolverInterface
 enum class Semantics : std::uint8_t {
     LOWER, //!< Every published bounded enclosure retains at least one reachable witness; not INNER.
-    UPPER  //!< Conservatively encloses the represented evolution possibilities; OUTER needs complete coverage.
+    UPPER, //!< Conservatively encloses the represented evolution possibilities; OUTER needs complete coverage.
+    NONE   //!< No validated set semantics: approximate or unannotated orbit.
 };
 
 /** @brief Paradigm-specific evolution contract. Unsupported paradigms are incomplete. */

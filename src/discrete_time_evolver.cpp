@@ -28,6 +28,8 @@
 
 #include "evolution/discrete_time_evolver.hpp"
 
+#include <stdexcept>
+
 #include "algebra/vector.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
@@ -85,6 +87,8 @@ Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
         orbit(const EnclosureType& initial_set,
               const TerminationType& termination,
               Semantics semantics) const {
+    if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
+        throw std::invalid_argument("Unknown discrete evolution semantics");
     ARIADNE_PRECONDITION(this->system().state_space() == initial_set.state_space())
     ARIADNE_PRECONDITION(initial_set.auxiliary_space().size() == 0u ||
                          this->system().auxiliary_space() == initial_set.auxiliary_space())

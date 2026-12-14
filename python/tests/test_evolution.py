@@ -101,6 +101,8 @@ def test_ordinary_equation_consumers():
     orbit = evolver.orbit(initial, a.Real(1)/16, a.Semantics.UPPER)
     assert orbit.time_domain() == a.OrbitTimeDomain.CONTINUOUS
     assert orbit.semantics() == a.Semantics.UPPER
+    with unittest.TestCase().assertRaises(ValueError):
+        evolver.orbit(initial, a.Real(1)/16, a.Semantics.NONE)
     assert orbit.final().size() > 0
     assert orbit.final()[0].state_set().dimension() == 1
     assert orbit.final()[0].state_auxiliary_set().dimension() == 2
@@ -191,12 +193,15 @@ def test_ordinary_approximate_evolution():
     sampled_orbit = sampled.orbit(box, a.Integer(2))
     assert len(sampled_orbit) == 1
     assert sampled_orbit.time_domain() == a.OrbitTimeDomain.DISCRETE
+    assert sampled_orbit.semantics() == a.Semantics.NONE
     assert len(sampled.orbit(a.FloatDPUpperBox(box), a.Integer(2))) == 1
     with unittest.TestCase().assertRaises(TypeError):
         sampled.orbit(box, a.Integer(2), a.Semantics.UPPER)
 
     validated = a.DiscreteTimeEvolver[a.ValidatedTag](equation)
     seed = validated.enclosure(box)
+    with unittest.TestCase().assertRaises(ValueError):
+        validated.orbit(seed, a.Integer(2), a.Semantics.NONE)
     for semantics in (a.Semantics.UPPER, a.Semantics.LOWER):
         orbit = validated.orbit(seed, a.Integer(2), semantics)
         assert orbit.time_domain() == a.OrbitTimeDomain.DISCRETE

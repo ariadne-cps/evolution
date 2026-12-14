@@ -158,10 +158,8 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
     ARIADNE_PRECONDITION(initial_set.auxiliary_space().size() == 0u ||
                          this->system().auxiliary_space() == initial_set.auxiliary_space())
 
-    if (this->system().inclusion() != nullptr) {
-        if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
-            throw std::invalid_argument("Unknown continuous inclusion semantics");
-    }
+    if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
+        throw std::invalid_argument("Unknown continuous evolution semantics");
     if (const auto& settings = configuration().coordinated_accuracy()) {
         const auto* native = _native_integrator();
         if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) || native == nullptr) {

@@ -411,6 +411,8 @@ ValidatedIntegrationStep HybridContinuousTimeEvolverBase<ValidatedTag>::_compute
 }
 
 Void HybridContinuousTimeEvolverBase<ValidatedTag>::_validate_mode(DiscreteLocation location, Semantics semantics) const {
+    if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
+        throw std::invalid_argument("Unknown continuous hybrid evolution semantics");
     if (const auto& settings = configuration().coordinated_accuracy()) {
         const auto* native = _native_integrator(location);
         if ((semantics != Semantics::UPPER && semantics != Semantics::LOWER) || native == nullptr)

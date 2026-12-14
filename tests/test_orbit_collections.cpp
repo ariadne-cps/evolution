@@ -93,6 +93,8 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(empty.curves().size(), 0u);
         empty.draw(canvas, Variables2d(x, y));
         Orbit<List<LabelledPoint<FloatDPApproximation>>> multiple(List<LabelledPoint<FloatDPApproximation>>{labelled, end});
+        ARIADNE_TESTING_PROVE(single.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(multiple.semantics() == Semantics::NONE);
         multiple.insert(time, end, 0u);
         check_endpoint(multiple.curve(0u), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(multiple.curves().size(), 2u);
@@ -189,7 +191,7 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
                                  space, config);
         const Orbit<LabelledEnclosure> unspecified(first);
         ARIADNE_TESTING_PROVE(unspecified.time_domain() == OrbitTimeDomain::UNSPECIFIED);
-        ARIADNE_TESTING_PROVE(!unspecified.semantics().has_value());
+        ARIADNE_TESTING_PROVE(unspecified.semantics() == Semantics::NONE);
         const Orbit<LabelledEnclosure> annotated(first, OrbitTimeDomain::CONTINUOUS, Semantics::UPPER);
         const auto copy = annotated;
         ARIADNE_TESTING_PROVE(copy.time_domain() == OrbitTimeDomain::CONTINUOUS);

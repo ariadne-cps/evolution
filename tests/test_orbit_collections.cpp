@@ -187,6 +187,13 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
                                      {0, 1}
         }),
                                  space, config);
+        const Orbit<LabelledEnclosure> unspecified(first);
+        ARIADNE_TESTING_PROVE(unspecified.time_domain() == OrbitTimeDomain::UNSPECIFIED);
+        ARIADNE_TESTING_PROVE(!unspecified.semantics().has_value());
+        const Orbit<LabelledEnclosure> annotated(first, OrbitTimeDomain::CONTINUOUS, Semantics::UPPER);
+        const auto copy = annotated;
+        ARIADNE_TESTING_PROVE(copy.time_domain() == OrbitTimeDomain::CONTINUOUS);
+        ARIADNE_TESTING_PROVE(copy.semantics() == Semantics::UPPER);
         const RealExpression observable = x - y;
         const auto function = make_function(space, observable);
         ARIADNE_TESTING_PROVE(subset(ExactIntervalType(-1, 1), cast_exact_interval(first.range_of(observable))));

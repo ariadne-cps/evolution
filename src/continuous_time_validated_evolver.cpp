@@ -200,7 +200,7 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
                                  : (timed ? EnclosureFunctionArguments::STATE_TIME : EnclosureFunctionArguments::STATE);
         initial.set_auxiliary(this->system().auxiliary_space(), this->system().equation()->auxiliary_function(), arguments, count);
     }
-    auto result = std::make_shared<SynchronisedOrbit>(initial);
+    auto result = std::make_shared<SynchronisedOrbit>(initial, semantics);
     WorkloadType workload([time](const TimedEnclosureType& timed_enclosure, SharedPointer<ProgressIndicator> indicator) {
         indicator->update_current(timed_enclosure.first.get_d());
         indicator->update_final(time.get_d());

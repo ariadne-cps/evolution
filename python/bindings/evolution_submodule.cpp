@@ -62,7 +62,10 @@ Void export_semantics(pybind11::module& module) {
     pybind11::enum_<Semantics> semantics_enum(module, "Semantics");
     semantics_enum.value("UPPER", Semantics::UPPER);
     semantics_enum.value("LOWER", Semantics::LOWER);
-    //    semantics_enum.def("__repr__" , &__cstr__<Semantics>);
+    pybind11::enum_<OrbitTimeDomain>(module, "OrbitTimeDomain")
+        .value("UNSPECIFIED", OrbitTimeDomain::UNSPECIFIED)
+        .value("DISCRETE", OrbitTimeDomain::DISCRETE)
+        .value("CONTINUOUS", OrbitTimeDomain::CONTINUOUS);
 }
 
 Void export_enclosure(pybind11::module& module) {
@@ -144,6 +147,12 @@ Void export_list_set(pybind11::module& module, const char* name) {
 template<class ORB>
 Void export_orbit(pybind11::module& module, const char* name) {
     pybind11::class_<ORB, pybind11::bases<LabelledDrawable2dInterface>> orbit_class(module, name);
+    orbit_class.def("time_domain", &ORB::time_domain);
+    orbit_class.def("semantics", [](const ORB& orbit) -> pybind11::object {
+        const auto semantics = orbit.semantics();
+        if (semantics) return pybind11::cast(*semantics);
+        return pybind11::none();
+    });
     orbit_class.def("initial", &ORB::initial);
     orbit_class.def("reach", &ORB::reach);
     orbit_class.def("intermediate", &ORB::intermediate);
@@ -167,6 +176,7 @@ Void export_approximate_evolver<ContinuousTimeEvolver<ApproximateTag>>(pybind11:
     pybind11::class_<LabelledInterpolatedCurve, pybind11::bases<LabelledDrawable2dInterface>> labelled_interpolated_curve_class(module, "LabelledInterpolatedCurve");
 
     pybind11::class_<OrbitType, pybind11::bases<LabelledDrawable2dInterface>> evolver_orbit_class(module, "ApproximatePointOrbit");
+    evolver_orbit_class.def("time_domain", &OrbitType::time_domain);
     evolver_orbit_class.def("curves", &OrbitType::curves);
     evolver_orbit_class.def("__len__", [](OrbitType& orbit) { return orbit.curves().size(); });
 

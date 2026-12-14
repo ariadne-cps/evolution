@@ -100,7 +100,7 @@ DiscreteTimeInclusionEvolver::OrbitType
         throw std::invalid_argument("Ordinary inclusion without outputs cannot accept auxiliary labels");
     }
 
-    OrbitType result(seed);
+    OrbitType result(seed, OrbitTimeDomain::DISCRETE, semantics);
     ListSet<EnclosureType> final_sets, reach_sets, intermediate_sets;
     List<Pair<TimeType, EnclosureType>> working;
     working.push_back(make_pair(TimeType(0), seed));

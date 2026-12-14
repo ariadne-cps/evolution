@@ -33,6 +33,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,7 @@
 #include "drawing/labelled_graphics_interface.hpp"
 #include "drawing/labelled_point.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/evolver_interface.hpp"
 #include "numeric/numeric.hpp"
 #include "set/curve.hpp"
 #include "set/function_set.hpp"
@@ -47,6 +49,9 @@
 #include "threading/using.hpp"
 
 namespace Ariadne {
+
+/** @brief Time domain of the generating evolution; unspecified for unannotated manual orbits. */
+enum class OrbitTimeDomain { UNSPECIFIED, DISCRETE, CONTINUOUS };
 
 #ifdef DOXYGEN
 //! \brief Class for storing evolution data.
@@ -142,7 +147,10 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
     : public LabelledDrawable2dInterface {
   public:
     /** @brief Construct the object. */
-    Orbit(const List<LabelledPoint<Approximation<F>>>& ptLst);
+    Orbit(const List<LabelledPoint<Approximation<F>>>& ptLst,
+          OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED);
+    /** @brief Time domain of the producing evolution, not an interpolation guarantee. */
+    OrbitTimeDomain time_domain() const { return _time_domain; }
     /** @brief Perform the specified evolution operation. */
     Void insert(F t, const LabelledPoint<Approximation<F>>& pt, SizeType curveNumber);
     const List<LabelledInterpolatedCurve>& curves() { return *_curves; }
@@ -157,6 +165,7 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
 
   private:
     std::shared_ptr<List<LabelledInterpolatedCurve>> _curves;
+    OrbitTimeDomain _time_domain;
 };
 
 template<>
@@ -169,7 +178,13 @@ class Orbit<Enclosure> {
     typedef ES EnclosureType;
     typedef ListSet<ES> EnclosureListType;
 
-    Orbit(const ES& set) : _initial(set) {}
+    Orbit(const ES& set, OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED,
+          std::optional<Semantics> semantics = std::nullopt)
+        : _initial(set), _time_domain(time_domain), _semantics(semantics) {}
+    /** @brief Time domain declared by the producing evolution. */
+    OrbitTimeDomain time_domain() const { return _time_domain; }
+    /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
+    std::optional<Semantics> semantics() const { return _semantics; }
     Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
     Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
     Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
@@ -185,6 +200,8 @@ class Orbit<Enclosure> {
 
   private:
     ES _initial;
+    OrbitTimeDomain _time_domain;
+    std::optional<Semantics> _semantics;
     ESL _reach;
     ESL _intermediate;
     ESL _final;
@@ -201,7 +218,13 @@ class Orbit<LabelledEnclosure>
     typedef ES EnclosureType;
     typedef ESL EnclosureListType;
 
-    Orbit(const ES& set) : _initial(set) {}
+    Orbit(const ES& set, OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED,
+          std::optional<Semantics> semantics = std::nullopt)
+        : _initial(set), _time_domain(time_domain), _semantics(semantics) {}
+    /** @brief Time domain declared by the producing evolution. */
+    OrbitTimeDomain time_domain() const { return _time_domain; }
+    /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
+    std::optional<Semantics> semantics() const { return _semantics; }
     virtual Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
     virtual Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
     virtual Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
@@ -220,6 +243,8 @@ class Orbit<LabelledEnclosure>
 
   private:
     ES _initial;
+    OrbitTimeDomain _time_domain;
+    std::optional<Semantics> _semantics;
     ESL _reach;
     ESL _intermediate;
     ESL _final;

@@ -159,7 +159,7 @@ auto DiscreteTimeEvolver<ApproximateTag>::orbit(
         initial_inputs.push_back(input);
     }
 
-    OrbitType result(canonical);
+    OrbitType result(canonical, OrbitTimeDomain::DISCRETE);
     for (SizeType trajectory = 0u; trajectory != canonical.size(); ++trajectory) {
         auto state = canonical_state(canonical[trajectory], state_space);
         ValueVector inputs = initial_inputs[trajectory];

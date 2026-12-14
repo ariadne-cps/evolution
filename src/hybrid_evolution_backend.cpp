@@ -220,7 +220,7 @@ class FlatHybridEvolutionBackend final : public HybridEvolutionBackendInterface 
   public:
     /** @brief Preserve the input and initialise accounting for its remaining evolution. */
     FlatHybridEvolutionBackend(const HybridEnclosure& initial, const Real& final_time)
-        : _orbit(std::make_unique<Orbit<HybridEnclosure>>(initial)),
+        : _orbit(std::make_unique<Orbit<HybridEnclosure>>(initial, evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface>)),
           _progress(final_time.get_d()) { _progress.add_pending(initial); }
 
     /** @brief Read both queued and executing work under the publication lock. */

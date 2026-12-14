@@ -1207,7 +1207,7 @@ Orbit<HybridEnclosure> TreeHybridEvolutionBackend::release_orbit() {
         throw std::logic_error("No completed hybrid Orbit is available");
     }
     const auto root = _impl->history.root().value();
-    Orbit<HybridEnclosure> result(_impl->history.object(root).entries.front().work.enclosure);
+    Orbit<HybridEnclosure> result(_impl->history.object(root).entries.front().work.enclosure, evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface>);
     _impl->project_trajectory(root, result);
     for (const auto node: _impl->history.descendants(root)) {
         _impl->project_trajectory(node, result);

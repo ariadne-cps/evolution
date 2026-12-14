@@ -290,7 +290,12 @@ Orbit<HybridEnclosure>
     backend->run([this, &termination, semantics](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics& statistics) {
         return this->_process_working_set(item, termination, semantics, statistics);
     });
-    return backend->release_orbit();
+    auto result = backend->release_orbit();
+    if (result.time_domain_type() != TimeDomainType::UNSPECIFIED && result.time_domain_type() != this->time_domain_type()) {
+        throw std::logic_error("Hybrid evolution backend returned an incompatible time domain type");
+    }
+    result._time_domain_type = this->time_domain_type();
+    return result;
 }
 
 HybridContinuousTimeEvolverBase<ValidatedTag>::HybridContinuousTimeEvolverBase(const SystemType& system) {

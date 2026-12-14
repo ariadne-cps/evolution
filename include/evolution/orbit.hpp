@@ -41,6 +41,7 @@
 #include "drawing/labelled_point.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/evolver_interface.hpp"
+#include "evolution/time_domain_type.hpp"
 #include "numeric/numeric.hpp"
 #include "set/curve.hpp"
 #include "set/function_set.hpp"
@@ -48,9 +49,6 @@
 #include "threading/using.hpp"
 
 namespace Ariadne {
-
-/** @brief Time domain of the generating evolution; unspecified for unannotated manual orbits. */
-enum class OrbitTimeDomain { UNSPECIFIED, DISCRETE, CONTINUOUS };
 
 #ifdef DOXYGEN
 //! \brief Class for storing evolution data.
@@ -155,9 +153,9 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
     Semantics semantics() const { return Semantics::NONE; }
     /** @brief Construct the object. */
     Orbit(const List<LabelledPoint<Approximation<F>>>& ptLst,
-          OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED);
+          TimeDomainType time_domain_type = TimeDomainType::UNSPECIFIED);
     /** @brief Time domain of the producing evolution, not an interpolation guarantee. */
-    OrbitTimeDomain time_domain() const { return _time_domain; }
+    TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Perform the specified evolution operation. */
     Void insert(F t, const LabelledPoint<Approximation<F>>& pt, SizeType curveNumber);
     const List<LabelledInterpolatedCurve>& curves() { return *_curves; }
@@ -172,7 +170,7 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
 
   private:
     std::shared_ptr<List<LabelledInterpolatedCurve>> _curves;
-    OrbitTimeDomain _time_domain;
+    TimeDomainType _time_domain_type;
 };
 
 template<>
@@ -185,11 +183,11 @@ class Orbit<Enclosure> {
     typedef ES EnclosureType;
     typedef ListSet<ES> EnclosureListType;
 
-    Orbit(const ES& set, OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED,
+    Orbit(const ES& set, TimeDomainType time_domain_type = TimeDomainType::UNSPECIFIED,
           Semantics semantics = Semantics::NONE)
-        : _initial(set), _time_domain(time_domain), _semantics(semantics) {}
+        : _initial(set), _time_domain_type(time_domain_type), _semantics(semantics) {}
     /** @brief Time domain declared by the producing evolution. */
-    OrbitTimeDomain time_domain() const { return _time_domain; }
+    TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
     Semantics semantics() const { return _semantics; }
     Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
@@ -207,7 +205,7 @@ class Orbit<Enclosure> {
 
   private:
     ES _initial;
-    OrbitTimeDomain _time_domain;
+    TimeDomainType _time_domain_type;
     Semantics _semantics;
     ESL _reach;
     ESL _intermediate;
@@ -225,11 +223,11 @@ class Orbit<LabelledEnclosure>
     typedef ES EnclosureType;
     typedef ESL EnclosureListType;
 
-    Orbit(const ES& set, OrbitTimeDomain time_domain = OrbitTimeDomain::UNSPECIFIED,
+    Orbit(const ES& set, TimeDomainType time_domain_type = TimeDomainType::UNSPECIFIED,
           Semantics semantics = Semantics::NONE)
-        : _initial(set), _time_domain(time_domain), _semantics(semantics) {}
+        : _initial(set), _time_domain_type(time_domain_type), _semantics(semantics) {}
     /** @brief Time domain declared by the producing evolution. */
-    OrbitTimeDomain time_domain() const { return _time_domain; }
+    TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
     Semantics semantics() const { return _semantics; }
     virtual Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
@@ -250,7 +248,7 @@ class Orbit<LabelledEnclosure>
 
   private:
     ES _initial;
-    OrbitTimeDomain _time_domain;
+    TimeDomainType _time_domain_type;
     Semantics _semantics;
     ESL _reach;
     ESL _intermediate;

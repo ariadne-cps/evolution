@@ -32,6 +32,7 @@
 #include <cstdint>
 
 #include "evolution/evolver.decl.hpp"
+#include "evolution/traits.hpp"
 
 namespace Ariadne {
 
@@ -66,6 +67,8 @@ class EvolverInterface<ValidatedTag, SYS, ES, TRM> {
     using EnclosureListType = ListSet<ES>;
     using OrbitType = Orbit<ES>;
     using ResultType = OrbitType;
+    /** @brief Time domain of the producing evolver, independent of the numerical time type. */
+    static constexpr TimeDomainType time_domain_type() { return evolution_time_domain_type<SystemType>; }
     virtual ~EvolverInterface() = default;
     virtual EvolverInterface* clone() const = 0;
     virtual const SystemType& system() const = 0;
@@ -83,6 +86,8 @@ class EvolverInterface<ApproximateTag, SYS, PT, TRM> {
     using InitialType = PT;
     using OrbitType = Orbit<PT>;
     using ResultType = OrbitType;
+    /** @brief Time domain of the producing evolver, independent of the numerical time type. */
+    static constexpr TimeDomainType time_domain_type() { return evolution_time_domain_type<SystemType>; }
     virtual ~EvolverInterface() = default;
     virtual EvolverInterface* clone() const = 0;
     virtual const SystemType& system() const = 0;

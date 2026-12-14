@@ -218,7 +218,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
     List<DiscreteEvent> event_trace;
 
     Orbit<HybridApproximatePoint> orbit(make_hybrid_state_auxiliary_point(location, point, continuous_state_space,
-                                                                          continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system.time_variable(location).has_value()));
+                                                                          continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system.time_variable(location).has_value()), this->time_domain_type());
 
     EffectiveVectorMultivariateFunction dynamic = prepare_simulation_dynamic(system, location, _constant_parameters);
     Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards = _guard_functions(location);
@@ -354,7 +354,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateL
     }
 
     OrbitListType orbitList(make_hybrid_state_auxiliary_point_list(location, point_list, continuous_state_space,
-                                                                   continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system));
+                                                                   continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system), this->time_domain_type());
 
     for (SizeType i = 0; i < init_list.size(); i++) {
         bool reached_time_horizon = false;

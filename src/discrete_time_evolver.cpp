@@ -96,7 +96,7 @@ Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
     // at zero horizon and when resuming a caller-provided state enclosure.
     EnclosureType prepared = initial_set;
     prepared.set_auxiliary(this->system().auxiliary_space(), this->system().auxiliary_function());
-    Orbit<EnclosureType> orbit(prepared, OrbitTimeDomain::DISCRETE, semantics);
+    Orbit<EnclosureType> orbit(prepared, this->time_domain_type(), semantics);
     EnclosureListType final;
     EnclosureListType reachable;
     EnclosureListType intermediate;

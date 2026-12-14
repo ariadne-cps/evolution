@@ -35,11 +35,11 @@
 
 namespace Ariadne {
 
-Orbit<HybridApproximatePoint>::Orbit(const HybridApproximatePoint& hpt)
-    : _curves_ptr(new List<HybridInterpolatedCurve>(1u, HybridInterpolatedCurve(hpt.location(), hpt.space(), InterpolatedCurve(0, hpt.point())))) {}
+Orbit<HybridApproximatePoint>::Orbit(const HybridApproximatePoint& hpt, TimeDomainType domain)
+    : _curves_ptr(new List<HybridInterpolatedCurve>(1u, HybridInterpolatedCurve(hpt.location(), hpt.space(), InterpolatedCurve(0, hpt.point())))), _time_domain_type(domain) {}
 
-Orbit<HybridApproximatePoint>::Orbit(List<HybridInterpolatedCurve> hcrvs)
-    : _curves_ptr(new List<HybridInterpolatedCurve>(std::move(hcrvs))) {}
+Orbit<HybridApproximatePoint>::Orbit(List<HybridInterpolatedCurve> hcrvs, TimeDomainType domain)
+    : _curves_ptr(new List<HybridInterpolatedCurve>(std::move(hcrvs))), _time_domain_type(domain) {}
 
 SizeType
     Orbit<HybridApproximatePoint>::size() const {
@@ -75,8 +75,8 @@ Void Orbit<HybridApproximatePoint>::draw(CanvasInterface& canvas, const Set<Disc
     }
 }
 
-Orbit<Vector<HybridApproximatePoint>>::Orbit(const Vector<HybridApproximatePoint>& vhpt)
-    : _curves_ptr(new Vector<List<HybridInterpolatedCurve>>(vhpt.size(), List<HybridInterpolatedCurve>())) {
+Orbit<Vector<HybridApproximatePoint>>::Orbit(const Vector<HybridApproximatePoint>& vhpt, TimeDomainType domain)
+    : _curves_ptr(new Vector<List<HybridInterpolatedCurve>>(vhpt.size(), List<HybridInterpolatedCurve>())), _time_domain_type(domain) {
     for (SizeType i = 0; i < vhpt.size(); ++i) {
         this->_curves_ptr->at(i).push_back(HybridInterpolatedCurve(vhpt.at(i).location(), vhpt.at(i).space(), InterpolatedCurve(0, vhpt.at(i).point())));
     }

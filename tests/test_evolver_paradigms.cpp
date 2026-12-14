@@ -56,6 +56,15 @@ concept HasEvolutionTraits = requires { typename EvolutionTraits<P, S>::EvolverT
 template<class T>
 concept CompleteType = requires { sizeof(T); };
 
+static_assert(ApproximateContinuous::time_domain_type() == TimeDomainType::CONTINUOUS);
+static_assert(ValidatedContinuous::time_domain_type() == TimeDomainType::CONTINUOUS);
+static_assert(ApproximateHybrid::time_domain_type() == TimeDomainType::CONTINUOUS);
+static_assert(ValidatedHybrid::time_domain_type() == TimeDomainType::CONTINUOUS);
+static_assert(DiscreteTimeEvolver<ApproximateTag>::time_domain_type() == TimeDomainType::DISCRETE);
+static_assert(DiscreteTimeEvolver<ValidatedTag>::time_domain_type() == TimeDomainType::DISCRETE);
+static_assert(DiscreteTimeInclusionEvolver::time_domain_type() == TimeDomainType::DISCRETE);
+static_assert(HybridDiscreteTimeEvolver<ApproximateTag>::time_domain_type() == TimeDomainType::DISCRETE);
+static_assert(HybridDiscreteTimeEvolver<ValidatedTag>::time_domain_type() == TimeDomainType::DISCRETE);
 static_assert(std::is_same_v<ApproximateContinuous::Paradigm, ApproximateTag>);
 static_assert(std::is_same_v<ValidatedContinuous::Paradigm, ValidatedTag>);
 static_assert(std::is_same_v<ApproximateHybrid::Paradigm, ApproximateTag>);
@@ -109,6 +118,7 @@ class TestEvolverParadigms : public Testing::ContextFixture {
         const ApproximateContinuous::InitialType points{
             ApproximateContinuous::ApproximatePointType(RealSpace({x}), FloatDPApproximationPoint({0.0_x}, dp))};
         auto path = sampled->orbit(points, Real(0.125_x));
+        ARIADNE_TESTING_PROVE(path.time_domain_type() == sampled->time_domain_type());
         ARIADNE_TESTING_EXPECT_WITHIN(path.curve(0u).end()->second[0u].raw().get_d(), 0.0078125, 1e-14);
 
         TaylorPicardIntegrator integrator(step_maximum_error = 1e-7);
@@ -119,6 +129,7 @@ class TestEvolverParadigms : public Testing::ContextFixture {
                                                  {0, 0}
         })),
                                              Real(0.125_x), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(result.time_domain_type() == certified->time_domain_type());
         ARIADNE_TESTING_REQUIRE(result.final().size() > 0u);
         for (const auto& final: result.final()) {
             ARIADNE_TESTING_PROVE(subset(ExactIntervalType(0.0078125_x, 0.0078125_x),
@@ -137,6 +148,7 @@ class TestEvolverParadigms : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(sampled->system().continuous_state_space(q), RealSpace({x}));
         const ApproximateHybrid::InitialType initial(q, RealSpace({x}), FloatDPApproximationPoint({0.0_x}, dp));
         const auto result = sampled->orbit(initial, HybridTime(0.125_x, 1));
+        ARIADNE_TESTING_PROVE(result.time_domain_type() == sampled->time_domain_type());
         ARIADNE_TESTING_EXPECT_WITHIN(result.curves()[0u].euclidean_set().end()->second[0u].raw().get_d(), 0.125, 1e-14);
     }
 };

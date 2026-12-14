@@ -32,6 +32,7 @@
 // Associations between systems and their evolution algorithms belong to evolution,
 // never to the system-description classes.
 #include "evolution/evolver.decl.hpp"
+#include "evolution/time_domain_type.hpp"
 
 namespace Ariadne {
 
@@ -65,6 +66,33 @@ class HybridDiscreteTimeEvolver<ValidatedTag>;
 class LabelledEnclosure;
 /** @brief HybridEnclosure: compile-time correspondence between systems, evolvers and enclosures. */
 class HybridEnclosure;
+
+/** @brief Temporal classification of supported system families, independent of their numerical time type. */
+template<class SYS>
+inline constexpr TimeDomainType evolution_time_domain_type = TimeDomainType::UNSPECIFIED;
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<DifferenceAlgebraicEquation> = TimeDomainType::DISCRETE;
+
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<DifferenceAlgebraicInclusion> = TimeDomainType::DISCRETE;
+
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<DiscreteDynamics> = TimeDomainType::DISCRETE;
+
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<DiscreteTimeHybridAutomatonInterface> = TimeDomainType::DISCRETE;
+
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<OrdinaryDifferentialAlgebraicEquation> = TimeDomainType::CONTINUOUS;
+
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<OrdinaryDifferentialAlgebraicInclusion> = TimeDomainType::CONTINUOUS;
+
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<ContinuousDynamics> = TimeDomainType::CONTINUOUS;
+
+template<>
+inline constexpr TimeDomainType evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface> = TimeDomainType::CONTINUOUS;
 
 template<class P, class SYS>
 struct EvolutionTraits;

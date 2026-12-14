@@ -132,6 +132,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                                   List<PrimedRealAssignment>{next(x) = x + 1}));
         Evolver evolver(linear);
         const auto zero = evolver.orbit(initial(mode), Termination(Integer(0), Integer(0)), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(zero.time_domain_type() == evolver.time_domain_type());
         ARIADNE_TESTING_EXPECT_EQUAL(zero.reach().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.final().size(), 1u);
         const auto orbit = evolver.orbit(initial(mode), Termination(Integer(0), Integer(3)), Semantics::UPPER);

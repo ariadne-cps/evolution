@@ -66,6 +66,7 @@
 #include "evolution/input_sampling.hpp"
 #include "evolution/located_projection.hpp"
 #include "evolution/orbit.hpp"
+#include "evolution/time_domain_type.hpp"
 #include "evolution/scalings.hpp"
 #include "evolution/traits.hpp"
 #include "function/function.hpp"

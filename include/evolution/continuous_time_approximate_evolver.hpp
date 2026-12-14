@@ -81,7 +81,7 @@ class ContinuousTimeEvolver<ApproximateTag>
     //! \brief Synchronised wrapping of orbit to allow concurrent adjoining
     struct SynchronisedOrbit : public OrbitType {
         SynchronisedOrbit(const ApproximateListPointType& initial_points)
-            : OrbitType(initial_points, OrbitTimeDomain::CONTINUOUS) {}
+            : OrbitType(initial_points, ContinuousTimeEvolver::time_domain_type()) {}
         /** @brief Perform the specified evolution operation. */
         void insert(const FloatDP& t, const ApproximatePointType& pt, const SizeType& curve_number) {
             std::lock_guard<std::mutex> lock(_mux);

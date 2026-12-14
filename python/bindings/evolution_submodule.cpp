@@ -63,10 +63,10 @@ Void export_semantics(pybind11::module& module) {
     semantics_enum.value("UPPER", Semantics::UPPER);
     semantics_enum.value("LOWER", Semantics::LOWER);
     semantics_enum.value("NONE", Semantics::NONE);
-    pybind11::enum_<OrbitTimeDomain>(module, "OrbitTimeDomain")
-        .value("UNSPECIFIED", OrbitTimeDomain::UNSPECIFIED)
-        .value("DISCRETE", OrbitTimeDomain::DISCRETE)
-        .value("CONTINUOUS", OrbitTimeDomain::CONTINUOUS);
+    pybind11::enum_<TimeDomainType>(module, "TimeDomainType")
+        .value("UNSPECIFIED", TimeDomainType::UNSPECIFIED)
+        .value("DISCRETE", TimeDomainType::DISCRETE)
+        .value("CONTINUOUS", TimeDomainType::CONTINUOUS);
 }
 
 Void export_enclosure(pybind11::module& module) {
@@ -148,7 +148,7 @@ Void export_list_set(pybind11::module& module, const char* name) {
 template<class ORB>
 Void export_orbit(pybind11::module& module, const char* name) {
     pybind11::class_<ORB, pybind11::bases<LabelledDrawable2dInterface>> orbit_class(module, name);
-    orbit_class.def("time_domain", &ORB::time_domain);
+    orbit_class.def("time_domain_type", &ORB::time_domain_type);
     orbit_class.def("semantics", &ORB::semantics);
     orbit_class.def("initial", &ORB::initial);
     orbit_class.def("reach", &ORB::reach);
@@ -173,12 +173,13 @@ Void export_approximate_evolver<ContinuousTimeEvolver<ApproximateTag>>(pybind11:
     pybind11::class_<LabelledInterpolatedCurve, pybind11::bases<LabelledDrawable2dInterface>> labelled_interpolated_curve_class(module, "LabelledInterpolatedCurve");
 
     pybind11::class_<OrbitType, pybind11::bases<LabelledDrawable2dInterface>> evolver_orbit_class(module, "ApproximatePointOrbit");
-    evolver_orbit_class.def("time_domain", &OrbitType::time_domain);
+    evolver_orbit_class.def("time_domain_type", &OrbitType::time_domain_type);
     evolver_orbit_class.def("semantics", &OrbitType::semantics);
     evolver_orbit_class.def("curves", &OrbitType::curves);
     evolver_orbit_class.def("__len__", [](OrbitType& orbit) { return orbit.curves().size(); });
 
     pybind11::class_<ContinuousTimeEvolver<ApproximateTag>> evolver_class(module, name);
+    evolver_class.def_static("time_domain_type", &ContinuousTimeEvolver<ApproximateTag>::time_domain_type);
     evolver_class.def(pybind11::init<const OrdinaryDifferentialAlgebraicEquation&>());
     evolver_class.def(pybind11::init<const OrdinaryDifferentialAlgebraicEquation&, const RealValuation&>(),
                       pybind11::arg("system"), pybind11::arg("constant_parameters"));
@@ -234,6 +235,7 @@ Void export_discrete_time_approximate_evolver(pybind11::module& module) {
         .def("clear_sampling_counts", &Configuration::clear_sampling_counts)
         .def("__repr__", &__cstr__<Configuration>);
     pybind11::class_<Evolver>(module, "DiscreteTimeApproximateEvolver")
+        .def_static("time_domain_type", &Evolver::time_domain_type)
         .def(pybind11::init<const DifferenceAlgebraicEquation&>())
         .def(pybind11::init<const DifferenceAlgebraicInclusion&, const InputSamplingPolicy&>())
         .def("configuration", pybind11::overload_cast<>(&Evolver::configuration), pybind11::return_value_policy::reference_internal)
@@ -246,6 +248,7 @@ Void export_discrete_time_approximate_evolver(pybind11::module& module) {
 template<class EV>
 Void export_evolver_interface(pybind11::module& module, const char* name) {
     pybind11::class_<EV> evolver_interface_class(module, name);
+    evolver_interface_class.def_static("time_domain_type", &EV::time_domain_type);
 }
 
 template<class EV, class... Params>
@@ -371,6 +374,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
             return enclosures[index]; }, reference_internal)
         .def("__iter__", [](const HybridEnclosureList& enclosures) { return pybind11::make_iterator(enclosures.begin(), enclosures.end()); }, pybind11::keep_alive<0, 1>());
     pybind11::class_<ValidatedOrbit>(module, "HybridEnclosureOrbit")
+        .def("time_domain_type", &ValidatedOrbit::time_domain_type)
         .def("initial", &ValidatedOrbit::initial, reference_internal)
         .def("reach", &ValidatedOrbit::reach, reference_internal)
         .def("intermediate", &ValidatedOrbit::intermediate, reference_internal)
@@ -382,6 +386,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("space", [](const HybridInterpolatedCurve& curve) { return curve.space(); })
         .def("euclidean_set", [](const HybridInterpolatedCurve& curve) -> const InterpolatedCurve& { return curve.euclidean_set(); }, reference_internal);
     pybind11::class_<ApproximateOrbit>(module, "HybridApproximatePointOrbit")
+        .def("time_domain_type", &ApproximateOrbit::time_domain_type)
         .def("size", &ApproximateOrbit::size)
         .def("__len__", &ApproximateOrbit::size)
         .def("curve", &ApproximateOrbit::curve, reference_internal)
@@ -410,6 +415,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
     // System's concrete automaton has no registered Python interface base.
     // Accept the concrete model explicitly, retaining the native constructors.
     pybind11::class_<Approximate>(module, "HybridContinuousTimeApproximateEvolver")
+        .def_static("time_domain_type", &Approximate::time_domain_type)
         .def(pybind11::init<const Approximate::SystemType&>())
         .def(pybind11::init<const ContinuousTimeHybridAutomaton&>())
         .def(pybind11::init<const ContinuousTimeHybridAutomaton&, const RealValuation&>(),
@@ -422,6 +428,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("orbit", pybind11::overload_cast<const HybridApproximatePoint&, const HybridTerminationCriterion&>(&Approximate::orbit, pybind11::const_));
 
     pybind11::class_<Validated>(module, "HybridContinuousTimeValidatedEvolver")
+        .def_static("time_domain_type", &Validated::time_domain_type)
         .def(pybind11::init<const ContinuousTimeHybridAutomaton&>())
         .def("configuration", [](Validated& evolver) -> ValidatedConfiguration& { return evolver.configuration(); }, reference_internal)
         .def("set_integrator", [](Validated& evolver, const IntegratorInterface& integrator) { evolver.set_integrator(integrator); })
@@ -452,6 +459,7 @@ Void export_hybrid_discrete_evolution(pybind11::module& module) {
         .def_readonly("events", &HybridDiscreteTimeApproximatePath::events)
         .def_readonly("blocked", &HybridDiscreteTimeApproximatePath::blocked);
     pybind11::class_<HybridDiscreteTimeApproximateOrbit>(module, "HybridDiscreteTimeApproximateOrbit")
+        .def("time_domain_type", &HybridDiscreteTimeApproximateOrbit::time_domain_type)
         .def("number_of_trajectories", &HybridDiscreteTimeApproximateOrbit::number_of_trajectories)
         .def("__len__", &HybridDiscreteTimeApproximateOrbit::number_of_trajectories)
         .def("trajectories", &HybridDiscreteTimeApproximateOrbit::trajectories, reference_internal)
@@ -469,6 +477,7 @@ Void export_hybrid_discrete_evolution(pybind11::module& module) {
         .def("__repr__", &__cstr__<ValidatedConfiguration>);
 
     pybind11::class_<Approximate>(module, "HybridDiscreteTimeApproximateEvolver")
+        .def_static("time_domain_type", &Approximate::time_domain_type)
         .def(pybind11::init<const DiscreteTimeHybridAutomaton&>())
         .def(pybind11::init<const DiscreteTimeHybridAutomaton&, const InputSamplingPolicy&>())
         .def("configuration", pybind11::overload_cast<>(&Approximate::configuration), reference_internal)
@@ -477,6 +486,7 @@ Void export_hybrid_discrete_evolution(pybind11::module& module) {
         .def("orbit", pybind11::overload_cast<const Approximate::InitialListType&, const Integer&>(&Approximate::orbit, pybind11::const_));
 
     pybind11::class_<Validated>(module, "HybridDiscreteTimeValidatedEvolver")
+        .def_static("time_domain_type", &Validated::time_domain_type)
         .def(pybind11::init<const DiscreteTimeHybridAutomaton&>())
         .def("configuration", pybind11::overload_cast<>(&Validated::configuration), reference_internal)
         .def("orbit", &Validated::orbit);

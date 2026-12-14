@@ -95,3 +95,17 @@ For state-only downstream paving representations, `ContinuousDynamics` exposes
 auxiliary function of an autonomous, unparameterised equation (or an empty
 mapping for an inclusion) and rejects models with time or parameter arguments.
 It does not project away arguments or change the evolution algorithms.
+
+## Temporal domain type
+
+`TimeDomainType` (`DISCRETE`, `CONTINUOUS`, `UNSPECIFIED`) classifies the temporal
+model, not the numerical representation of time or the presence of hybrid events.
+Its declaration is in `evolution/time_domain_type.hpp`. The generic evolver
+interface exposes `time_domain_type()` as a static constexpr query of the
+system-family trait; the branching approximate hybrid discrete evolver follows
+the same contract. The producing evolver transfers the classification to the
+returned Orbit, including hybrid projections and continuous backend results.
+Orbit keeps this metadata at runtime so shared enclosure and sampled result types
+need no additional template parameter. Unannotated manually constructed orbits
+can retain `UNSPECIFIED`. This metadata alone provides no coverage or interpolation
+certificate.

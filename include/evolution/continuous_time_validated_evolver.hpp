@@ -116,7 +116,7 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! \brief Synchronised wrapping of orbit to allow concurrent adjoining
     struct SynchronisedOrbit : public OrbitType {
         SynchronisedOrbit(const EnclosureType& initial, Semantics semantics)
-            : OrbitType(initial, OrbitTimeDomain::CONTINUOUS, semantics) {}
+            : OrbitType(initial, ContinuousTimeEvolver::time_domain_type(), semantics) {}
         Void adjoin_reach(const EnclosureType& set) override {
             LockGuard<Mutex> lock(_mux);
             OrbitType::adjoin_reach(set);

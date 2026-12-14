@@ -136,6 +136,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
                                      {next(x) = x + 20}, x >= 1 / 2_q);
         Evolver evolver(system);
         auto paths = evolver.orbit(point(source, 1.0), Integer(1));
+        ARIADNE_TESTING_PROVE(paths.time_domain_type() == evolver.time_domain_type());
         ARIADNE_TESTING_EXPECT_EQUAL(paths.number_of_trajectories(), 2u);
         for (const auto& p: paths.trajectories()) {
             ARIADNE_TESTING_EXPECT_EQUAL(p.events.size(), 1u);

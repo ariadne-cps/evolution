@@ -36,6 +36,7 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/evolver.decl.hpp"
+#include "evolution/traits.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/input_sampling.hpp"
 #include "evolution/sampling_counts.hpp"
@@ -65,6 +66,8 @@ struct HybridDiscreteTimeApproximatePath {
 class HybridDiscreteTimeApproximateOrbit {
   public:
     using PathType = HybridDiscreteTimeApproximatePath;
+    /** @brief This path representation uses integer evolution steps. */
+    TimeDomainType time_domain_type() const { return evolution_time_domain_type<DiscreteTimeHybridAutomatonInterface>; }
     SizeType number_of_trajectories() const { return _paths.size(); }
     const std::vector<PathType>& trajectories() const { return _paths; }
     const PathType& trajectory(SizeType i) const { return _paths.at(i); }
@@ -130,6 +133,8 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
     using TimeType = Integer;
     using OrbitType = HybridDiscreteTimeApproximateOrbit;
     using ResultType = OrbitType;
+    /** @brief Declared temporal domain of this evolver. */
+    static constexpr TimeDomainType time_domain_type() { return evolution_time_domain_type<SystemType>; }
     using ConfigurationType = HybridDiscreteTimeEvolverConfiguration<ApproximateTag>;
 
     explicit HybridDiscreteTimeEvolver(const SystemType& system);

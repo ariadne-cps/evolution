@@ -63,8 +63,8 @@ Void Orbit<List<Point<Approximation<F>>>>::insert(F t, const Point<Approximation
 }
 
 template<class F>
-Orbit<List<LabelledPoint<Approximation<F>>>>::Orbit(const List<LabelledPoint<Approximation<F>>>& ptLst, OrbitTimeDomain time_domain)
-    : _curves(new List<LabelledInterpolatedCurve>()), _time_domain(time_domain) {
+Orbit<List<LabelledPoint<Approximation<F>>>>::Orbit(const List<LabelledPoint<Approximation<F>>>& ptLst, TimeDomainType time_domain_type)
+    : _curves(new List<LabelledInterpolatedCurve>()), _time_domain_type(time_domain_type) {
     for (SizeType i = 0; i < ptLst.size(); ++i) {
         _curves->push_back(LabelledInterpolatedCurve(ptLst.at(i)));
     }

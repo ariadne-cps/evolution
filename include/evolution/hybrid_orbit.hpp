@@ -87,9 +87,11 @@ class Orbit<HybridApproximatePoint>
     : public HybridDrawableInterface {
   public:
     /** @brief Construct the object. */
-    Orbit(const HybridApproximatePoint& hpt);
+    Orbit(const HybridApproximatePoint& hpt, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
     /** @brief Construct the object. */
-    Orbit(List<HybridInterpolatedCurve> crvs);
+    Orbit(List<HybridInterpolatedCurve> crvs, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
+    /** @brief Declared temporal domain of the producing evolution. */
+    TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Perform the specified evolution operation. */
     Void insert(HybridTime ht, const HybridApproximatePoint& hpt);
     /** @brief Return the requested evolution property. */
@@ -102,6 +104,7 @@ class Orbit<HybridApproximatePoint>
 
   private:
     SharedPointer<List<HybridInterpolatedCurve>> _curves_ptr;
+    TimeDomainType _time_domain_type;
 };
 
 template<>
@@ -110,7 +113,9 @@ class Orbit<Vector<HybridApproximatePoint>>
     : public HybridDrawableInterface {
   public:
     /** @brief Construct the object. */
-    Orbit(const Vector<HybridApproximatePoint>& vhpt);
+    Orbit(const Vector<HybridApproximatePoint>& vhpt, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
+    /** @brief Declared temporal domain of the producing evolution. */
+    TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Perform the specified evolution operation. */
     Void insert(HybridTime ht, const HybridApproximatePoint& hpt, SizeType setNumber);
     //! The number of independent trajectories represented by this orbit.
@@ -125,6 +130,7 @@ class Orbit<Vector<HybridApproximatePoint>>
 
   private:
     SharedPointer<Vector<List<HybridInterpolatedCurve>>> _curves_ptr;
+    TimeDomainType _time_domain_type;
 };
 
 /** @brief Perform the specified evolution operation. */
@@ -144,7 +150,10 @@ class Orbit<HybridEnclosure>
     typedef ListSet<HybridEnclosure> EnclosureListType;
 
     Orbit() {}
-    Orbit(const EnclosureType& set) : _initial(set) {}
+    Orbit(const EnclosureType& set, TimeDomainType domain = TimeDomainType::UNSPECIFIED)
+        : _initial(set), _time_domain_type(domain) {}
+    /** @brief Declared temporal domain of the producing evolution. */
+    TimeDomainType time_domain_type() const { return _time_domain_type; }
     Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
     Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
     Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
@@ -163,6 +172,8 @@ class Orbit<HybridEnclosure>
 
   private:
     EnclosureType _initial;
+    TimeDomainType _time_domain_type = TimeDomainType::UNSPECIFIED;
+    friend class HybridContinuousTimeEvolverBase<ValidatedTag>;
     EnclosureListType _reach;
     EnclosureListType _intermediate;
     EnclosureListType _final;

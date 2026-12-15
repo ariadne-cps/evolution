@@ -617,7 +617,8 @@ bool RadiusTrendRecombinationAcceptancePolicy::accept(
 /** @brief Run state, kept out of the installed backend class's representation. */
 class TreeHybridEvolutionBackend::Impl {
   public:
-    HybridEvolutionTree history;
+    std::shared_ptr<HybridEvolutionTree> history_owner = std::make_shared<HybridEvolutionTree>();
+    HybridEvolutionTree& history = *history_owner;
     HybridEvolutionStatistics statistics;
     HybridEvolutionProgressTracker progress_tracker;
     mutable std::mutex schedule_mutex;
@@ -1129,10 +1130,7 @@ class TreeHybridEvolutionBackend::Impl {
         workload.append(Token{}).process();
     }
 
-    /** @brief Append one trajectory's explicit contributions in creation order. */
-    Void project_trajectory(HybridEvolutionTree::NodeId node, Orbit<HybridEnclosure>& orbit) const {
-        project_evolution_trajectory(orbit, history.object(node));
-    }
+    // The completed tree is projected by HybridContinuousEvolutionRun.
 };
 
 TreeHybridEvolutionBackend::TreeHybridEvolutionBackend(
@@ -1184,13 +1182,19 @@ Orbit<HybridEnclosure> TreeHybridEvolutionBackend::release_orbit() {
     if (!_impl->complete || _impl->released) {
         throw std::logic_error("No completed hybrid Orbit is available");
     }
-    const auto root = _impl->history.root().value();
-    Orbit<HybridEnclosure> result(_impl->history.object(root).entries.front().work.enclosure, evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface>, _impl->orbit_semantics);
-    _impl->project_trajectory(root, result);
-    for (const auto node: _impl->history.descendants(root)) {
-        _impl->project_trajectory(node, result);
-    }
+    auto run = std::make_shared<const HybridContinuousEvolutionRun>(
+        HybridContinuousEvolutionRun{_impl->orbit_semantics, _impl->history_owner});
+    auto result = Orbit<HybridEnclosure>::from_history(std::move(run));
     _impl->released = true;
+    return result;
+}
+
+Orbit<HybridEnclosure> HybridContinuousEvolutionRun::project_orbit() const {
+    const auto root = history->root().value();
+    Orbit<HybridEnclosure> result(initial(), time_domain_type(), semantics);
+    project_evolution_trajectory(result, history->object(root));
+    for (const auto node: history->descendants(root))
+        project_evolution_trajectory(result, history->object(node));
     return result;
 }
 

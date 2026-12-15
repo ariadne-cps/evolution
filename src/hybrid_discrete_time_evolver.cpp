@@ -120,8 +120,12 @@ HybridDiscreteTimeUpperExploration HybridDiscreteTimeEvolver<ValidatedTag>::expl
 
 HybridDiscreteTimeUpperOrbitProjection HybridDiscreteTimeEvolver<ValidatedTag>::orbit_with_blocked(
     const EnclosureType& initial, const TerminationType& termination, Semantics semantics) const {
-    return HybridDiscreteTimeUpperScheduler::project_orbit(
-        this->explore(initial, termination, semantics));
+    const auto exploration = this->explore(initial, termination, semantics);
+    ListSet<HybridEnclosure> blocked;
+    for (const auto& terminal: exploration.terminals)
+        if (terminal.kind == HybridDiscreteTimeUpperTerminalKind::BLOCKED)
+            blocked.adjoin(exploration.nodes.at(terminal.node_index).enclosure);
+    return {Orbit<HybridEnclosure>::from_history(exploration.genealogy), std::move(blocked)};
 }
 
 HybridDiscreteTimeLowerExploration HybridDiscreteTimeEvolver<ValidatedTag>::explore_lower(
@@ -157,12 +161,7 @@ Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
     // The single LOWER traversal is used by both the orbit projection and
     // the diagnostic tree, so event and numerical policies cannot diverge.
     const auto tree = this->explore_lower(initial, termination);
-    return EvolutionDetail::project_discrete_hybrid_orbit(
-        tree, HybridDiscreteTimeLowerTerminalKind::HORIZON,
-        HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED, Semantics::LOWER,
-        [](const HybridEnclosure&) {
-            // An uncertified leaf is diagnostic, not a horizon result.
-        });
+    return Orbit<HybridEnclosure>::from_history(tree.genealogy);
 }
 
 } // namespace Ariadne

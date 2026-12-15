@@ -100,6 +100,11 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(run.project_orbit().final().size(), 0u);
         const auto lower = evolver.orbit(source, termination, Semantics::LOWER);
         ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(lower.has_history());
+        const auto retained = lower.history().get<HybridDiscreteEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(retained != nullptr);
+        ARIADNE_TESTING_PROVE(retained->semantics == Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(retained->history.object(retained->history.root().value()).entries.at(0u).result->kind == HybridDiscreteEvolutionStepKind::UNCERTIFIED);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.reach().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
     }
@@ -145,6 +150,15 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto zero = evolver.orbit(initial(mode), Termination(Integer(0), Integer(0)), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(zero.time_domain_type() == evolver.time_domain_type());
         ARIADNE_TESTING_PROVE(zero.semantics() == Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(zero.has_history());
+        const auto retained = zero.history().get<HybridDiscreteEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(retained != nullptr);
+        const auto copy = zero;
+        ARIADNE_TESTING_PROVE(copy.history().get<HybridDiscreteEvolutionRun>() == retained);
+        ARIADNE_TESTING_PROVE(&copy.final() == &zero.final());
+        auto read_only = zero;
+        ARIADNE_TESTING_EXPECT_EXCEPTION(read_only.adjoin_final(zero.final()));
+        ARIADNE_TESTING_PROVE(!Orbit<HybridEnclosure>().has_history());
         ARIADNE_TESTING_PROVE(Orbit<HybridEnclosure>().semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(Orbit<HybridEnclosure>(initial(mode)).semantics() == Semantics::NONE);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.reach().size(), 0u);

@@ -93,6 +93,9 @@ struct HybridDiscreteEvolutionRun {
     HybridDiscreteEvolutionHistory history;
     std::vector<EvolutionCheckpointId> publication_order;
 
+    const HybridEnclosure& initial() const { return history.object(history.root().value()).entries.front().work.enclosure; }
+    TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
+
     /** @brief Project explicit outputs without promoting stopped leaves to final. */
     Orbit<HybridEnclosure> project_orbit() const {
         const auto root = history.root().value();

@@ -54,6 +54,17 @@ struct HybridEvolutionTrajectoryMetadata : EvolutionTrajectoryMetadata {
 /** @brief Shared genealogy instantiated with hybrid numerical and scheduling types. */
 using HybridEvolutionTree = EvolutionHistory<HybridEvolutionWorkItem, HybridEvolutionStepResult, HybridEvolutionTrajectoryMetadata>;
 
+/** @brief Completed native continuous hybrid history, sharing the backend's tree. */
+struct HybridContinuousEvolutionRun {
+    Semantics semantics;
+    std::shared_ptr<const HybridEvolutionTree> history;
+
+    const HybridEnclosure& initial() const { return history->object(history->root().value()).entries.front().work.enclosure; }
+    TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }
+    /** @brief Detached projection preserving the existing trajectory creation order. */
+    Orbit<HybridEnclosure> project_orbit() const;
+};
+
 /** @brief Pending collection on which a phased admission policy evaluates merges. */
 enum class HybridRecombinationQueue : std::uint8_t { READY,
                                                      WAITING };

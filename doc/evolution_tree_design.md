@@ -992,3 +992,20 @@ common ownership handle, not yet a uniform traversal/certificate interface.
 The default evolution path remains Flat. The first-read cache still stores
 aggregate contributions and must be included in the benchmark. Other Orbit
 families and Python exposure remain to be migrated.
+
+## Validated hybrid Orbit ownership
+
+Orbit<HybridEnclosure> uses the same shared read-only history handle and
+lazy projection as ordinary validated Orbit. Native discrete UPPER and LOWER
+orbit producers retain their existing shared genealogy directly; the blocked
+collection remains separate. Explicit projection of the public, mutable indexed
+exploration remains detached, since edits to that representation need not match
+the recorded genealogy. Continuous Tree backend release shares its completed
+tree without moving or copying the underlying history, preserving the existing
+backend tree() inspection contract even after release. The native run projects
+in the former trajectory order and skips retired unprocessed checkpoints as
+before. Flat and custom backends without recorded history remain detached.
+All history-backed aggregate mutations are rejected. No scheduling, numerical
+method, semantics or coverage guarantees change. No default backend switch
+for continuous evolution is made. Benchmark and approximate ownership remain
+open.

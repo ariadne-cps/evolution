@@ -407,6 +407,17 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(expected.semantics() == semantics);
         ARIADNE_TESTING_PROVE(actual.semantics() == semantics);
         ARIADNE_TESTING_PROVE(actual.time_domain_type() == evolver.time_domain_type());
+        ARIADNE_TESTING_PROVE(!expected.has_history());
+        ARIADNE_TESTING_PROVE(actual.has_history());
+        const auto retained = actual.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(retained != nullptr);
+        ARIADNE_TESTING_PROVE(retained->semantics == semantics);
+        ARIADNE_TESTING_PROVE(retained->history->root().has_value());
+        const auto copy = actual;
+        ARIADNE_TESTING_PROVE(copy.history().get<HybridContinuousEvolutionRun>() == retained);
+        ARIADNE_TESTING_PROVE(&copy.reach() == &actual.reach());
+        auto read_only = actual;
+        ARIADNE_TESTING_EXPECT_EXCEPTION(read_only.adjoin_reach(initial));
         ARIADNE_TESTING_EXPECT_EQUAL(actual.reach().size(), expected.reach().size());
         ARIADNE_TESTING_EXPECT_EQUAL(actual.intermediate().size(), expected.intermediate().size());
         ARIADNE_TESTING_EXPECT_EQUAL(actual.final().size(), expected.final().size());

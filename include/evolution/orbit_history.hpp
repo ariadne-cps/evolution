@@ -59,6 +59,17 @@ class OrbitHistoryHandle {
         return result;
     }
 
+    /** @brief Share an already immutable, completed native run without copying it. */
+    template<class Run>
+    static OrbitHistoryHandle share(std::shared_ptr<const Run> run) {
+        OrbitHistoryHandle result;
+        if (run) {
+            result._type = std::type_index(typeid(Run));
+            result._run = std::move(run);
+        }
+        return result;
+    }
+
     /** @brief Whether an actual history is retained. */
     explicit operator bool() const noexcept { return static_cast<bool>(_run); }
 

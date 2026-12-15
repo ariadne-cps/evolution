@@ -157,27 +157,49 @@ class Orbit<HybridEnclosure>
     Orbit(const EnclosureType& set, TimeDomainType domain = TimeDomainType::UNSPECIFIED,
           Semantics semantics = Semantics::NONE)
         : _initial(set), _time_domain_type(domain), _semantics(semantics) {}
+    /** @brief Share the completed native run and defer its aggregate projection. */
+    template<class Run>
+    static Orbit from_history(std::shared_ptr<const Run> owned) {
+        if (!owned)
+            throw std::invalid_argument("Cannot retain an absent hybrid evolution history");
+        Orbit result(owned->initial(), owned->time_domain_type(), owned->semantics);
+        result._history = OrbitHistoryHandle::share(owned);
+        result._projection = std::make_shared<EvolutionDetail::LazyOrbitProjection<Orbit>>(
+            [owned]() { return owned->project_orbit(); });
+        return result;
+    }
+
+    bool has_history() const noexcept { return static_cast<bool>(_history); }
+    OrbitHistoryHandle history() const { return _history; }
+
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Declared semantics of the producing evolution, not a coverage certificate. */
     Semantics semantics() const { return _semantics; }
-    Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
-    Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
-    Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
+    Void adjoin_reach(const EnclosureType& set) { _require_flat(); this->_reach.adjoin(set); }
+    Void adjoin_intermediate(const EnclosureType& set) { _require_flat(); this->_intermediate.adjoin(set); }
+    Void adjoin_final(const EnclosureType& set) { _require_flat(); this->_final.adjoin(set); }
 
-    Void adjoin_reach(const EnclosureListType& set) { this->_reach.adjoin(set); }
-    Void adjoin_intermediate(const EnclosureListType& set) { this->_intermediate.adjoin(set); }
-    Void adjoin_final(const EnclosureListType& set) { this->_final.adjoin(set); }
+    Void adjoin_reach(const EnclosureListType& set) { _require_flat(); this->_reach.adjoin(set); }
+    Void adjoin_intermediate(const EnclosureListType& set) { _require_flat(); this->_intermediate.adjoin(set); }
+    Void adjoin_final(const EnclosureListType& set) { _require_flat(); this->_final.adjoin(set); }
 
     const EnclosureType& initial() const { return this->_initial; }
-    const EnclosureListType& reach() const { return this->_reach; }
-    const EnclosureListType& intermediate() const { return this->_intermediate; }
-    const EnclosureListType& final() const { return this->_final; }
+    const EnclosureListType& reach() const { return _projection ? _projection->get().reach() : _reach; }
+    const EnclosureListType& intermediate() const { return _projection ? _projection->get().intermediate() : _intermediate; }
+    const EnclosureListType& final() const { return _projection ? _projection->get().final() : _final; }
 
     /** @brief Perform the specified evolution operation. */
     Void draw(CanvasInterface& c, const Set<DiscreteLocation>& l, const Variables2d& v) const;
 
   private:
+    void _require_flat() const {
+        if (has_history())
+            throw std::logic_error("Cannot mutate the projection of a retained evolution history");
+    }
+
+    OrbitHistoryHandle _history;
+    std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     EnclosureType _initial;
     TimeDomainType _time_domain_type = TimeDomainType::UNSPECIFIED;
     Semantics _semantics = Semantics::NONE;

@@ -152,8 +152,7 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const RealExpressionBoundedConst
     return orbit(enclosure, time, semantics);
 }
 
-auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const -> Orbit<EnclosureType> {
-    LOGGING_SCOPE_CREATE
+auto ContinuousTimeEvolver<ValidatedTag>::_prepare_initial(const EnclosureType& initial_set, Semantics semantics) const -> EnclosureType {
     ARIADNE_PRECONDITION(this->system().state_space() == initial_set.state_space())
     ARIADNE_PRECONDITION(initial_set.auxiliary_space().size() == 0u ||
                          this->system().auxiliary_space() == initial_set.auxiliary_space())
@@ -198,6 +197,12 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
                                  : (timed ? EnclosureFunctionArguments::STATE_TIME : EnclosureFunctionArguments::STATE);
         initial.set_auxiliary(this->system().auxiliary_space(), this->system().equation()->auxiliary_function(), arguments, count);
     }
+    return initial;
+}
+
+auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const -> Orbit<EnclosureType> {
+    LOGGING_SCOPE_CREATE
+    const auto initial = _prepare_initial(initial_set, semantics);
     auto result = std::make_shared<SynchronisedOrbit>(initial, semantics);
     WorkloadType workload([time](const TimedEnclosureType& timed_enclosure, SharedPointer<ProgressIndicator> indicator) {
         indicator->update_current(timed_enclosure.first.get_d());
@@ -217,20 +222,98 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
     return std::move(*result);
 }
 
+auto ContinuousTimeEvolver<ValidatedTag>::_initial_subdivision(const TimedEnclosureType& work) const -> std::optional<StepResult> {
+    const auto& current_set = work.second;
+    if (!possibly(current_set.euclidean_set().bounding_box().radius() > this->_configuration->maximum_enclosure_radius()))
+        return std::nullopt;
+    LOGGING_PRINTLN_AT(1, "set is too large, splitting")
+    const auto split_sets = current_set.split();
+    StepResult local{StepKind::INITIAL_SUBDIVISION, {}, {}};
+    if (!definitely(split_sets.first.is_empty()))
+        local.successors.emplace_back(work.first, split_sets.first);
+    if (!definitely(split_sets.second.is_empty()))
+        local.successors.emplace_back(work.first, split_sets.second);
+    return local;
+}
+
 Void ContinuousTimeEvolver<ValidatedTag>::
     _append_initial_set(WorkloadType& workload, const TimeStepType& initial_time, const EnclosureType& current_set) const {
-    if (possibly(current_set.euclidean_set().bounding_box().radius() > this->_configuration->maximum_enclosure_radius())) {
-        LOGGING_PRINTLN_AT(1, "set is too large, splitting")
-        Pair<EnclosureType, EnclosureType> split_sets = current_set.split();
-        if (!definitely(split_sets.first.is_empty())) {
-            _append_initial_set(workload, initial_time, split_sets.first);
-        }
-        if (!definitely(split_sets.second.is_empty())) {
-            _append_initial_set(workload, initial_time, split_sets.second);
-        }
+    const TimedEnclosureType work(initial_time, current_set);
+    if (const auto split = _initial_subdivision(work)) {
+        for (const auto& successor: split->successors)
+            _append_initial_set(workload, successor.first, successor.second);
     } else {
-        workload.append({initial_time, current_set});
+        workload.append(work);
     }
+}
+
+auto ContinuousTimeEvolver<ValidatedTag>::evolution_history(
+    const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const -> EvolutionRun {
+    LOGGING_SCOPE_CREATE
+    const auto initial = _prepare_initial(initial_set, semantics);
+    EvolutionRun run{semantics, {}, {}};
+    EvolutionTrajectory<TimedEnclosureType, StepResult> seed;
+    seed.entries.push_back({TimedEnclosureType(TimeStepType(0u), initial), std::nullopt, std::nullopt});
+    EvolutionTrajectoryMetadata metadata;
+    metadata.pending_entries = 1u;
+    const auto root = run.history.create_root(std::move(seed), metadata);
+    // Keep the original recursive initial UPPER admission separate from
+    // ordinary work: it applies even when the horizon is zero.
+    std::vector<EvolutionCheckpointId> admitted;
+    const auto prepare = [&](const auto& self, EvolutionCheckpointId id) -> void {
+        const auto work = run.history.object(id.trajectory).entries.at(id.entry).work;
+        if (semantics == Semantics::UPPER) {
+            if (auto split = _initial_subdivision(work)) {
+                const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(*split), true);
+                for (const auto child: next)
+                    self(self, child);
+                return;
+            }
+        }
+        admitted.push_back(id);
+    };
+    prepare(prepare, {root, 0u});
+
+    struct Token {
+        EvolutionCheckpointId id;
+        TimeStepType time;
+    };
+    using HistoryWorkload = DynamicWorkload<Token>;
+    std::mutex publication_mutex;
+    SizeType reach_count = 0u;
+    HistoryWorkload workload(
+        [time](const Token& token, SharedPointer<ProgressIndicator> indicator) {
+            indicator->update_current(token.time.get_d());
+            indicator->update_final(time.get_d());
+        },
+        [&](HistoryWorkload::Access& producer, const Token& token) {
+            SizeType observed_reach = 0u;
+            const auto work = [&]() {
+                std::lock_guard<std::mutex> lock(publication_mutex);
+                observed_reach = reach_count;
+                return run.history.object(token.id.trajectory).entries.at(token.id.entry).work;
+            }();
+            // The numerical integrator and controller fork run outside the lock.
+            auto local = _local_step(work, time, semantics, observed_reach);
+            std::vector<Token> next;
+            {
+                std::lock_guard<std::mutex> lock(publication_mutex);
+                for (const auto& contribution: local.contributions)
+                    if (contribution.kind == EvolutionSetKind::REACH)
+                        ++reach_count;
+                const bool branches = local.kind == StepKind::SUBDIVISION || local.successors.size() > 1u;
+                const auto ids = publish_evolution_step(run.history, run.publication_order, token.id, std::move(local), branches);
+                for (const auto id: ids)
+                    next.push_back({id, run.history.object(id.trajectory).entries.at(id.entry).work.first});
+            }
+            // Do not acquire the workload lock while holding the history lock.
+            for (const auto& successor: next)
+                producer.append(successor);
+        });
+    for (const auto id: admitted)
+        workload.append({id, run.history.object(id.trajectory).entries.at(id.entry).work.first});
+    workload.process();
+    return run;
 }
 
 Void ContinuousTimeEvolver<ValidatedTag>::
@@ -239,41 +322,48 @@ Void ContinuousTimeEvolver<ValidatedTag>::
                              const TimeType& maximum_time,
                              Semantics semantics,
                              SharedPointer<SynchronisedOrbit> result) const {
-    LOGGING_SCOPE_CREATE
-    TimeStepType current_time = current_timed_set.first;
-    EnclosureType current_set = current_timed_set.second;
-    FloatDPUpperBound current_set_radius = current_set.euclidean_set().bounding_box().radius();
+    auto local = _local_step(current_timed_set, maximum_time, semantics, result->reach_size());
+    for (const auto& contribution: local.contributions)
+        append_evolution_contribution(*result, contribution);
+    for (const auto& successor: local.successors)
+        workload.append(successor);
+}
 
-    LOGGING_PRINTLN("#r=" << std::setw(5) << std::left << result->reach_size()
+auto ContinuousTimeEvolver<ValidatedTag>::_local_step(
+    const TimedEnclosureType& current_timed_set, const TimeType& maximum_time,
+    Semantics semantics, [[maybe_unused]] SizeType reach_count) const -> StepResult {
+    LOGGING_SCOPE_CREATE
+    const auto& current_time = current_timed_set.first;
+    const auto& current_set = current_timed_set.second;
+    const FloatDPUpperBound current_set_radius = current_set.euclidean_set().bounding_box().radius();
+
+    LOGGING_PRINTLN("#r=" << std::setw(5) << std::left << reach_count
                           << " t=" << std::setw(7) << std::fixed << current_time.get_d()
-                          << " p=" << std::setw(4) << std::left << current_set.number_of_parameters()
+                          << " p=" << std::setw(4) << current_set.number_of_parameters()
                           << " r=" << std::setw(7) << current_set.radius()
                           << " c=" << current_set.centre())
 
-    if (definitely(current_time >= maximum_time)) {
-        result->adjoin_final(current_set);
-    } else if (semantics == Semantics::UPPER and this->_configuration->enable_subdivisions() and decide(current_set_radius > this->_configuration->maximum_enclosure_radius())) {
-        // Subdivide
-        List<EnclosureType> subdivisions = subdivide(current_set);
-        for (SizeType i = 0; i != subdivisions.size(); ++i) {
-            const EnclosureType& subdivided_set_model = subdivisions[i];
-            // A smaller domain can certify a much larger step. Do not
-            // inherit a step restriction obtained on its parent chart.
-            workload.append({current_time, subdivided_set_model});
+    if (definitely(current_time >= maximum_time))
+        return {StepKind::HORIZON, {{current_set, EvolutionSetKind::FINAL}}, {}};
+    if (semantics == Semantics::UPPER and this->_configuration->enable_subdivisions() and decide(current_set_radius > this->_configuration->maximum_enclosure_radius())) {
+        StepResult local{StepKind::SUBDIVISION, {}, {}};
+        for (const auto& piece: subdivide(current_set)) {
+            // A smaller domain may certify a larger step. Do not inherit
+            // the step restriction or native state of its parent chart.
+            local.successors.emplace_back(current_time, piece);
         }
-    } else if (semantics == Semantics::LOWER and decide(current_set_radius > this->_configuration->maximum_enclosure_radius())) {
-        LOGGING_PRINTLN("Terminating lower evolution at time " << current_time << " and set " << current_set << " due to maximum radius being exceeded.")
-    } else {
-        this->_process_timed_enclosure_step(workload, current_timed_set, maximum_time, semantics, result);
+        return local;
     }
+    if (semantics == Semantics::LOWER and decide(current_set_radius > this->_configuration->maximum_enclosure_radius())) {
+        LOGGING_PRINTLN("Terminating lower evolution at time " << current_time << " and set " << current_set << " due to maximum radius being exceeded.")
+        return {StepKind::LOWER_SIZE_LIMIT, {}, {}};
+    }
+    return _process_timed_enclosure_step(current_timed_set, maximum_time, semantics);
 }
 
-Void ContinuousTimeEvolver<ValidatedTag>::
-    _process_timed_enclosure_step(WorkloadType::Access& workload,
-                                  const TimedEnclosureType& working_timed_set_model,
-                                  const TimeType& maximum_time,
-                                  Semantics semantics,
-                                  SharedPointer<SynchronisedOrbit> result) const {
+auto ContinuousTimeEvolver<ValidatedTag>::_process_timed_enclosure_step(
+    const TimedEnclosureType& working_timed_set_model, const TimeType& maximum_time,
+    Semantics semantics) const -> StepResult {
     LOGGING_SCOPE_CREATE
     typedef EffectiveVectorMultivariateFunction FunctionType;
 
@@ -311,8 +401,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
         if (too_many_parameters || possibly(norm(current_set.state_function().errors()) > this->_configuration->maximum_spacial_error())) {
             current_set.recondition();
             // Reconditioning changes the numerical chart; start a fresh proposal.
-            workload.append({current_time, current_set});
-            return;
+            return {StepKind::RECONDITIONING, {}, {TimedEnclosureType(current_time, current_set)}};
         }
     }
 
@@ -328,8 +417,7 @@ Void ContinuousTimeEvolver<ValidatedTag>::
             ? TimeStepType(maximum_time_bounds.lower_raw())
             : TimeStepType(maximum_time_bounds.upper_raw());
     if (current_time >= dyadic_end_time) {
-        result->adjoin_final(current_set);
-        return;
+        return {StepKind::HORIZON, {{current_set, EvolutionSetKind::FINAL}}, {}};
     }
 
     // Set evolution parameters
@@ -487,14 +575,16 @@ Void ContinuousTimeEvolver<ValidatedTag>::
 
     TimeStepType next_time = current_time + TimeStepType(step_size);
 
+    StepResult local{StepKind::ADVANCE, {}, {}};
     for (const auto& reach: applied.reach) {
-        result->adjoin_reach(EnclosureType(reach, current_set.state_space(), current_set.auxiliary_space()));
+        local.contributions.push_back({EnclosureType(reach, current_set.state_space(), current_set.auxiliary_space()), EvolutionSetKind::REACH});
     }
     EnclosureType next_set(applied.evolved, current_set.state_space(), current_set.auxiliary_space());
-    result->adjoin_intermediate(next_set);
+    local.contributions.push_back({next_set, EvolutionSetKind::INTERMEDIATE});
     if (!coordinated)
         EvolutionDetail::observe_adaptive_step(step_history, configured_step_size, maximum_step_size, step_size);
-    workload.append({next_time, next_set, std::move(next_carried_step), std::move(step_history), std::move(next_controller)});
+    local.successors.emplace_back(next_time, next_set, std::move(next_carried_step), std::move(step_history), std::move(next_controller));
+    return local;
 }
 
 ContinuousTimeEvolverConfiguration<ValidatedTag>::ContinuousTimeEvolverConfiguration() {

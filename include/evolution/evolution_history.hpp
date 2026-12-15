@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "evolution/evolution_contribution.hpp"
@@ -89,6 +90,49 @@ struct EvolutionTrajectoryMetadata {
 /** @brief Common genealogy container; backends supply checkpoint, result and policy metadata types. */
 template<class W, class R, class M = EvolutionTrajectoryMetadata>
 using EvolutionHistory = DerivationTree<EvolutionTrajectory<W, R>, M>;
+
+/** @brief Publish a local result and its children before any successor is scheduled.
+ *  @details The caller serializes access and decides whether successors derive
+ *  distinct trajectories. No scheduling or numerical coverage claim is made here.
+ *  Returned identities follow the result's successor order.
+ */
+template<class W, class R, class M>
+std::vector<EvolutionCheckpointId> publish_evolution_step(
+    EvolutionHistory<W, R, M>& history, std::vector<EvolutionCheckpointId>& publication_order,
+    EvolutionCheckpointId id, R result, bool branches) {
+    auto& entry = history.object(id.trajectory).entries.at(id.entry);
+    if (entry.result)
+        throw std::logic_error("Cannot publish an evolution checkpoint twice");
+    entry.result = std::move(result);
+    publication_order.push_back(id);
+    const auto count = entry.result->successors.size();
+    std::vector<EvolutionCheckpointId> next;
+    next.reserve(count);
+    for (std::size_t ordinal = 0u; ordinal != count; ++ordinal) {
+        // Appending entries may invalidate the reference to the original entry.
+        const auto successor = history.object(id.trajectory).entries.at(id.entry).result->successors.at(ordinal);
+        const EvolutionEntryOrigin origin{id.entry, ordinal};
+        if (branches) {
+            EvolutionTrajectory<W, R> child;
+            child.entries.push_back({successor, std::nullopt, std::nullopt});
+            M child_metadata;
+            child_metadata.origin = origin;
+            child_metadata.pending_entries = 1u;
+            const auto node = history.add_child(id.trajectory, std::move(child), std::move(child_metadata));
+            next.push_back({node, 0u});
+        } else {
+            auto& trajectory = history.object(id.trajectory);
+            const auto index = trajectory.entries.size();
+            trajectory.entries.push_back({successor, origin, std::nullopt});
+            ++history.metadata(id.trajectory).pending_entries;
+            next.push_back({id.trajectory, index});
+        }
+    }
+    auto& metadata = history.metadata(id.trajectory);
+    --metadata.pending_entries;
+    metadata.complete = metadata.pending_entries == 0u;
+    return next;
+}
 
 /** @brief Project committed contributions in entry creation order.
  *  @details Retired unprocessed entries contribute nothing; any other missing result

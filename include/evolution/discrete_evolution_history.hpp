@@ -105,32 +105,8 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
         auto result = advance(work);
         const bool branches = result.kind == DiscreteEvolutionStepKind::SUBDIVISION ||
                               result.successors.size() > 1u;
-        // Publish the entire local result before any descendant is eligible.
-        run.history.object(id.trajectory).entries.at(id.entry).result = std::move(result);
-        run.publication_order.push_back(id);
-        const auto count = run.history.object(id.trajectory).entries.at(id.entry).result->successors.size();
-        for (std::size_t ordinal = 0u; ordinal != count; ++ordinal) {
-            const auto successor = run.history.object(id.trajectory).entries.at(id.entry).result->successors.at(ordinal);
-            const EvolutionEntryOrigin origin{id.entry, ordinal};
-            if (branches) {
-                Trajectory child;
-                child.entries.push_back({successor, std::nullopt, std::nullopt});
-                EvolutionTrajectoryMetadata child_metadata;
-                child_metadata.origin = origin;
-                child_metadata.pending_entries = 1u;
-                const auto node = run.history.add_child(id.trajectory, std::move(child), std::move(child_metadata));
-                pending.push_back({node, 0u});
-            } else {
-                auto& trajectory = run.history.object(id.trajectory);
-                const auto index = trajectory.entries.size();
-                trajectory.entries.push_back({successor, origin, std::nullopt});
-                ++run.history.metadata(id.trajectory).pending_entries;
-                pending.push_back({id.trajectory, index});
-            }
-        }
-        auto& current_metadata = run.history.metadata(id.trajectory);
-        --current_metadata.pending_entries;
-        current_metadata.complete = current_metadata.pending_entries == 0u;
+        const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(result), branches);
+        pending.insert(pending.end(), next.begin(), next.end());
     }
     return run;
 }

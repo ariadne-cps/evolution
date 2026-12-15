@@ -28,6 +28,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <sstream>
 
 #include "../src/evolution_time.hpp"
 #include "affine_series_test_integrator.hpp"
@@ -51,6 +52,7 @@
 #include "logging/test_runner.hpp"
 #include "numeric/rational.hpp"
 #include "set/list_set.hpp"
+#include "threading/thread_manager.hpp"
 #include "utility/tuple.hpp"
 
 #include "ariadne-integration.hpp"
@@ -67,6 +69,58 @@ decltype(auto) subset(LabelledBox<IVL1> bx1, LabelledBox<IVL2> bx2) {
 
 class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
   public:
+    Void test_genealogical_initial_subdivision() {
+        using Evolver = ContinuousTimeEvolver<ValidatedTag>;
+        RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+        Evolver evolver(equation, integrator);
+        evolver.configuration().set_maximum_enclosure_radius(0.75);
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        struct RestoreConcurrency {
+            std::size_t previous = ThreadManager::instance().concurrency();
+            ~RestoreConcurrency() { ThreadManager::instance().set_concurrency(previous); }
+        } restore;
+        for (std::size_t concurrency: {0u, 2u}) {
+            ThreadManager::instance().set_concurrency(concurrency);
+            const auto upper = evolver.evolution_history(initial, Real(0.125_x), Semantics::UPPER);
+            const auto root = upper.history.root().value();
+            const auto children = upper.history.children(root);
+            ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+            const auto& root_entry = upper.history.object(root).entries.at(0u);
+            ARIADNE_TESTING_REQUIRE(root_entry.result.has_value());
+            ARIADNE_TESTING_PROVE(root_entry.result->kind == Evolver::StepKind::INITIAL_SUBDIVISION);
+            ARIADNE_TESTING_PROVE(root_entry.result->contributions.empty());
+            for (std::size_t i = 0u; i != children.size(); ++i) {
+                const auto& metadata = upper.history.metadata(children[i]);
+                ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, i);
+                ARIADNE_TESTING_PROVE(metadata.complete);
+                const auto& entries = upper.history.object(children[i]).entries;
+                ARIADNE_TESTING_REQUIRE(entries.size() == 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(entries[0u].work.first, Dyadic(0u));
+                ARIADNE_TESTING_EXPECT_EQUAL(entries[1u].work.first, Dyadic(0.125_x));
+            }
+            const auto projected = upper.project_orbit();
+            const auto flat = evolver.orbit(initial, Real(0.125_x), Semantics::UPPER);
+            ARIADNE_TESTING_EXPECT_EQUAL(projected.reach().size(), flat.reach().size());
+            ARIADNE_TESTING_EXPECT_EQUAL(projected.final().size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_box(projected.final().bounding_box().euclidean_set()),
+                                         cast_exact_box(flat.final().bounding_box().euclidean_set()));
+        }
+
+        const auto lower = evolver.evolution_history(initial, Real(0.125_x), Semantics::LOWER);
+        const auto lower_root = lower.history.root().value();
+        const auto& lower_entries = lower.history.object(lower_root).entries;
+        ARIADNE_TESTING_REQUIRE(lower_entries.size() == 1u && lower_entries[0u].result.has_value());
+        ARIADNE_TESTING_PROVE(lower.history.children(lower_root).empty());
+        ARIADNE_TESTING_PROVE(lower_entries[0u].result->kind == Evolver::StepKind::LOWER_SIZE_LIMIT);
+        ARIADNE_TESTING_PROVE(lower.project_orbit().final().empty());
+    }
+
     Void test_adaptive_history_does_not_inherit_subthreshold_steps() {
         const Dyadic cap(0.5_x);
         const Dyadic tiny(1, 30u);
@@ -123,6 +177,31 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(1), StepSizeType(enabled ? 0.125_x : 0.5_x));
             ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(result.final()[0u].time_function().range()), ExactIntervalType(0.75_x, 0.75_x)));
+            const auto flat_proposals = *integrator.proposals;
+            integrator.proposals->clear();
+            const auto run = evolver.evolution_history(result.initial(), Real(0.75_x), Semantics::UPPER);
+            ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == flat_proposals.size());
+            for (std::size_t i = 0u; i != flat_proposals.size(); ++i)
+                ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(i), flat_proposals[i]);
+            const auto root = run.history.root().value();
+            const auto& entries = run.history.object(root).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 7u);
+            ARIADNE_TESTING_PROVE(run.history.children(root).empty());
+            ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+            for (std::size_t i = 0u; i != entries.size(); ++i) {
+                ARIADNE_TESTING_REQUIRE(entries[i].result.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(entries[i].work.first, StepSizeType(0.125_x) * i);
+                if (i != 0u) {
+                    ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
+                    ARIADNE_TESTING_PROVE(entries[i].work.step_history.has_value() == enabled);
+                }
+            }
+            ARIADNE_TESTING_PROVE(entries.back().result->kind == ContinuousTimeEvolver<ValidatedTag>::StepKind::HORIZON);
+            std::ostringstream flat_text, projected_text;
+            flat_text << result;
+            projected_text << run.project_orbit();
+            ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
         }
     }
 
@@ -162,6 +241,21 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             }),
                                          cast_exact_box(final.euclidean_set().bounding_box())));
             ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_function().range()), ExactIntervalType(0.3125_x, 0.3125_x)));
+            solver.starts->clear();
+            solver.carried->clear();
+            const auto run = evolver.evolution_history(result.initial(), Real(0.3125_x), semantics);
+            const auto& entries = run.history.object(run.history.root().value()).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 4u);
+            ARIADNE_TESTING_REQUIRE(solver.starts->size() == 3u && solver.carried->size() == 3u);
+            ARIADNE_TESTING_PROVE(!entries[0u].work.previous_carried_step);
+            for (std::size_t i = 1u; i != entries.size(); ++i) {
+                ARIADNE_TESTING_PROVE(static_cast<bool>(entries[i].work.previous_carried_step));
+                ARIADNE_TESTING_EXPECT_EQUAL(solver.carried->at(i - 1u), 1);
+            }
+            std::ostringstream flat_text, projected_text;
+            flat_text << result;
+            projected_text << run.project_orbit();
+            ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
         }
     }
 
@@ -849,6 +943,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
 
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_genealogical_initial_subdivision);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_equation_carried_requests);

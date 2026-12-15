@@ -875,3 +875,21 @@ numerical step, including the equation's virtual step hook and the inclusion's
 fresh input coordinates. The projection preserves publication order, not merely
 ancestor traversal order. The history is not yet attached to the ordinary Orbit;
 read-only bindings and benchmark-driven default selection remain subsequent work.
+
+## Ordinary validated continuous execution
+
+The ordinary ODAE/ODAI kernel returns explicit local contributions and successor
+checkpoints rather than writing to an Orbit and scheduling directly. Both Flat
+and genealogy execution use this kernel. The complete TimedEnclosureType is
+retained in each entry: exact relative Dyadic time, chart, accepted carried step,
+adaptive proposal and immutable coordinated controller. Reconditioning resets
+numerical continuation without advancing time; subdivision creates children;
+initial UPPER subdivision is a separate recursive admission pass as before,
+with proven-empty pieces omitted. LOWER is not initially split. Horizon and
+radius-limit termination remain distinct. The shared publish_evolution_step
+helper is also used by the ordinary discrete runner. The continuous runner
+uses DynamicWorkload and serializes history publication, not numerical work.
+Successors are dispatched after publication, outside the history lock. The flat
+Orbit remains the default. Across concurrent runs the exact contribution order
+is not a deterministic numerical invariant; projection preserves the order of
+publication of each completed run. The history is not yet attached to Orbit.

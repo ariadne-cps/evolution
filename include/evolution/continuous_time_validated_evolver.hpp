@@ -38,6 +38,7 @@
 #include "evolution/configuration_interface.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/evolution_history.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
 #include "evolution/orbit.hpp"
@@ -111,6 +112,41 @@ class ContinuousTimeEvolver<ValidatedTag>
     };
     typedef Orbit<EnclosureType> OrbitType;
     typedef ValidatedFunctionPatchFactory FunctionFactoryType;
+
+    /** @brief Local continuous computation kind, independent of coverage. */
+    enum class StepKind : std::uint8_t {
+        ADVANCE, INITIAL_SUBDIVISION, SUBDIVISION, RECONDITIONING, HORIZON, LOWER_SIZE_LIMIT
+    };
+
+    /** @brief Actual local contributions and complete successor checkpoints. */
+    struct StepResult {
+        StepKind kind;
+        std::vector<EvolutionContribution<EnclosureType>> contributions;
+        std::vector<TimedEnclosureType> successors;
+    };
+
+    /** @brief Common genealogy specialized with native continuous checkpoints. */
+    using History = EvolutionHistory<TimedEnclosureType, StepResult>;
+
+    /** @brief Completed run, retaining the numerical genealogy and publication order. */
+    struct EvolutionRun {
+        Semantics semantics;
+        History history;
+        std::vector<EvolutionCheckpointId> publication_order;
+
+        /** @brief Project the committed contributions in publication order. */
+        OrbitType project_orbit() const {
+            const auto root = history.root().value();
+            OrbitType orbit(history.object(root).entries.front().work.second,
+                            ContinuousTimeEvolver::time_domain_type(), semantics);
+            for (const auto& id: publication_order) {
+                const auto& local = history.object(id.trajectory).entries.at(id.entry).result.value();
+                for (const auto& contribution: local.contributions)
+                    append_evolution_contribution(orbit, contribution);
+            }
+            return orbit;
+        }
+    };
 
   private:
     //! \brief Synchronised wrapping of orbit to allow concurrent adjoining
@@ -200,14 +236,17 @@ class ContinuousTimeEvolver<ValidatedTag>
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(const RealExpressionBoundedConstraintSet& initial_set, const TimeType& time, Semantics semantics) const;
 
+    /** @brief Compute and retain genealogy for an ordinary validated equation or inclusion. */
+    EvolutionRun evolution_history(const EnclosureType&, const TimeType&, Semantics) const;
+
     //!@}
 
   protected:
     Void _process_timed_enclosure(WorkloadType::Access& workload, const TimedEnclosureType& current_timed_set,
                                   const TimeType& maximum_time, Semantics semantics, SharedPointer<SynchronisedOrbit> result) const;
 
-    Void _process_timed_enclosure_step(WorkloadType::Access& workload, const TimedEnclosureType& current_timed_set,
-                                       const TimeType& maximum_time, Semantics semantics, SharedPointer<SynchronisedOrbit> result) const;
+    StepResult _process_timed_enclosure_step(const TimedEnclosureType& current_timed_set,
+                                             const TimeType& maximum_time, Semantics semantics) const;
 
     /** @brief Perform the specified evolution operation. */
     Void _append_initial_set(WorkloadType& workload, const TimeStepType& initial_time, const EnclosureType& current_set) const;
@@ -216,6 +255,9 @@ class ContinuousTimeEvolver<ValidatedTag>
                                              const StepSizeType& maximum_step) const;
 
   private:
+    EnclosureType _prepare_initial(const EnclosureType&, Semantics) const;
+    std::optional<StepResult> _initial_subdivision(const TimedEnclosureType&) const;
+    StepResult _local_step(const TimedEnclosureType&, const TimeType&, Semantics, SizeType reach_count) const;
     const IntegratorBase* _native_integrator() const;
     SharedPointer<SystemType> _system;
     SharedPointer<IntegratorType> _integrator;

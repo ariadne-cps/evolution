@@ -374,6 +374,26 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.00390625_x, dp), lower_values[1u]));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0, dp), upper_values[0u]));
         ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.00390625_x, dp), upper_values[1u]));
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto& flat = semantics == Semantics::UPPER ? upper : lower;
+            const auto run = evolver.evolution_history(flat.initial(), Real(0.125_x), semantics);
+            const auto root = run.history.root().value();
+            const auto& entries = run.history.object(root).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 3u);
+            ARIADNE_TESTING_PROVE(run.history.children(root).empty());
+            ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+            ARIADNE_TESTING_EXPECT_EQUAL(entries[2u].work.second.number_of_parameters(), 4u);
+            ARIADNE_TESTING_PROVE(entries[2u].work.second.variable_kinds()[2u] == EnclosureVariableKind::INPUT);
+            ARIADNE_TESTING_PROVE(entries[2u].work.second.variable_kinds()[3u] == EnclosureVariableKind::INPUT);
+            const auto projected = run.project_orbit();
+            std::ostringstream flat_text, projected_text;
+            flat_text << flat;
+            projected_text << projected;
+            ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
+            const auto values = projected.final()[0u].state_function()(switching);
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0, dp), values[0u]));
+            ARIADNE_TESTING_PROVE(refines(FloatDPBounds(0.00390625_x, dp), values[1u]));
+        }
     }
 
     Void test_lower_preserves_unsplit_initial_enclosure() {

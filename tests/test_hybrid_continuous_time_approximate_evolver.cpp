@@ -84,12 +84,14 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         PointType reordered(q, RealSpace({y, x}), FloatDPApproximationPoint({2.0_x, 0.0_x}, dp));
         HybridRealPoint real(q, RealSpace({x, y}), RealPoint({Real(0), Real(2)}));
         auto single = evolver.orbit(point(), HybridTime(1.0_x, 3));
+        ARIADNE_TESTING_PROVE(single.semantics() == Semantics::NONE);
         auto permuted = evolver.orbit(reordered, HybridTime(1.0_x, 3));
         auto from_real = evolver.orbit(real, HybridTime(1.0_x, 3));
         expect_endpoint(single.curves()[0], 1.0, 1.0, 2.0, 5.0);
         expect_endpoint(permuted.curves()[0], 1.0, 1.0, 2.0, 5.0);
         expect_endpoint(from_real.curves()[0], 1.0, 1.0, 2.0, 5.0);
         auto list = evolver.orbit(PointList{point(), reordered}, HybridTime(1.0_x, 3));
+        ARIADNE_TESTING_PROVE(list.semantics() == Semantics::NONE);
         ARIADNE_TESTING_EXPECT_EQUAL(list.number_of_trajectories(), 2u);
         expect_endpoint(list.curves(0)[0], 1.0, 1.0, 2.0, 5.0);
         expect_endpoint(list.curves(1)[0], 1.0, 1.0, 2.0, 5.0);

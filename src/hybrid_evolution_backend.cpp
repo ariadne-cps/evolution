@@ -223,6 +223,14 @@ class FlatHybridEvolutionBackend final : public HybridEvolutionBackendInterface 
         : _orbit(std::make_unique<Orbit<HybridEnclosure>>(initial, evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface>)),
           _progress(final_time.get_d()) { _progress.add_pending(initial); }
 
+    /** @brief Declare the semantics before any contributions are published. */
+    Void set_semantics(Semantics semantics) override {
+        if (_started) {
+            throw std::logic_error("Cannot change orbit semantics after the run starts");
+        }
+        _orbit = std::make_unique<Orbit<HybridEnclosure>>(_orbit->initial(), _orbit->time_domain_type(), semantics);
+    }
+
     /** @brief Read both queued and executing work under the publication lock. */
     HybridEvolutionProgress progress() const override {
         std::lock_guard<std::mutex> lock(_mutex);

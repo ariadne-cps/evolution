@@ -36,6 +36,7 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/evolver.decl.hpp"
+#include "evolution/evolver_interface.hpp"
 #include "evolution/traits.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/input_sampling.hpp"
@@ -68,6 +69,8 @@ class HybridDiscreteTimeApproximateOrbit {
     using PathType = HybridDiscreteTimeApproximatePath;
     /** @brief This path representation uses integer evolution steps. */
     TimeDomainType time_domain_type() const { return evolution_time_domain_type<DiscreteTimeHybridAutomatonInterface>; }
+    /** @brief Approximate paths have no validated set semantics. */
+    Semantics semantics() const { return Semantics::NONE; }
     SizeType number_of_trajectories() const { return _paths.size(); }
     const std::vector<PathType>& trajectories() const { return _paths; }
     const PathType& trajectory(SizeType i) const { return _paths.at(i); }

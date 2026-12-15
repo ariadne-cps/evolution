@@ -89,6 +89,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(tree.terminals.front().kind ==
                               HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED);
         const auto lower = evolver.orbit(source, termination, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.reach().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
     }
@@ -133,6 +134,9 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         Evolver evolver(linear);
         const auto zero = evolver.orbit(initial(mode), Termination(Integer(0), Integer(0)), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(zero.time_domain_type() == evolver.time_domain_type());
+        ARIADNE_TESTING_PROVE(zero.semantics() == Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(Orbit<HybridEnclosure>().semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(Orbit<HybridEnclosure>(initial(mode)).semantics() == Semantics::NONE);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.reach().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.final().size(), 1u);
         const auto orbit = evolver.orbit(initial(mode), Termination(Integer(0), Integer(3)), Semantics::UPPER);

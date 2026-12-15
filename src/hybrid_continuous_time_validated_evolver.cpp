@@ -294,7 +294,11 @@ Orbit<HybridEnclosure>
     if (result.time_domain_type() != TimeDomainType::UNSPECIFIED && result.time_domain_type() != this->time_domain_type()) {
         throw std::logic_error("Hybrid evolution backend returned an incompatible time domain type");
     }
+    if (result.semantics() != Semantics::NONE && result.semantics() != semantics) {
+        throw std::logic_error("Hybrid evolution backend returned incompatible orbit semantics");
+    }
     result._time_domain_type = this->time_domain_type();
+    result._semantics = semantics;
     return result;
 }
 

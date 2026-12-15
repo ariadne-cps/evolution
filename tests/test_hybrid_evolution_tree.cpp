@@ -404,6 +404,9 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
         const auto actual = evolver.orbit(initial, termination, semantics);
 
+        ARIADNE_TESTING_PROVE(expected.semantics() == semantics);
+        ARIADNE_TESTING_PROVE(actual.semantics() == semantics);
+        ARIADNE_TESTING_PROVE(actual.time_domain_type() == evolver.time_domain_type());
         ARIADNE_TESTING_EXPECT_EQUAL(actual.reach().size(), expected.reach().size());
         ARIADNE_TESTING_EXPECT_EQUAL(actual.intermediate().size(), expected.intermediate().size());
         ARIADNE_TESTING_EXPECT_EQUAL(actual.final().size(), expected.final().size());

@@ -337,8 +337,10 @@ Void TestHybridEvolver::test_default_timing_and_policies() {
     HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
     evolver.configuration().set_maximum_enclosure_radius(0.2);
     auto upper = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::UPPER);
+    ARIADNE_TESTING_PROVE(upper.semantics() == Semantics::UPPER);
     ARIADNE_TESTING_EXPECT_EQUAL(upper.final().size(), 2u);
     auto lower = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::LOWER);
+    ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
     ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
     evolver.configuration().set_enable_subdivisions(false);
     auto unsplit = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::UPPER);

@@ -375,6 +375,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("__iter__", [](const HybridEnclosureList& enclosures) { return pybind11::make_iterator(enclosures.begin(), enclosures.end()); }, pybind11::keep_alive<0, 1>());
     pybind11::class_<ValidatedOrbit>(module, "HybridEnclosureOrbit")
         .def("time_domain_type", &ValidatedOrbit::time_domain_type)
+        .def("semantics", &ValidatedOrbit::semantics)
         .def("initial", &ValidatedOrbit::initial, reference_internal)
         .def("reach", &ValidatedOrbit::reach, reference_internal)
         .def("intermediate", &ValidatedOrbit::intermediate, reference_internal)
@@ -387,6 +388,7 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("euclidean_set", [](const HybridInterpolatedCurve& curve) -> const InterpolatedCurve& { return curve.euclidean_set(); }, reference_internal);
     pybind11::class_<ApproximateOrbit>(module, "HybridApproximatePointOrbit")
         .def("time_domain_type", &ApproximateOrbit::time_domain_type)
+        .def("semantics", &ApproximateOrbit::semantics)
         .def("size", &ApproximateOrbit::size)
         .def("__len__", &ApproximateOrbit::size)
         .def("curve", &ApproximateOrbit::curve, reference_internal)
@@ -460,6 +462,7 @@ Void export_hybrid_discrete_evolution(pybind11::module& module) {
         .def_readonly("blocked", &HybridDiscreteTimeApproximatePath::blocked);
     pybind11::class_<HybridDiscreteTimeApproximateOrbit>(module, "HybridDiscreteTimeApproximateOrbit")
         .def("time_domain_type", &HybridDiscreteTimeApproximateOrbit::time_domain_type)
+        .def("semantics", &HybridDiscreteTimeApproximateOrbit::semantics)
         .def("number_of_trajectories", &HybridDiscreteTimeApproximateOrbit::number_of_trajectories)
         .def("__len__", &HybridDiscreteTimeApproximateOrbit::number_of_trajectories)
         .def("trajectories", &HybridDiscreteTimeApproximateOrbit::trajectories, reference_internal)

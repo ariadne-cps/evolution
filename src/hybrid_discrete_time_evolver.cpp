@@ -159,7 +159,7 @@ Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(
     const auto tree = this->explore_lower(initial, termination);
     return EvolutionDetail::project_discrete_hybrid_orbit(
         tree, HybridDiscreteTimeLowerTerminalKind::HORIZON,
-        HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED,
+        HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED, Semantics::LOWER,
         [](const HybridEnclosure&) {
             // An uncertified leaf is diagnostic, not a horizon result.
         });

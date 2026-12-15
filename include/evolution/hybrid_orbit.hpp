@@ -92,6 +92,8 @@ class Orbit<HybridApproximatePoint>
     Orbit(List<HybridInterpolatedCurve> crvs, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
+    /** @brief Approximate trajectories have no validated set semantics. */
+    Semantics semantics() const { return Semantics::NONE; }
     /** @brief Perform the specified evolution operation. */
     Void insert(HybridTime ht, const HybridApproximatePoint& hpt);
     /** @brief Return the requested evolution property. */
@@ -116,6 +118,8 @@ class Orbit<Vector<HybridApproximatePoint>>
     Orbit(const Vector<HybridApproximatePoint>& vhpt, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
+    /** @brief Approximate trajectories have no validated set semantics. */
+    Semantics semantics() const { return Semantics::NONE; }
     /** @brief Perform the specified evolution operation. */
     Void insert(HybridTime ht, const HybridApproximatePoint& hpt, SizeType setNumber);
     //! The number of independent trajectories represented by this orbit.
@@ -150,10 +154,13 @@ class Orbit<HybridEnclosure>
     typedef ListSet<HybridEnclosure> EnclosureListType;
 
     Orbit() {}
-    Orbit(const EnclosureType& set, TimeDomainType domain = TimeDomainType::UNSPECIFIED)
-        : _initial(set), _time_domain_type(domain) {}
+    Orbit(const EnclosureType& set, TimeDomainType domain = TimeDomainType::UNSPECIFIED,
+          Semantics semantics = Semantics::NONE)
+        : _initial(set), _time_domain_type(domain), _semantics(semantics) {}
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
+    /** @brief Declared semantics of the producing evolution, not a coverage certificate. */
+    Semantics semantics() const { return _semantics; }
     Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
     Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
     Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
@@ -173,6 +180,7 @@ class Orbit<HybridEnclosure>
   private:
     EnclosureType _initial;
     TimeDomainType _time_domain_type = TimeDomainType::UNSPECIFIED;
+    Semantics _semantics = Semantics::NONE;
     friend class HybridContinuousTimeEvolverBase<ValidatedTag>;
     EnclosureListType _reach;
     EnclosureListType _intermediate;

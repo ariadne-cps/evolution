@@ -109,3 +109,7 @@ Orbit keeps this metadata at runtime so shared enclosure and sampled result type
 need no additional template parameter. Unannotated manually constructed orbits
 can retain `UNSPECIFIED`. This metadata alone provides no coverage or interpolation
 certificate.
+
+## Hybrid orbit generating semantics
+
+Hybrid enclosure orbits now share the ordinary `semantics()` contract. A manual or default orbit has NONE; approximate continuous single/list orbits and the discrete branching path collection always report NONE. Discrete UPPER and LOWER projections retain the semantics of their typed explorations, including blocked or uncertified results. Flat and Tree continuous backends retain explicit generating semantics; a standalone backend without an explicit declaration reports NONE (the tree's internal conservative scheduling default is unchanged). The continuous evolver fills missing metadata from custom backends and rejects contradictions, as for time domain type. Python exposes the same query on the existing hybrid orbit bindings. Generating semantics does not certify coverage, nonemptiness, horizon completion, or compatible witnesses across time. Hybrid STL monitoring and jump-time semantics remain separate future design work.

@@ -52,7 +52,7 @@ HybridDiscreteTimeUpperOrbitProjection HybridDiscreteTimeUpperScheduler::project
     ListSet<HybridEnclosure> blocked;
     auto orbit = EvolutionDetail::project_discrete_hybrid_orbit(
         exploration, HybridDiscreteTimeUpperTerminalKind::HORIZON,
-        HybridDiscreteTimeUpperTerminalKind::BLOCKED,
+        HybridDiscreteTimeUpperTerminalKind::BLOCKED, Semantics::UPPER,
         [&](const HybridEnclosure& enclosure) { blocked.adjoin(enclosure); });
     return {std::move(orbit), std::move(blocked)};
 }

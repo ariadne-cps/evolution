@@ -630,6 +630,7 @@ class TreeHybridEvolutionBackend::Impl {
     std::unique_ptr<const EnclosureRecombinerInterface> recombiner;
     EnclosureRecombinationContext context;
     Semantics semantics = Semantics::LOWER;
+    Semantics orbit_semantics = Semantics::NONE;
     Bool started = false;
     Bool complete = false;
     Bool released = false;
@@ -1172,6 +1173,7 @@ Void TreeHybridEvolutionBackend::set_semantics(Semantics semantics) {
     if (_impl->started)
         throw std::logic_error("Cannot change recombination semantics after the run starts");
     _impl->semantics = semantics;
+    _impl->orbit_semantics = semantics;
 }
 
 Void TreeHybridEvolutionBackend::set_time_horizon(const Real& final_time) {
@@ -1207,7 +1209,7 @@ Orbit<HybridEnclosure> TreeHybridEvolutionBackend::release_orbit() {
         throw std::logic_error("No completed hybrid Orbit is available");
     }
     const auto root = _impl->history.root().value();
-    Orbit<HybridEnclosure> result(_impl->history.object(root).entries.front().work.enclosure, evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface>);
+    Orbit<HybridEnclosure> result(_impl->history.object(root).entries.front().work.enclosure, evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface>, _impl->orbit_semantics);
     _impl->project_trajectory(root, result);
     for (const auto node: _impl->history.descendants(root)) {
         _impl->project_trajectory(node, result);

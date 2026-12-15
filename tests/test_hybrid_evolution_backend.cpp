@@ -66,8 +66,8 @@ class StackBackend : public HybridEvolutionBackendInterface {
     std::vector<HybridEvolutionWorkItem> _pending;
 
   public:
-    explicit StackBackend(const HybridEnclosure& initial)
-        : _orbit(initial), _pending{
+    explicit StackBackend(const HybridEnclosure& initial, Semantics declared_semantics = Semantics::NONE)
+        : _orbit(initial, TimeDomainType::UNSPECIFIED, declared_semantics), _pending{
                                {initial, HybridEvolutionPhase::PROCESS_STARTING_EVENTS}
     } {}
     Void run(const StepFunction& advance) override {
@@ -99,13 +99,15 @@ class StackBackend : public HybridEvolutionBackendInterface {
 
 class StackFactory : public HybridEvolutionBackendFactoryInterface {
     std::shared_ptr<std::atomic<std::size_t>> _created;
+    Semantics _declared_semantics;
 
   public:
-    explicit StackFactory(std::shared_ptr<std::atomic<std::size_t>> created) : _created(std::move(created)) {}
+    explicit StackFactory(std::shared_ptr<std::atomic<std::size_t>> created, Semantics declared_semantics = Semantics::NONE)
+        : _created(std::move(created)), _declared_semantics(declared_semantics) {}
     StackFactory* clone() const override { return new StackFactory(*this); }
     std::unique_ptr<HybridEvolutionBackendInterface> create(const HybridEnclosure& initial, const Real&) const override {
         ++*_created;
-        return std::make_unique<StackBackend>(initial);
+        return std::make_unique<StackBackend>(initial, _declared_semantics);
     }
 };
 
@@ -460,6 +462,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
             ConcurrencyScope scope(concurrency);
             FlatHybridEvolutionBackendFactory factory;
             auto backend = factory.create(initial, Real(10));
+            backend->set_semantics(Semantics::UPPER);
             ARIADNE_TESTING_EXPECT_EXCEPTION(backend->release_orbit());
             std::atomic<std::size_t> calls{0};
             HybridEvolutionStatistics observed;
@@ -480,6 +483,8 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
                 return result;
             });
             auto orbit = backend->release_orbit();
+            ARIADNE_TESTING_PROVE(orbit.semantics() == Semantics::UPPER);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(backend->set_semantics(Semantics::LOWER));
             ARIADNE_TESTING_EXPECT_EQUAL(calls.load(), 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(observed.reach, 1u);
             ARIADNE_TESTING_EXPECT_EQUAL(observed.intermediate, 1u);
@@ -543,11 +548,15 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
             }
             for (unsigned int run = 0; run != 2; ++run) {
                 auto actual = evolver.orbit(initial, horizon, Semantics::UPPER);
+                ARIADNE_TESTING_PROVE(actual.semantics() == Semantics::UPPER);
+                ARIADNE_TESTING_PROVE(actual.time_domain_type() == evolver.time_domain_type());
                 ARIADNE_TESTING_PROVE(descriptions(actual.reach()) == descriptions(expected.reach()));
                 ARIADNE_TESTING_PROVE(descriptions(actual.intermediate()) == descriptions(expected.intermediate()));
                 ARIADNE_TESTING_PROVE(descriptions(actual.final()) == descriptions(expected.final()));
             }
             ARIADNE_TESTING_EXPECT_EQUAL(created->load(), 2u);
+            evolver.set_evolution_backend_factory(StackFactory(created, Semantics::LOWER));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.orbit(initial, horizon, Semantics::UPPER));
         }
     }
 

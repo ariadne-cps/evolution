@@ -122,6 +122,7 @@ class TestHybridDiscreteTimeUpperScheduler : public Ariadne::Testing::ContextFix
         ARIADNE_TESTING_EXPECT_EQUAL(full.nodes[1u].enclosure.previous_events().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(full.nodes[2u].enclosure.previous_events().size(), 0u);
         const auto projected = HybridDiscreteTimeUpperScheduler::project_orbit(full);
+        ARIADNE_TESTING_PROVE(projected.orbit.semantics() == Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.reach().size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.intermediate().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.final().size(), 2u);
@@ -213,6 +214,7 @@ class TestHybridDiscreteTimeUpperScheduler : public Ariadne::Testing::ContextFix
         const auto full = HybridDiscreteTimeUpperScheduler::evolve(
             live, source, Integer(0), Integer(2), 3u);
         const auto projected = HybridDiscreteTimeUpperScheduler::project_orbit(full);
+        ARIADNE_TESTING_PROVE(projected.orbit.semantics() == Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.reach().size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.intermediate().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.final().size(), 1u);

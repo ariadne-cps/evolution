@@ -124,10 +124,10 @@ Exploration traverse_discrete_hybrid(
 template<class Exploration, class TerminalKind, class RecordStopped>
 Orbit<HybridEnclosure> project_discrete_hybrid_orbit(
     const Exploration& exploration, TerminalKind horizon, TerminalKind stopped,
-    RecordStopped record_stopped) {
+    Semantics semantics, RecordStopped record_stopped) {
     if (exploration.nodes.empty())
         throw std::invalid_argument("Cannot project an empty discrete hybrid exploration");
-    Orbit<HybridEnclosure> orbit(exploration.nodes.front().enclosure, evolution_time_domain_type<DiscreteTimeHybridAutomatonInterface>);
+    Orbit<HybridEnclosure> orbit(exploration.nodes.front().enclosure, evolution_time_domain_type<DiscreteTimeHybridAutomatonInterface>, semantics);
     for (SizeType position = 1u; position < exploration.nodes.size(); ++position) {
         const auto& node = exploration.nodes[position];
         orbit.adjoin_reach(node.enclosure);

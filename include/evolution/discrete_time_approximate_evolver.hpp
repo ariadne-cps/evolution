@@ -37,6 +37,7 @@
 #include "evolution/discrete_dynamics.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
+#include "evolution/evolution_history.hpp"
 #include "evolution/input_sampling.hpp"
 #include "evolution/orbit.hpp"
 #include "evolution/sampling_counts.hpp"
@@ -107,6 +108,37 @@ class DiscreteTimeEvolver<ApproximateTag>
     ConfigurationType& configuration() { return *_configuration; }
     const ConfigurationType& configuration() const { return *_configuration; }
 
+    /** @brief Exact tick and numerical sample used at that tick, including the actual input. */
+    struct Checkpoint {
+        Integer index;
+        SizeType sampling_step;
+        FloatDP time;
+        ApproximatePointType point;
+        Vector<FloatDPApproximation> inputs;
+    };
+
+    /** @brief Local sampled progression; an empty successor list terminates at the horizon. */
+    struct StepResult {
+        std::vector<Checkpoint> successors;
+    };
+
+    /** @brief Independent sampled roots, using the common genealogy storage. */
+    using Forest = EvolutionForest<Checkpoint, StepResult>;
+
+    /** @brief Retained sampled run; genealogy does not imply validated set semantics. */
+    struct EvolutionRun {
+        Forest forest;
+        Semantics semantics() const { return Semantics::NONE; }
+        TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
+        /** @brief Project the ordered samples without reevaluating dynamics or sampling inputs. */
+        OrbitType project_orbit() const;
+    };
+
+    /** @brief Retain the actual sampled genealogy of explicit points or box midpoints. */
+    EvolutionRun evolution_history(const InitialType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const UpperBoxType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const ExactBoxType&, const TerminationType&) const;
+
     /** @brief Iterate canonicalized, labelled initial points for the given ticks. */
     OrbitType orbit(const InitialType&, const TerminationType&) const override;
     /** @brief Sample a box once using the named initial sampling counts. */
@@ -114,6 +146,8 @@ class DiscreteTimeEvolver<ApproximateTag>
     OrbitType orbit(const ExactBoxType&, const TerminationType&) const;
 
   private:
+    std::vector<Checkpoint> _prepare_initial(const InitialType&, const TerminationType&) const;
+    Checkpoint _advance(const Checkpoint&, SizeType trajectory) const;
     /** @brief One sample per trajectory and source tick, including auxiliaries. */
     std::shared_ptr<const InputSamplingPolicy> _input_sampling;
     std::shared_ptr<const SystemType> _system;

@@ -911,3 +911,20 @@ uncertain LOWER admission into a witness or a blocked UPPER branch into a
 horizon result. No separate flat traversal is introduced: the previous indexed
 exploration already retained ancestry, so its public representation remains
 the comparison reference.
+
+## Independent approximate roots and ordinary discrete evolution
+
+EvolutionForest groups independent EvolutionHistory runs in initial-sample order.
+This is a forest of the existing tree type, not a second genealogy implementation
+or an artificial physical root. The empty initial collection has no roots; identical
+samples remain distinct roots, including their input sampling trajectory indices.
+The ordinary discrete approximate equation/inclusion path retains exact integer
+ticks, the corresponding numerical clock, labelled state/auxiliary samples, and the
+actual input sampled at every tick (including the terminal sample). Both Flat and
+the new evolution_history API use the same local update and input policy. All
+initial inputs are sampled before any path advances, as before. Projection reads
+the recorded samples without calling the input policy again. The terminal checkpoint
+has a committed result without successors. Semantics remains NONE. Flat is still
+the default until comparisons and integration into Orbit are complete. The common
+forest also provides the representation for later continuous and hybrid sampled
+runs, which may have branching within individual physical roots.

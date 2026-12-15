@@ -23,7 +23,7 @@
  */
 
 /** @file evolution/evolution_history.hpp
- *  @brief Paradigm-independent storage for validated evolution genealogy.
+ *  @brief Paradigm-independent storage for evolution genealogy.
  */
 
 #ifndef ARIADNE_EVOLUTION_HISTORY_HPP
@@ -90,6 +90,20 @@ struct EvolutionTrajectoryMetadata {
 /** @brief Common genealogy container; backends supply checkpoint, result and policy metadata types. */
 template<class W, class R, class M = EvolutionTrajectoryMetadata>
 using EvolutionHistory = DerivationTree<EvolutionTrajectory<W, R>, M>;
+
+/** @brief Independent physical roots, in the order supplied by initial sampling.
+ *  @details Each member uses the same genealogy as a single-source evolution.
+ *  No dummy state or physical transition joins independent initial samples.
+ *  IDs are scoped to their tree; empty initial samples give an empty forest.
+ */
+template<class W, class R, class M = EvolutionTrajectoryMetadata>
+struct EvolutionForest {
+    struct TreeRun {
+        EvolutionHistory<W, R, M> history;
+        std::vector<EvolutionCheckpointId> publication_order;
+    };
+    std::vector<TreeRun> roots;
+};
 
 /** @brief Publish a local result and its children before any successor is scheduled.
  *  @details The caller serializes access and decides whether successors derive

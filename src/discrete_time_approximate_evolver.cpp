@@ -137,47 +137,126 @@ auto DiscreteTimeEvolver<ApproximateTag>::orbit(
     return orbit(UpperBoxType(initial_box), stop);
 }
 
-auto DiscreteTimeEvolver<ApproximateTag>::orbit(
-    const InitialType& initial, const TerminationType& stop) const -> OrbitType {
+auto DiscreteTimeEvolver<ApproximateTag>::_prepare_initial(
+    const InitialType& initial, const TerminationType& stop) const -> std::vector<Checkpoint> {
     if (stop < Integer(0))
         throw std::invalid_argument("Discrete approximate horizon must be nonnegative");
 
     const auto& dynamics = system();
     const auto* equation = dynamics.equation();
     const auto* inclusion = dynamics.inclusion();
-    const auto& update = equation ? equation->update_function() : inclusion->update_function();
     const auto& auxiliary = equation ? equation->auxiliary_function() : inclusion->auxiliary_function();
     const auto state_space = dynamics.state_space();
 
-    InitialType canonical;
-    std::vector<ValueVector> initial_inputs;
-    initial_inputs.reserve(initial.size());
+    // Preserve the original ordering: sample ALL initial inputs before
+    // advancing any trajectory, including at a zero horizon.
+    std::vector<Checkpoint> prepared;
+    prepared.reserve(initial.size());
     for (const auto& given: initial) {
-        const SizeType trajectory = canonical.size();
-        const ValueVector input = sampled_inputs(inclusion, _input_sampling.get(), trajectory, 0u, FloatDP(0, dp));
-        canonical.push_back(with_auxiliary(dynamics, auxiliary, canonical_state(given, state_space), input));
-        initial_inputs.push_back(input);
+        const SizeType trajectory = prepared.size();
+        const auto input = sampled_inputs(inclusion, _input_sampling.get(), trajectory, 0u, FloatDP(0, dp));
+        prepared.push_back({Integer(0), 0u, FloatDP(0, dp),
+                            with_auxiliary(dynamics, auxiliary, canonical_state(given, state_space), input), input});
     }
+    return prepared;
+}
+
+auto DiscreteTimeEvolver<ApproximateTag>::_advance(
+    const Checkpoint& current, SizeType trajectory) const -> Checkpoint {
+    const auto& dynamics = system();
+    const auto* equation = dynamics.equation();
+    const auto* inclusion = dynamics.inclusion();
+    const auto& update = equation ? equation->update_function() : inclusion->update_function();
+    const auto& auxiliary = equation ? equation->auxiliary_function() : inclusion->auxiliary_function();
+    const auto state = Point<FloatDPApproximation>(
+        evaluate(update, combine_arguments(canonical_state(current.point, dynamics.state_space()), current.inputs)));
+    const Integer index = current.index + Integer(1);
+    const FloatDP time(index, near, dp);
+    if (time == current.time)
+        throw std::overflow_error("Discrete approximate tick exceeds floating-point time precision");
+    const SizeType tick_index = current.sampling_step + 1u;
+    auto inputs = sampled_inputs(inclusion, _input_sampling.get(), trajectory, tick_index, time);
+    auto point = with_auxiliary(dynamics, auxiliary, state, inputs);
+    return {index, tick_index, time, std::move(point), std::move(inputs)};
+}
+
+auto DiscreteTimeEvolver<ApproximateTag>::orbit(
+    const InitialType& initial, const TerminationType& stop) const -> OrbitType {
+    auto prepared = _prepare_initial(initial, stop);
+    InitialType canonical;
+    for (const auto& checkpoint: prepared)
+        canonical.push_back(checkpoint.point);
 
     OrbitType result(canonical, this->time_domain_type());
-    for (SizeType trajectory = 0u; trajectory != canonical.size(); ++trajectory) {
-        auto state = canonical_state(canonical[trajectory], state_space);
-        ValueVector inputs = initial_inputs[trajectory];
-        FloatDP time(0, dp);
-        SizeType tick_index = 0u;
-        for (Integer step = 0; step < stop; ++step) {
-            state = Point<FloatDPApproximation>(
-                evaluate(update, combine_arguments(state, inputs)));
-            const FloatDP next_time(step + Integer(1), near, dp);
-            if (next_time == time)
-                throw std::overflow_error("Discrete approximate tick exceeds floating-point time precision");
-            time = next_time;
-            ++tick_index;
-            inputs = sampled_inputs(inclusion, _input_sampling.get(), trajectory, tick_index, time);
-            result.insert(time, with_auxiliary(dynamics, auxiliary, state, inputs), trajectory);
+    for (SizeType trajectory = 0u; trajectory != prepared.size(); ++trajectory) {
+        auto current = std::move(prepared[trajectory]);
+        while (current.index < stop) {
+            current = _advance(current, trajectory);
+            result.insert(current.time, current.point, trajectory);
         }
     }
     return result;
+}
+
+auto DiscreteTimeEvolver<ApproximateTag>::evolution_history(
+    const InitialType& initial, const TerminationType& stop) const -> EvolutionRun {
+    auto prepared = _prepare_initial(initial, stop);
+    EvolutionRun run;
+    run.forest.roots.reserve(prepared.size());
+    for (SizeType trajectory = 0u; trajectory != prepared.size(); ++trajectory) {
+        auto& root_run = run.forest.roots.emplace_back();
+        EvolutionTrajectory<Checkpoint, StepResult> seed;
+        seed.entries.push_back({std::move(prepared[trajectory]), std::nullopt, std::nullopt});
+        EvolutionTrajectoryMetadata metadata;
+        metadata.pending_entries = 1u;
+        const auto root = root_run.history.create_root(std::move(seed), metadata);
+        EvolutionCheckpointId id{root, 0u};
+        for (;;) {
+            const auto& work = root_run.history.object(id.trajectory).entries.at(id.entry).work;
+            StepResult local;
+            if (work.index < stop)
+                local.successors.push_back(_advance(work, trajectory));
+            const auto next = publish_evolution_step(root_run.history, root_run.publication_order, id, std::move(local), false);
+            if (next.empty())
+                break;
+            id = next.front();
+        }
+    }
+    return run;
+}
+
+auto DiscreteTimeEvolver<ApproximateTag>::evolution_history(
+    const UpperBoxType& initial_box, const TerminationType& stop) const -> EvolutionRun {
+    if (initial_box.dimension() != system().dimension())
+        throw std::invalid_argument("Discrete approximate initial box dimension differs from the state space");
+    return evolution_history(EvolutionDetail::sample_vector_field_initial_points(
+                                 initial_box, system().state_space(), _configuration->sampling_counts()),
+                             stop);
+}
+
+auto DiscreteTimeEvolver<ApproximateTag>::evolution_history(
+    const ExactBoxType& initial_box, const TerminationType& stop) const -> EvolutionRun {
+    return evolution_history(UpperBoxType(initial_box), stop);
+}
+
+auto DiscreteTimeEvolver<ApproximateTag>::EvolutionRun::project_orbit() const -> OrbitType {
+    InitialType initial;
+    for (const auto& tree: forest.roots) {
+        const auto root = tree.history.root().value();
+        initial.push_back(tree.history.object(root).entries.front().work.point);
+    }
+    OrbitType orbit(initial, time_domain_type());
+    for (SizeType trajectory = 0u; trajectory != forest.roots.size(); ++trajectory) {
+        const auto& tree = forest.roots[trajectory];
+        for (const auto& id: tree.publication_order) {
+            const auto& entry = tree.history.object(id.trajectory).entries.at(id.entry);
+            if (!entry.result)
+                throw std::logic_error("Cannot project an incomplete approximate trajectory");
+            if (entry.work.index != Integer(0))
+                orbit.insert(entry.work.time, entry.work.point, trajectory);
+        }
+    }
+    return orbit;
 }
 
 OutputStream& DiscreteTimeEvolverConfiguration<ApproximateTag>::_write(OutputStream& os) const {

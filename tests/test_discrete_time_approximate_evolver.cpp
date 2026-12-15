@@ -29,6 +29,8 @@
 #include <cmath>
 #include <memory>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 #include "logging/test_runner.hpp"
 #include "system/difference_algebraic_inclusion.hpp"
@@ -64,6 +66,23 @@ class AlternatingInputSampling final : public InputSamplingPolicy {
     }
 };
 
+// Record actual calls, including the terminal auxiliary sample. Clones share
+// the observation log but do not change the deterministic sampling policy.
+class RecordingInputSampling final : public InputSamplingPolicy {
+  public:
+    using Call = std::pair<SizeType, SizeType>;
+    std::shared_ptr<std::vector<Call>> calls = std::make_shared<std::vector<Call>>();
+
+    RecordingInputSampling* clone() const override {
+        return new RecordingInputSampling(*this);
+    }
+    Vector<FloatDPApproximation> sample(const ExactBoxType&, const InputSamplingContext& context) const override {
+        calls->emplace_back(context.trajectory, context.step);
+        const int sign = context.step % 2u == 0u ? 1 : -1;
+        return Vector<FloatDPApproximation>({FloatDPApproximation(context.trajectory == 0u ? sign : -sign, dp)});
+    }
+};
+
 class OutsideInputSampling final : public InputSamplingPolicy {
   public:
     OutsideInputSampling* clone() const override { return new OutsideInputSampling(*this); }
@@ -83,6 +102,97 @@ class WrongDimensionInputSampling final : public InputSamplingPolicy {
 class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
   public:
     using Testing::ContextFixture::ContextFixture;
+
+    Void test_genealogical_sampled_inclusion() {
+        const RealVariable x("x"), a("a"), u("u");
+        const DifferenceAlgebraicInclusion inclusion(
+            {next(x) = x + u}, {let(a) = x + u}, RealVariablesBox({-1 <= u <= 1}));
+        RecordingInputSampling policy;
+        Evolver evolver(inclusion, policy);
+        const Evolver::ApproximatePointType point(
+            RealSpace({x}), FloatDPApproximationPoint({0.0_x}, dp));
+        const Evolver::InitialType initial{point, point};
+        const auto expected_calls = std::vector<RecordingInputSampling::Call>{
+            {0u, 0u}, {1u, 0u}, {0u, 1u}, {0u, 2u}, {1u, 1u}, {1u, 2u}};
+        auto flat = evolver.orbit(initial, Integer(2));
+        ARIADNE_TESTING_REQUIRE(policy.calls->size() == expected_calls.size());
+        for (SizeType i = 0u; i != expected_calls.size(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).first, expected_calls[i].first);
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).second, expected_calls[i].second);
+        }
+        policy.calls->clear();
+        const auto run = evolver.evolution_history(initial, Integer(2));
+        ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::DISCRETE);
+        ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == 2u);
+        ARIADNE_TESTING_REQUIRE(policy.calls->size() == expected_calls.size());
+        for (SizeType i = 0u; i != expected_calls.size(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).first, expected_calls[i].first);
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).second, expected_calls[i].second);
+        }
+        auto projected = run.project_orbit();
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), expected_calls.size());
+        ARIADNE_TESTING_PROVE(projected.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_REQUIRE(projected.curves().size() == 2u);
+        for (SizeType j = 0u; j != run.forest.roots.size(); ++j) {
+            const auto& tree = run.forest.roots[j];
+            const auto root = tree.history.root().value();
+            const auto& entries = tree.history.object(root).entries;
+            ARIADNE_TESTING_PROVE(tree.history.children(root).empty());
+            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+            ARIADNE_TESTING_EXPECT_EQUAL(tree.history.metadata(root).pending_entries, 0u);
+            ARIADNE_TESTING_REQUIRE(entries.size() == 3u && tree.publication_order.size() == 3u);
+            ARIADNE_TESTING_PROVE(!entries[0u].origin.has_value());
+            ARIADNE_TESTING_REQUIRE(flat.curve(j).size() == 3u && projected.curve(j).size() == 3u);
+            auto actual = projected.curve(j).begin();
+            auto reference = flat.curve(j).begin();
+            for (SizeType i = 0u; i != entries.size(); ++i) {
+                const auto& entry = entries[i];
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.index, Integer(i));
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.sampling_step, i);
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.time.get_d(), double(i));
+                ARIADNE_TESTING_REQUIRE(entry.work.inputs.size() == 1u);
+                const double sign = (j == 0u) == (i % 2u == 0u) ? 1.0 : -1.0;
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.inputs[0u].raw().get_d(), sign);
+                ARIADNE_TESTING_REQUIRE(entry.result.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.result->successors.size(), i == 2u ? 0u : 1u);
+                ARIADNE_TESTING_PROVE(tree.publication_order[i].trajectory == root);
+                ARIADNE_TESTING_EXPECT_EQUAL(tree.publication_order[i].entry, i);
+                if (i != 0u) {
+                    ARIADNE_TESTING_REQUIRE(entry.origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(entry.origin->entry, i - 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(entry.origin->successor, 0u);
+                }
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), reference->first.get_d());
+                for (SizeType k = 0u; k != entry.work.point.space().dimension(); ++k) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), reference->second[k].raw().get_d());
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), entry.work.point[k].raw().get_d());
+                }
+                if (i + 1u != entries.size()) {
+                    ++actual;
+                    ++reference;
+                }
+            }
+        }
+
+        policy.calls->clear();
+        const auto zero = evolver.evolution_history(initial, Integer(0));
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), 2u);
+        for (const auto& tree: zero.forest.roots) {
+            const auto& entries = tree.history.object(tree.history.root().value()).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 1u && entries[0u].result.has_value());
+            ARIADNE_TESTING_PROVE(entries[0u].result->successors.empty());
+        }
+        policy.calls->clear();
+        const auto empty = evolver.evolution_history(Evolver::InitialType{}, Integer(2));
+        ARIADNE_TESTING_PROVE(empty.forest.roots.empty());
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.project_orbit().curves().size(), 0u);
+        ARIADNE_TESTING_PROVE(policy.calls->empty());
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.evolution_history(initial, Integer(-1)));
+        OutsideInputSampling outside;
+        Evolver invalid(inclusion, outside);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(invalid.evolution_history(initial, Integer(1)));
+    }
 
     Void test_explicit_points_and_polymorphism() {
         const RealVariable x("x"), y("y"), z("z"), missing("missing");
@@ -108,6 +218,22 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_WITHIN(state[curve.space()[x]].raw().get_d(), 3.0, 1e-14);
             ARIADNE_TESTING_EXPECT_WITHIN(state[curve.space()[y]].raw().get_d(), 5.0, 1e-14);
             ARIADNE_TESTING_EXPECT_WITHIN(state[curve.space()[z]].raw().get_d(), 13.0, 1e-14);
+        }
+
+        const auto history = evolver.evolution_history(starts, Integer(3));
+        ARIADNE_TESTING_REQUIRE(history.forest.roots.size() == 2u);
+        auto projected = history.project_orbit();
+        for (SizeType j = 0u; j != history.forest.roots.size(); ++j) {
+            const auto& tree = history.forest.roots[j];
+            const auto& entries = tree.history.object(tree.history.root().value()).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 4u);
+            for (const auto& entry: entries)
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.inputs.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(projected.curve(j).size(), result.curve(j).size());
+            const auto& actual = projected.curve(j).end()->second;
+            const auto& expected = result.curve(j).end()->second;
+            for (SizeType k = 0u; k != projected.curve(j).space().dimension(); ++k)
+                ARIADNE_TESTING_EXPECT_EQUAL(actual[k].raw().get_d(), expected[k].raw().get_d());
         }
 
         auto zero = evolver.orbit(starts, Integer(0));
@@ -138,6 +264,8 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
             {x, 3u},
             {y, 2u}
         });
+        const auto history = evolver.evolution_history(box, Integer(1));
+        ARIADNE_TESTING_EXPECT_EQUAL(history.forest.roots.size(), 6u);
         auto samples = evolver.orbit(box, Integer(1));
         ARIADNE_TESTING_EXPECT_EQUAL(samples.curves().size(), 6u);
         for (const auto& curve: samples.curves()) {
@@ -228,6 +356,7 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_discrete_time_approximate_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeApproximateEvolver, test_genealogical_sampled_inclusion);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeApproximateEvolver, test_explicit_points_and_polymorphism);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeApproximateEvolver, test_paving_independent_sampling);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeApproximateEvolver, test_bounded_input_inclusion_tick_sampling_and_auxiliaries);

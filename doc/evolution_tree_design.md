@@ -928,3 +928,17 @@ has a committed result without successors. Semantics remains NONE. Flat is still
 the default until comparisons and integration into Orbit are complete. The common
 forest also provides the representation for later continuous and hybrid sampled
 runs, which may have branching within individual physical roots.
+
+## Ordinary approximate continuous evolution
+
+The existing RK4 numerical loop is shared by the sampled Orbit and history
+paths. Each independent initial sample owns one EvolutionForest tree, allocated
+before StaticWorkload dispatch; workers never mutate another trajectory's tree.
+Every accepted checkpoint retains its numerical clock and labelled point.
+The outgoing result records the actual duration (including a shortened final
+step) and the input held constant through that RK4 step, not a resampled
+terminal input. The common input-field helper optionally records the validated
+sample after the existing numerical-domain checks, without calling the policy
+again. The terminal checkpoint has no duration or successors. Initial
+canonicalization, parameter binding, explicit time, and sampling policy remain
+unchanged. Flat is the default until comparison and Orbit integration.

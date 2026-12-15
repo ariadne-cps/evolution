@@ -69,7 +69,8 @@ EffectiveVectorMultivariateFunction prepare_simulation_inclusion(const OrdinaryD
     return bind_simulation_parameters(field, n + (timed ? 1u : 0u) + m, inclusion.parameter_space(), values, m);
 }
 EffectiveVectorMultivariateFunction sample_simulation_field(const EffectiveVectorMultivariateFunction& field,
-                                                            const OrdinaryDifferentialAlgebraicInclusion* inclusion, const InputSamplingPolicy* policy, const InputSamplingContext& context) {
+                                                            const OrdinaryDifferentialAlgebraicInclusion* inclusion, const InputSamplingPolicy* policy, const InputSamplingContext& context,
+                                                            Vector<FloatDPApproximation>* recorded_inputs) {
     if (inclusion == nullptr)
         return field;
     validate_simulation_inclusion(*inclusion, policy);
@@ -88,6 +89,8 @@ EffectiveVectorMultivariateFunction sample_simulation_field(const EffectiveVecto
             throw std::invalid_argument("Input sampling policy returned a value outside its numerical input box");
         arguments.append(EffectiveScalarMultivariateFunction::constant(retained, Real(ExactDouble(value))));
     }
+    if (recorded_inputs != nullptr)
+        *recorded_inputs = sample;
     return compose(field, EffectiveVectorMultivariateFunction(arguments));
 }
 } // namespace Ariadne::EvolutionDetail

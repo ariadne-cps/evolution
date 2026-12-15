@@ -61,6 +61,7 @@ Void validate_simulation_inclusion(const OrdinaryDifferentialAlgebraicInclusion&
 EffectiveVectorMultivariateFunction prepare_simulation_inclusion(const OrdinaryDifferentialAlgebraicInclusion&,
                                                                  const RealValuation&, bool timed);
 EffectiveVectorMultivariateFunction sample_simulation_field(const EffectiveVectorMultivariateFunction&,
-                                                            const OrdinaryDifferentialAlgebraicInclusion*, const InputSamplingPolicy*, const InputSamplingContext&);
+                                                            const OrdinaryDifferentialAlgebraicInclusion*, const InputSamplingPolicy*, const InputSamplingContext&,
+                                                            Vector<FloatDPApproximation>* recorded_inputs = nullptr);
 } // namespace Ariadne::EvolutionDetail
 #endif

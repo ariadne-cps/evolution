@@ -157,16 +157,7 @@ auto ContinuousTimeEvolver<ApproximateTag>::orbit(const ApproximateListPointType
     auto auxiliary_space = _system->auxiliary_space();
     auto state_auxiliary_space = _system->state_auxiliary_space();
 
-    // Labelled input points may list the state variables in a different order.
-    auto canonical_points = initial_points;
-    for (auto& point: canonical_points) {
-        Point<FloatDPApproximation> ordered(state_space.dimension(), point.zero_element());
-        for (SizeType i = 0; i < state_space.dimension(); ++i) {
-            ARIADNE_PRECONDITION(point.space().contains(state_space[i]));
-            ordered[i] = point[point.space()[state_space[i]]];
-        }
-        point = ApproximatePointType(state_space, ordered);
-    }
+    const auto canonical_points = _canonical_initial(initial_points);
     auto result = std::make_shared<SynchronisedOrbit>(make_state_auxiliary_point(canonical_points, state_space, auxiliary_space, state_auxiliary_space, auxiliary_function, _system->has_explicit_time()));
 
     WorkloadType workload(std::bind_front(&ContinuousTimeEvolver<ApproximateTag>::_simulate_from_point, this), termination, result);
@@ -178,7 +169,95 @@ auto ContinuousTimeEvolver<ApproximateTag>::orbit(const ApproximateListPointType
     return std::move(*result);
 }
 
+auto ContinuousTimeEvolver<ApproximateTag>::_canonical_initial(const ApproximateListPointType& initial_points) const -> ApproximateListPointType {
+    const auto state_space = _system->state_space();
+    // Labelled input points may list the state variables in a different order.
+    auto canonical_points = initial_points;
+    for (auto& point: canonical_points) {
+        Point<FloatDPApproximation> ordered(state_space.dimension(), point.zero_element());
+        for (SizeType i = 0; i < state_space.dimension(); ++i) {
+            ARIADNE_PRECONDITION(point.space().contains(state_space[i]));
+            ordered[i] = point[point.space()[state_space[i]]];
+        }
+        point = ApproximatePointType(state_space, ordered);
+    }
+    return canonical_points;
+}
+
+auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const ApproximateListPointType& initial_points, const TerminationType& termination) const -> EvolutionRun {
+    const auto canonical = _canonical_initial(initial_points);
+    const auto labelled = make_state_auxiliary_point(canonical, _system->state_space(), _system->auxiliary_space(),
+                                                      _system->state_auxiliary_space(), _auxiliary_function, _system->has_explicit_time());
+    EvolutionRun run;
+    // Allocate all independent histories before scheduling. Each worker
+    // exclusively owns one tree and its publication order.
+    run.forest.roots.resize(canonical.size());
+    using HistoryWorkload = StaticWorkload<Pair<SizeType, ApproximatePointType>>;
+    HistoryWorkload workload([&](const Pair<SizeType, ApproximatePointType>& indexed) {
+        auto& tree = run.forest.roots[indexed.first];
+        EvolutionTrajectory<Checkpoint, StepResult> seed;
+        seed.entries.push_back({{0u, FloatDP(0, dp), labelled[indexed.first]}, std::nullopt, std::nullopt});
+        EvolutionTrajectoryMetadata metadata;
+        metadata.pending_entries = 1u;
+        const auto root = tree.history.create_root(std::move(seed), metadata);
+        EvolutionCheckpointId id{root, 0u};
+        _simulate_path(indexed, termination, [&](const Checkpoint& successor, const ApproximateTimeType& duration,
+                                                const Vector<FloatDPApproximation>& inputs) {
+            StepResult local{duration, inputs, {successor}};
+            const auto next = publish_evolution_step(tree.history, tree.publication_order, id, std::move(local), false);
+            id = next.at(0u);
+        }, true);
+        publish_evolution_step(tree.history, tree.publication_order, id,
+                               StepResult{std::nullopt, Vector<FloatDPApproximation>(0u, FloatDPApproximation(0, dp)), {}}, false);
+    });
+    for (SizeType i = 0u; i != canonical.size(); ++i)
+        workload.append({i, canonical[i]});
+    workload.process();
+    return run;
+}
+
+auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const UpperBoxType& box, const TerminationType& termination) const -> EvolutionRun {
+    return evolution_history(EvolutionDetail::sample_vector_field_initial_points(
+                                 box, _system->state_space(), _configuration->sampling_counts()), termination);
+}
+
+auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const RealBoxType& box, const TerminationType& termination) const -> EvolutionRun {
+    return evolution_history(UpperBoxType(box.euclidean_set(_system->state_space())), termination);
+}
+
+auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const RealExpressionBoundedConstraintSet& set, const TerminationType& termination) const -> EvolutionRun {
+    return evolution_history(set.euclidean_set(_system->state_space()).bounding_box(), termination);
+}
+
+auto ContinuousTimeEvolver<ApproximateTag>::EvolutionRun::project_orbit() const -> OrbitType {
+    ApproximateListPointType initial;
+    for (const auto& tree: forest.roots)
+        initial.push_back(tree.history.object(tree.history.root().value()).entries.front().work.point);
+    OrbitType orbit(initial, time_domain_type());
+    for (SizeType i = 0u; i != forest.roots.size(); ++i) {
+        const auto& tree = forest.roots[i];
+        for (const auto& id: tree.publication_order) {
+            const auto& entry = tree.history.object(id.trajectory).entries.at(id.entry);
+            if (!entry.result)
+                throw std::logic_error("Cannot project an incomplete approximate continuous trajectory");
+            if (entry.work.index != 0u)
+                orbit.insert(entry.work.time, entry.work.point, i);
+        }
+    }
+    return orbit;
+}
+
 void ContinuousTimeEvolver<ApproximateTag>::_simulate_from_point(Pair<SizeType, ApproximatePointType> indexed_initial, const TerminationType& termination, SharedPointer<SynchronisedOrbit> orbit) const {
+    const auto curve_number = indexed_initial.first;
+    _simulate_path(std::move(indexed_initial), termination, [&](const Checkpoint& sample, const ApproximateTimeType&,
+                                                               const Vector<FloatDPApproximation>&) {
+        orbit->insert(sample.time, sample.point, curve_number);
+    }, false);
+}
+
+void ContinuousTimeEvolver<ApproximateTag>::_simulate_path(
+    Pair<SizeType, ApproximatePointType> indexed_initial, const TerminationType& termination,
+    const SampleObserver& observe, bool retain_inputs) const {
     LOGGING_SCOPE_CREATE
 
     const auto& curve_number = indexed_initial.first;
@@ -203,14 +282,16 @@ void ContinuousTimeEvolver<ApproximateTag>::_simulate_from_point(Pair<SizeType, 
     SizeType continuous_step = 0u;
     while (decide(t < tmax)) {
         const auto duration = decide(t + h > tmax) ? tmax - t : h;
+        Vector<FloatDPApproximation> inputs(0u, FloatDPApproximation(0, dp));
         const auto step_field = EvolutionDetail::sample_simulation_field(dynamic_function, _system->inclusion(), _input_sampling.get(),
-                                                                         InputSamplingContext{curve_number, continuous_step, t, duration});
+                                                                         InputSamplingContext{curve_number, continuous_step, t, duration},
+                                                                         retain_inputs ? &inputs : nullptr);
         state_pt = _system->has_explicit_time()
                      ? integrator.step(step_field, state_pt, t, duration)
                      : integrator.step(step_field, state_pt, duration);
         ++continuous_step;
         t += duration;
-        orbit->insert(cast_exact(t), make_state_auxiliary_point(ApproximatePointType(state_space, state_pt), state_space, auxiliary_space, state_auxiliary_space, auxiliary_function, _system->has_explicit_time(), t), curve_number);
+        observe({continuous_step, cast_exact(t), make_state_auxiliary_point(ApproximatePointType(state_space, state_pt), state_space, auxiliary_space, state_auxiliary_space, auxiliary_function, _system->has_explicit_time(), t)}, duration, inputs);
         old_precision = std::clog.precision();
         LOGGING_PRINTLN("t=" << std::setw(4) << std::left << t << " p=" << state_pt << std::setprecision(old_precision));
     }

@@ -29,10 +29,14 @@
 #ifndef ARIADNE_CONTINUOUS_TIME_APPROXIMATE_EVOLVER_HPP
 #define ARIADNE_CONTINUOUS_TIME_APPROXIMATE_EVOLVER_HPP
 
+#include <functional>
+#include <vector>
+
 #include "evolution/configuration_interface.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
+#include "evolution/evolution_history.hpp"
 #include "evolution/input_sampling.hpp"
 #include "evolution/orbit.hpp"
 #include "evolution/sampling_counts.hpp"
@@ -78,6 +82,32 @@ class ContinuousTimeEvolver<ApproximateTag>
     typedef ContinuousTimeEvolverConfiguration<ApproximateTag> ConfigurationType;
     typedef Orbit<ApproximateListPointType> OrbitType;
 
+    /** @brief Accepted numerical sample, with the original integration clock. */
+    struct Checkpoint {
+        SizeType index;
+        FloatDP time;
+        ApproximatePointType point;
+    };
+
+    /** @brief Actual integration duration and held input of an outgoing step.
+     *  @details The terminal result has no successors and no duration.
+     */
+    struct StepResult {
+        std::optional<ApproximateTimeType> duration;
+        Vector<FloatDPApproximation> inputs;
+        std::vector<Checkpoint> successors;
+    };
+
+    /** @brief Independent initial samples share the common tree representation. */
+    using Forest = EvolutionForest<Checkpoint, StepResult>;
+    struct EvolutionRun {
+        Forest forest;
+        Semantics semantics() const { return Semantics::NONE; }
+        TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }
+        /** @brief Project recorded samples without integration or input sampling. */
+        OrbitType project_orbit() const;
+    };
+
     //! \brief Synchronised wrapping of orbit to allow concurrent adjoining
     struct SynchronisedOrbit : public OrbitType {
         SynchronisedOrbit(const ApproximateListPointType& initial_points)
@@ -122,7 +152,16 @@ class ContinuousTimeEvolver<ApproximateTag>
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(UpperBoxType& initial_box, const TerminationType& termination) const;
 
+    /** @brief Retain the actual sampled integration history. */
+    EvolutionRun evolution_history(const ApproximateListPointType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const RealBoxType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const RealExpressionBoundedConstraintSet&, const TerminationType&) const;
+    EvolutionRun evolution_history(const UpperBoxType&, const TerminationType&) const;
+
   private:
+    ApproximateListPointType _canonical_initial(const ApproximateListPointType&) const;
+    using SampleObserver = std::function<void(const Checkpoint&, const ApproximateTimeType&, const Vector<FloatDPApproximation>&)>;
+    void _simulate_path(Pair<SizeType, ApproximatePointType>, const TerminationType&, const SampleObserver&, bool retain_inputs) const;
     /** @brief Perform the specified evolution operation. */
     void _simulate_from_point(Pair<SizeType, ApproximatePointType> indexed_initial, const TerminationType& termination, SharedPointer<SynchronisedOrbit> orbit) const;
 

@@ -80,6 +80,65 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
                 ARIADNE_TESTING_PROVE(std::abs(endpoint->second[curve.space()[z]].raw().get_d() - 5.0) < 1e-12);
             }
         }
+        const auto run = evolver.evolution_history(Points{start, reordered}, Real(0.625_x));
+        ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::CONTINUOUS);
+        ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == 2u);
+        auto flat = evolver.orbit(Points{start, reordered}, Real(0.625_x));
+        auto projected = run.project_orbit();
+        ARIADNE_TESTING_REQUIRE(projected.curves().size() == 2u);
+        for (SizeType i = 0u; i != run.forest.roots.size(); ++i) {
+            const auto& tree = run.forest.roots[i];
+            const auto root = tree.history.root().value();
+            const auto& entries = tree.history.object(root).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 4u && tree.publication_order.size() == 4u);
+            ARIADNE_TESTING_PROVE(tree.history.children(root).empty());
+            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+            ARIADNE_TESTING_EXPECT_EQUAL(tree.history.metadata(root).pending_entries, 0u);
+            ARIADNE_TESTING_REQUIRE(projected.curve(i).size() == entries.size());
+            auto actual = projected.curve(i).begin();
+            auto expected = flat.curve(i).begin();
+            for (SizeType j = 0u; j != entries.size(); ++j) {
+                const auto& entry = entries[j];
+                ARIADNE_TESTING_REQUIRE(entry.result.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.index, j);
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.time.get_d(), j == 3u ? 0.625 : static_cast<double>(j) * 0.25);
+                ARIADNE_TESTING_PROVE(entry.result->inputs.size() == 0u);
+                ARIADNE_TESTING_PROVE(tree.publication_order[j].trajectory == root);
+                ARIADNE_TESTING_EXPECT_EQUAL(tree.publication_order[j].entry, j);
+                if (j != 0u) {
+                    ARIADNE_TESTING_REQUIRE(entry.origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(entry.origin->entry, j - 1u);
+                } else {
+                    ARIADNE_TESTING_PROVE(!entry.origin.has_value());
+                }
+                if (j != 3u) {
+                    ARIADNE_TESTING_REQUIRE(entry.result->duration.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(entry.result->duration->get_d(), j == 2u ? 0.125 : 0.25);
+                    ARIADNE_TESTING_EXPECT_EQUAL(entry.result->successors.size(), 1u);
+                } else {
+                    ARIADNE_TESTING_PROVE(!entry.result->duration.has_value());
+                    ARIADNE_TESTING_PROVE(entry.result->successors.empty());
+                }
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), expected->first.get_d());
+                for (SizeType k = 0u; k != entry.work.point.space().dimension(); ++k) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), expected->second[k].raw().get_d());
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), entry.work.point[k].raw().get_d());
+                }
+                if (j + 1u != entries.size()) {
+                    ++actual;
+                    ++expected;
+                }
+            }
+        }
+        const auto empty_run = evolver.evolution_history(Points{}, Real(1));
+        ARIADNE_TESTING_PROVE(empty_run.forest.roots.empty());
+        const auto zero_run = evolver.evolution_history(Points{start}, Real(0));
+        ARIADNE_TESTING_REQUIRE(zero_run.forest.roots.size() == 1u);
+        const auto& zero_tree = zero_run.forest.roots[0u];
+        const auto& zero_entries = zero_tree.history.object(zero_tree.history.root().value()).entries;
+        ARIADNE_TESTING_REQUIRE(zero_entries.size() == 1u && zero_entries[0u].result.has_value());
+        ARIADNE_TESTING_PROVE(!zero_entries[0u].result->duration.has_value());
         ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(Points{}, Real(1)).curves().size(), 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(Points{start}, Real(0)).curve(0).size(), 1u);
         PointType incompatible(RealSpace({missing, y}), FloatDPApproximationPoint({0.0_x, 2.0_x}, dp));
@@ -113,6 +172,8 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
             {0, 1},
             {0, 1}
         });
+        const auto history = evolver.evolution_history(box, Real(0));
+        ARIADNE_TESTING_EXPECT_EQUAL(history.forest.roots.size(), 2u);
         auto divided = evolver.orbit(box, Real(0));
         ARIADNE_TESTING_EXPECT_EQUAL(divided.curves().size(), 2u);
         config.set_sampling_counts(SamplingCounts{

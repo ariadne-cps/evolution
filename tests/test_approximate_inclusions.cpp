@@ -30,6 +30,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <atomic>
 #include <stdexcept>
 
 #include "evolution/input_sampling.hpp"
@@ -47,6 +48,15 @@ class AlternatingSampling : public InputSamplingPolicy {
         return Vector<FloatDPApproximation>(domain.dimension(), [&](SizeType i) {
             return FloatDPApproximation(context.step % 2u == 0u ? domain[i].lower_bound() : domain[i].upper_bound(), dp);
         });
+    }
+};
+class RecordedAlternatingSampling : public InputSamplingPolicy {
+  public:
+    std::shared_ptr<std::atomic<SizeType>> calls = std::make_shared<std::atomic<SizeType>>(0u);
+    RecordedAlternatingSampling* clone() const override { return new RecordedAlternatingSampling(*this); }
+    Vector<FloatDPApproximation> sample(const ExactBoxType& domain, const InputSamplingContext& context) const override {
+        ++*calls;
+        return AlternatingSampling().sample(domain, context);
     }
 };
 class UpperSampling : public InputSamplingPolicy {
@@ -154,6 +164,63 @@ class TestApproximateInclusions : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(held.curve(0u).size(), 1u);
         }
     }
+    void test_ordinary_genealogical_inputs() {
+        struct RestoreConcurrency {
+            std::size_t value = ThreadManager::instance().concurrency();
+            ~RestoreConcurrency() { ThreadManager::instance().set_concurrency(value); }
+        } restore;
+        const Ordinary::ApproximateListPointType initial{point(), point(1), point(2)};
+        for (const auto concurrency: {1u, 2u}) {
+            ThreadManager::instance().set_concurrency(std::min<std::size_t>(concurrency, ThreadManager::instance().maximum_concurrency()));
+            RecordedAlternatingSampling policy;
+            Ordinary evolver(inclusion(), policy, parameters());
+            evolver.configuration().set_step_size(0.0625);
+            auto flat = evolver.orbit(initial, Real(0.15625_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 9u);
+            policy.calls->store(0u);
+            const auto run = evolver.evolution_history(initial, Real(0.15625_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 9u);
+            ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == initial.size());
+            auto projected = run.project_orbit();
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 9u);
+            ARIADNE_TESTING_PROVE(projected.semantics() == Semantics::NONE);
+            for (SizeType i = 0u; i != initial.size(); ++i) {
+                const auto& tree = run.forest.roots[i];
+                const auto root = tree.history.root().value();
+                const auto& entries = tree.history.object(root).entries;
+                ARIADNE_TESTING_REQUIRE(entries.size() == 4u);
+                ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+                ARIADNE_TESTING_PROVE(tree.history.children(root).empty());
+                auto actual = projected.curve(i).begin();
+                auto expected = flat.curve(i).begin();
+                for (SizeType j = 0u; j != entries.size(); ++j) {
+                    const auto& entry = entries[j];
+                    ARIADNE_TESTING_REQUIRE(entry.result.has_value());
+                    if (j < 3u) {
+                        ARIADNE_TESTING_REQUIRE(entry.result->duration.has_value());
+                        ARIADNE_TESTING_REQUIRE(entry.result->inputs.size() == 1u);
+                        near(entry.result->duration->get_d(), j == 2u ? 0.03125 : 0.0625);
+                        near(entry.result->inputs[0u].raw().get_d(), j % 2u == 0u ? -1.0 : 1.0);
+                    } else {
+                        ARIADNE_TESTING_PROVE(!entry.result->duration.has_value());
+                        ARIADNE_TESTING_PROVE(entry.result->successors.empty());
+                        ARIADNE_TESTING_EXPECT_EQUAL(entry.result->inputs.size(), 0u);
+                    }
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), expected->first.get_d());
+                    same_points(actual->second, expected->second);
+                    if (j + 1u != entries.size()) {
+                        ++actual;
+                        ++expected;
+                    }
+                }
+            }
+            policy.calls->store(0u);
+            const auto zero = evolver.evolution_history(initial, Real(0));
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(zero.forest.roots.size(), initial.size());
+        }
+    }
+
     void test_provider_coordinate_normalization_and_midpoint() {
         const OrdinaryDifferentialAlgebraicInclusion scaled({dot(x) = 3 * u}, RealVariablesBox({2 <= u <= 4}));
         Ordinary upper(scaled, UpperSampling()), center(scaled, MidpointInputSampling());
@@ -289,6 +356,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_approximate_inclusions");
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_policy_boxes);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_ordinary_piecewise_inputs_and_external_time);
+    ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_ordinary_genealogical_inputs);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_provider_coordinate_normalization_and_midpoint);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_uniform_reproducibility_across_scheduling);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_hybrid_flow_single_and_multiple);

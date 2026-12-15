@@ -106,6 +106,10 @@ class ContinuousTimeEvolver<ApproximateTag>
         TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }
         /** @brief Project recorded samples without integration or input sampling. */
         OrbitType project_orbit() const;
+        /** @brief Consume the run and retain it in a lazily projected Orbit. */
+        OrbitType into_orbit() && {
+            return OrbitType::from_history(std::move(*this));
+        }
     };
 
     //! \brief Synchronised wrapping of orbit to allow concurrent adjoining

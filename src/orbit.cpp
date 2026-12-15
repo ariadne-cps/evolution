@@ -72,6 +72,8 @@ Orbit<List<LabelledPoint<Approximation<F>>>>::Orbit(const List<LabelledPoint<App
 
 template<class F>
 Void Orbit<List<LabelledPoint<Approximation<F>>>>::insert(F t, const LabelledPoint<Approximation<F>>& pt, SizeType curveNumber) {
+    if (has_history())
+        throw std::logic_error("Cannot mutate the projection of a retained evolution history");
     _curves->at(curveNumber).insert(static_cast<const RawFloatDP>(t), pt);
 }
 

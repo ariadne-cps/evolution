@@ -156,21 +156,40 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
     /** @brief Construct the object. */
     Orbit(const List<LabelledPoint<Approximation<F>>>& ptLst,
           TimeDomainType time_domain_type = TimeDomainType::UNSPECIFIED);
+    /** @brief Transfer a completed sampled run without materializing its curves. */
+    template<class Run>
+    static Orbit from_history(Run&& run) {
+        using T = std::remove_cvref_t<Run>;
+        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        const auto owned = handle.template get<T>();
+        Orbit result(List<LabelledPoint<Approximation<F>>>{}, owned->time_domain_type());
+        result._history = std::move(handle);
+        result._projection = std::make_shared<EvolutionDetail::LazyOrbitProjection<Orbit>>(
+            [owned]() { return owned->project_orbit(); });
+        return result;
+    }
+
+    /** @brief Whether an actual sampled genealogy is retained. */
+    bool has_history() const noexcept { return static_cast<bool>(_history); }
+    /** @brief Shared read-only ownership of the sampled run. */
+    OrbitHistoryHandle history() const { return _history; }
+
     /** @brief Time domain of the producing evolution, not an interpolation guarantee. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Perform the specified evolution operation. */
     Void insert(F t, const LabelledPoint<Approximation<F>>& pt, SizeType curveNumber);
-    const List<LabelledInterpolatedCurve>& curves() { return *_curves; }
-    const LabelledInterpolatedCurve& curve(SizeType i) { return _curves->at(i); }
+    const List<LabelledInterpolatedCurve>& curves() const { return _projection ? _projection->get().curves() : *_curves; }
+    const LabelledInterpolatedCurve& curve(SizeType i) const { return curves().at(i); }
     /** @brief Perform the specified evolution operation. */
     virtual Void draw(CanvasInterface& canvas, const Variables2d& axes) const override {
-        for (SizeType i = 0; i < _curves->size(); i++) {
-            _curves->at(i).draw(canvas, axes);
-        }
+        for (const auto& sampled_curve: curves())
+            sampled_curve.draw(canvas, axes);
     }
     virtual LabelledDrawable2dInterface* labelled_clone() const override { return new Orbit<List<LabelledPoint<Approximation<F>>>>(*this); }
 
   private:
+    OrbitHistoryHandle _history;
+    std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     std::shared_ptr<List<LabelledInterpolatedCurve>> _curves;
     TimeDomainType _time_domain_type;
 };

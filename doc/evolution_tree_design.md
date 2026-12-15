@@ -1009,3 +1009,17 @@ All history-backed aggregate mutations are rejected. No scheduling, numerical
 method, semantics or coverage guarantees change. No default backend switch
 for continuous evolution is made. Benchmark and approximate ownership remain
 open.
+
+## Ordinary approximate Orbit ownership
+
+The labelled sampled Orbit shared by ordinary discrete and continuous evolvers
+now supports consuming EvolutionRun::into_orbit(), using OrbitHistoryHandle and
+LazyOrbitProjection. No sample curves are populated at acquisition; the first
+read (or drawing) projects the immutable forest, and copies share that cache.
+Curve access is const; insert rejects any mutation of a retained result, whereas
+manual and flat sampled Orbits preserve their existing insertion behaviour.
+A retained empty forest is distinct from an absent history. The sampled result
+keeps NONE semantics and its declared temporal domain. Native input samples
+are not replayed during projection. Detached project_orbit() remains available
+for comparison. Default orbit() paths, numerical kernels, Python tests and
+CI workflows are unchanged.

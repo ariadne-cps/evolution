@@ -132,6 +132,10 @@ class DiscreteTimeEvolver<ApproximateTag>
         TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
         /** @brief Project the ordered samples without reevaluating dynamics or sampling inputs. */
         OrbitType project_orbit() const;
+        /** @brief Consume the run and retain it in a lazily projected Orbit. */
+        OrbitType into_orbit() && {
+            return OrbitType::from_history(std::move(*this));
+        }
     };
 
     /** @brief Retain the actual sampled genealogy of explicit points or box midpoints. */

@@ -134,6 +134,27 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), expected_calls.size());
         ARIADNE_TESTING_PROVE(projected.semantics() == Semantics::NONE);
         ARIADNE_TESTING_REQUIRE(projected.curves().size() == 2u);
+        ARIADNE_TESTING_PROVE(!flat.has_history());
+        ARIADNE_TESTING_PROVE(!projected.has_history());
+        policy.calls->clear();
+        auto retained = evolver.evolution_history(initial, Integer(2)).into_orbit();
+        ARIADNE_TESTING_PROVE(retained.has_history());
+        ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::DISCRETE);
+        const auto native = retained.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        ARIADNE_TESTING_REQUIRE(native->forest.roots.size() == 2u);
+        ARIADNE_TESTING_PROVE(retained.history().get<int>() == nullptr);
+        const auto retained_copy = retained;
+        ARIADNE_TESTING_PROVE(retained_copy.history().get<Evolver::EvolutionRun>() == native);
+        ARIADNE_TESTING_PROVE(&retained_copy.curves() == &retained.curves());
+        ARIADNE_TESTING_EXPECT_EQUAL(retained.curve(0u).size(), projected.curve(0u).size());
+        ARIADNE_TESTING_EXPECT_EXCEPTION(retained.insert(FloatDP(3, dp), point, 0u));
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), expected_calls.size());
+        retained = Evolver::OrbitType(initial, TimeDomainType::DISCRETE);
+        ARIADNE_TESTING_PROVE(!retained.has_history());
+        ARIADNE_TESTING_EXPECT_EQUAL(retained_copy.curve(0u).size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(native->forest.roots.size(), 2u);
         for (SizeType j = 0u; j != run.forest.roots.size(); ++j) {
             const auto& tree = run.forest.roots[j];
             const auto root = tree.history.root().value();

@@ -131,6 +131,37 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
                 }
             }
         }
+        using NativeRun = ContinuousTimeEvolver<ApproximateTag>::EvolutionRun;
+        auto retained = evolver.evolution_history(Points{start, reordered}, Real(0.625_x)).into_orbit();
+        ARIADNE_TESTING_PROVE(!flat.has_history());
+        ARIADNE_TESTING_PROVE(!projected.has_history());
+        ARIADNE_TESTING_PROVE(retained.has_history());
+        ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::CONTINUOUS);
+        const auto native = retained.history().get<NativeRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        ARIADNE_TESTING_EXPECT_EQUAL(native->forest.roots.size(), 2u);
+        const auto copy = retained;
+        ARIADNE_TESTING_PROVE(copy.history().get<NativeRun>() == native);
+        ARIADNE_TESTING_PROVE(&copy.curves() == &retained.curves());
+        for (SizeType i = 0u; i != copy.curves().size(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(copy.curve(i).size(), projected.curve(i).size());
+            auto actual = copy.curve(i).begin();
+            auto expected = projected.curve(i).begin();
+            for (SizeType j = 0u; j != copy.curve(i).size(); ++j) {
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), expected->first.get_d());
+                for (SizeType k = 0u; k != copy.curve(i).space().dimension(); ++k)
+                    ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), expected->second[k].raw().get_d());
+                if (j + 1u != copy.curve(i).size()) {
+                    ++actual;
+                    ++expected;
+                }
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EXCEPTION(retained.insert(FloatDP(1, dp), start, 0u));
+        const auto empty_retained = evolver.evolution_history(Points{}, Real(1)).into_orbit();
+        ARIADNE_TESTING_PROVE(empty_retained.has_history());
+        ARIADNE_TESTING_PROVE(empty_retained.curves().empty());
         const auto empty_run = evolver.evolution_history(Points{}, Real(1));
         ARIADNE_TESTING_PROVE(empty_run.forest.roots.empty());
         const auto zero_run = evolver.evolution_history(Points{start}, Real(0));

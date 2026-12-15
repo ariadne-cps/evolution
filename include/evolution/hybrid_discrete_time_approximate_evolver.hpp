@@ -73,11 +73,28 @@ class HybridDiscreteTimeApproximateOrbit {
     TimeDomainType time_domain_type() const { return evolution_time_domain_type<DiscreteTimeHybridAutomatonInterface>; }
     /** @brief Approximate paths have no validated set semantics. */
     Semantics semantics() const { return Semantics::NONE; }
-    SizeType number_of_trajectories() const { return _paths.size(); }
-    const std::vector<PathType>& trajectories() const { return _paths; }
-    const PathType& trajectory(SizeType i) const { return _paths.at(i); }
+    /** @brief Consume the sampled run without expanding its shared prefixes. */
+    template<class Run>
+    static HybridDiscreteTimeApproximateOrbit from_history(Run&& run) {
+        using T = std::remove_cvref_t<Run>;
+        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        const auto owned = handle.template get<T>();
+        HybridDiscreteTimeApproximateOrbit result;
+        result._history = std::move(handle);
+        result._projection = std::make_shared<EvolutionDetail::LazyOrbitProjection<HybridDiscreteTimeApproximateOrbit>>(
+            [owned]() { return owned->project_orbit(); });
+        return result;
+    }
+
+    bool has_history() const noexcept { return static_cast<bool>(_history); }
+    OrbitHistoryHandle history() const { return _history; }
+    SizeType number_of_trajectories() const { return trajectories().size(); }
+    const std::vector<PathType>& trajectories() const { return _projection ? _projection->get().trajectories() : _paths; }
+    const PathType& trajectory(SizeType i) const { return trajectories().at(i); }
 
   private:
+    OrbitHistoryHandle _history;
+    std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<HybridDiscreteTimeApproximateOrbit>> _projection;
     std::vector<PathType> _paths;
     friend class HybridDiscreteTimeEvolver<ApproximateTag>;
 };
@@ -185,6 +202,10 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
         TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
         /** @brief Recover complete paths by following the recorded ancestry. */
         OrbitType project_orbit() const;
+        /** @brief Transfer the forest into an immutable lazily projected Orbit. */
+        OrbitType into_orbit() && {
+            return OrbitType::from_history(std::move(*this));
+        }
     };
 
     EvolutionRun evolution_history(const InitialType&, const TerminationType&) const;

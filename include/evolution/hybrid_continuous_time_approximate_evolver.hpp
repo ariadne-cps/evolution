@@ -112,6 +112,14 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
         OrbitListType project_orbit() const;
         /** @brief Project one physical root into the original single-point Orbit. */
         OrbitType project_orbit(SizeType initial_index) const;
+        /** @brief Transfer all independent roots into the list Orbit. */
+        OrbitListType into_orbit() && {
+            return OrbitListType::from_history(std::move(*this));
+        }
+        /** @brief Transfer a single-root history, rejecting any other cardinality. */
+        OrbitType into_single_orbit() && {
+            return OrbitType::from_history(std::move(*this));
+        }
     };
 
   private:

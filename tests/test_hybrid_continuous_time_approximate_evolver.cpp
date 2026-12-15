@@ -162,6 +162,26 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         ARIADNE_TESTING_EXPECT_EQUAL(single.size(), 2u);
         expect_endpoint(single.curves()[0], 0.5, 0.5, 2.0, 4.5);
         expect_endpoint(single.curves()[1], 0.5, 0.0, 2.0, 4.0);
+        ARIADNE_TESTING_PROVE(!single.has_history());
+        auto retained = evolver.evolution_history(point(), stop).into_single_orbit();
+        ARIADNE_TESTING_PROVE(retained.has_history());
+        ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::CONTINUOUS);
+        const auto native = retained.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        ARIADNE_TESTING_EXPECT_EQUAL(native->forest.roots.size(), 1u);
+        ARIADNE_TESTING_PROVE(retained.history().get<int>() == nullptr);
+        const auto copy = retained;
+        ARIADNE_TESTING_PROVE(copy.history().get<Evolver::EvolutionRun>() == native);
+        ARIADNE_TESTING_PROVE(&copy.curves() == &retained.curves());
+        ARIADNE_TESTING_EXPECT_EQUAL(copy.size(), 2u);
+        expect_endpoint(copy.curves()[0], 0.5, 0.5, 2.0, 4.5);
+        expect_endpoint(copy.curves()[1], 0.5, 0.0, 2.0, 4.0);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(retained.insert(HybridTime(0.75_x, 1), point()));
+        retained = evolver.orbit(point(), stop);
+        ARIADNE_TESTING_PROVE(!retained.has_history());
+        ARIADNE_TESTING_EXPECT_EQUAL(copy.size(), 2u);
+
         const auto multiple = evolver.evolution_history(PointList{point(), point()}, HybridTime(0.875_x, 3));
         ARIADNE_TESTING_REQUIRE(multiple.forest.roots.size() == 2u);
         auto projected = multiple.project_orbit();
@@ -179,6 +199,23 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
             ARIADNE_TESTING_REQUIRE(prev.result.has_value() && prev.result->numerical_duration.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(prev.result->numerical_duration->get_d(), 0.125);
         }
+        auto retained_list = evolver.evolution_history(PointList{point(), point()}, HybridTime(0.875_x, 3)).into_orbit();
+        ARIADNE_TESTING_PROVE(retained_list.has_history());
+        const auto native_list = retained_list.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(native_list != nullptr);
+        ARIADNE_TESTING_EXPECT_EQUAL(native_list->forest.roots.size(), 2u);
+        const auto list_copy = retained_list;
+        ARIADNE_TESTING_EXPECT_EQUAL(list_copy.number_of_trajectories(), 2u);
+        for (Nat i = 0u; i != 2u; ++i) {
+            ARIADNE_TESTING_PROVE(&list_copy.curves(i) == &retained_list.curves(i));
+            expect_endpoint(list_copy.curves(i)[1], 0.875, 0.0, 2.0, 4.0);
+        }
+        ARIADNE_TESTING_EXPECT_EXCEPTION(retained_list.insert(HybridTime(1.0_x, 1), point(), 0u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.evolution_history(PointList{point(), point()}, stop).into_single_orbit());
+        const auto empty_retained = evolver.evolution_history(PointList{}, stop).into_orbit();
+        ARIADNE_TESTING_PROVE(empty_retained.has_history());
+        ARIADNE_TESTING_EXPECT_EQUAL(empty_retained.number_of_trajectories(), 0u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.evolution_history(PointList{}, stop).into_single_orbit());
         const auto jump_limited = evolver.evolution_history(point(), HybridTime(1.0_x, 1));
         const auto& limited = jump_limited.forest.roots[0u];
         const auto last_id = limited.publication_order.back();

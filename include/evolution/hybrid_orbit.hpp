@@ -90,6 +90,26 @@ class Orbit<HybridApproximatePoint>
     Orbit(const HybridApproximatePoint& hpt, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
     /** @brief Construct the object. */
     Orbit(List<HybridInterpolatedCurve> crvs, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
+    /** @brief Retain an immutable sampled run and defer curve projection. */
+    template<class Run>
+    static Orbit from_history(Run&& run) {
+        if (run.forest.roots.size() != 1u)
+            throw std::invalid_argument("A single hybrid Orbit requires exactly one physical root");
+        using T = std::remove_cvref_t<Run>;
+        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        const auto owned = handle.template get<T>();
+        Orbit result(List<HybridInterpolatedCurve>{}, owned->time_domain_type());
+        result._history = std::move(handle);
+        result._projection = std::make_shared<EvolutionDetail::LazyOrbitProjection<Orbit>>(
+            [owned]() { return owned->project_orbit(0u); });
+        return result;
+    }
+
+    /** @brief Whether an actual genealogy is retained. */
+    bool has_history() const noexcept { return static_cast<bool>(_history); }
+    /** @brief Shared read-only ownership of the sampled run. */
+    OrbitHistoryHandle history() const { return _history; }
+
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Approximate trajectories have no validated set semantics. */
@@ -100,11 +120,13 @@ class Orbit<HybridApproximatePoint>
     SizeType size() const;
     /** @brief Perform the specified evolution operation. */
     const InterpolatedCurve& curve(Nat m) const;
-    const List<HybridInterpolatedCurve>& curves() const { return *this->_curves_ptr; }
+    const List<HybridInterpolatedCurve>& curves() const { return _projection ? _projection->get().curves() : *_curves_ptr; }
     /** @brief Perform the specified evolution operation. */
     Void draw(CanvasInterface& c, const Set<DiscreteLocation>& l, const Variables2d& v) const;
 
   private:
+    OrbitHistoryHandle _history;
+    std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     SharedPointer<List<HybridInterpolatedCurve>> _curves_ptr;
     TimeDomainType _time_domain_type;
 };
@@ -116,6 +138,24 @@ class Orbit<Vector<HybridApproximatePoint>>
   public:
     /** @brief Construct the object. */
     Orbit(const Vector<HybridApproximatePoint>& vhpt, TimeDomainType domain = TimeDomainType::UNSPECIFIED);
+    /** @brief Retain an immutable sampled run and defer curve projection. */
+    template<class Run>
+    static Orbit from_history(Run&& run) {
+        using T = std::remove_cvref_t<Run>;
+        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        const auto owned = handle.template get<T>();
+        Orbit result(Vector<HybridApproximatePoint>(0u, HybridApproximatePoint()), owned->time_domain_type());
+        result._history = std::move(handle);
+        result._projection = std::make_shared<EvolutionDetail::LazyOrbitProjection<Orbit>>(
+            [owned]() { return owned->project_orbit(); });
+        return result;
+    }
+
+    /** @brief Whether an actual genealogy is retained. */
+    bool has_history() const noexcept { return static_cast<bool>(_history); }
+    /** @brief Shared read-only ownership of the sampled run. */
+    OrbitHistoryHandle history() const { return _history; }
+
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Approximate trajectories have no validated set semantics. */
@@ -123,16 +163,18 @@ class Orbit<Vector<HybridApproximatePoint>>
     /** @brief Perform the specified evolution operation. */
     Void insert(HybridTime ht, const HybridApproximatePoint& hpt, SizeType setNumber);
     //! The number of independent trajectories represented by this orbit.
-    SizeType number_of_trajectories() const { return _curves_ptr->size(); }
+    SizeType number_of_trajectories() const { return _projection ? _projection->get().number_of_trajectories() : _curves_ptr->size(); }
     /** @brief Return the requested evolution property. */
-    SizeType size(SizeType setNumber);
+    SizeType size(SizeType setNumber) const;
     /** @brief Perform the specified evolution operation. */
-    const InterpolatedCurve& curve(Nat setNumber, Nat step);
-    const List<HybridInterpolatedCurve>& curves(Nat setNumber) { return this->_curves_ptr->at(setNumber); }
+    const InterpolatedCurve& curve(Nat setNumber, Nat step) const;
+    const List<HybridInterpolatedCurve>& curves(Nat setNumber) const { return _projection ? _projection->get().curves(setNumber) : _curves_ptr->at(setNumber); }
     /** @brief Perform the specified evolution operation. */
     Void draw(CanvasInterface& c, const Set<DiscreteLocation>& l, const Variables2d& v) const;
 
   private:
+    OrbitHistoryHandle _history;
+    std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     SharedPointer<Vector<List<HybridInterpolatedCurve>>> _curves_ptr;
     TimeDomainType _time_domain_type;
 };

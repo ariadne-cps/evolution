@@ -131,6 +131,42 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), calls.size());
         ARIADNE_TESTING_REQUIRE(projected.number_of_trajectories() == flat.number_of_trajectories());
         ARIADNE_TESTING_EXPECT_EQUAL(projected.number_of_trajectories(), run.terminals.size());
+        ARIADNE_TESTING_PROVE(!flat.has_history());
+        ARIADNE_TESTING_PROVE(!projected.has_history());
+        policy.calls->clear();
+        auto retained = evolver.evolution_history(initial, Integer(2)).into_orbit();
+        ARIADNE_TESTING_PROVE(retained.has_history());
+        ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::DISCRETE);
+        const auto native = retained.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        ARIADNE_TESTING_EXPECT_EQUAL(native->forest.roots.size(), 2u);
+        ARIADNE_TESTING_PROVE(retained.history().get<int>() == nullptr);
+        const auto copy = retained;
+        ARIADNE_TESTING_PROVE(copy.history().get<Evolver::EvolutionRun>() == native);
+        ARIADNE_TESTING_PROVE(&copy.trajectories() == &retained.trajectories());
+        ARIADNE_TESTING_REQUIRE(copy.number_of_trajectories() == projected.number_of_trajectories());
+        for (SizeType i = 0u; i != copy.number_of_trajectories(); ++i) {
+            const auto& actual = copy.trajectory(i);
+            const auto& expected = projected.trajectory(i);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.initial_index, expected.initial_index);
+            ARIADNE_TESTING_PROVE(actual.blocked == expected.blocked);
+            ARIADNE_TESTING_REQUIRE(actual.points.size() == expected.points.size());
+            ARIADNE_TESTING_REQUIRE(actual.events.size() == expected.events.size());
+            for (SizeType j = 0u; j != actual.points.size(); ++j) {
+                ARIADNE_TESTING_PROVE(actual.points[j].location() == expected.points[j].location());
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.points[j].point()[0u].raw().get_d(), expected.points[j].point()[0u].raw().get_d());
+            }
+            for (SizeType j = 0u; j != actual.events.size(); ++j) {
+                ARIADNE_TESTING_PROVE(actual.events[j].has_value() == expected.events[j].has_value());
+                if (actual.events[j] && expected.events[j])
+                    ARIADNE_TESTING_PROVE(*actual.events[j] == *expected.events[j]);
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), calls.size());
+        retained = Evolver::OrbitType{};
+        ARIADNE_TESTING_PROVE(!retained.has_history());
+        ARIADNE_TESTING_EXPECT_EQUAL(copy.number_of_trajectories(), projected.number_of_trajectories());
         for (SizeType i = 0u; i != projected.number_of_trajectories(); ++i) {
             const auto& actual = projected.trajectory(i);
             const auto& expected = flat.trajectory(i);
@@ -180,6 +216,9 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         const auto empty = evolver.evolution_history(Evolver::InitialListType(0u, point(source, 1.0)), Integer(2));
         ARIADNE_TESTING_PROVE(empty.forest.roots.empty());
         ARIADNE_TESTING_EXPECT_EQUAL(empty.project_orbit().number_of_trajectories(), 0u);
+        const auto retained_empty = evolver.evolution_history(Evolver::InitialListType(0u, point(source, 1.0)), Integer(2)).into_orbit();
+        ARIADNE_TESTING_PROVE(retained_empty.has_history());
+        ARIADNE_TESTING_EXPECT_EQUAL(retained_empty.number_of_trajectories(), 0u);
         evolver.configuration().set_maximum_paths(2u);
         ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.evolution_history(initial, Integer(1)));
     }

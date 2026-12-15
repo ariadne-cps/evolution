@@ -1023,3 +1023,18 @@ keeps NONE semantics and its declared temporal domain. Native input samples
 are not replayed during projection. Detached project_orbit() remains available
 for comparison. Default orbit() paths, numerical kernels, Python tests and
 CI workflows are unchanged.
+
+## Approximate hybrid Orbit ownership
+
+The discrete hybrid sampled Orbit retains an immutable native forest and
+projects its complete paths only on demand; shared prefixes are expanded
+only by that projection, which is cached and shared by copies. Both continuous
+hybrid sampled Orbit specializations retain the native forest using the same
+handle and lazy projection. The list operation consumes any number of roots;
+the single-point operation consumes exactly one root, rejecting empty or
+multi-root runs to avoid attaching unrelated ancestry to a single path.
+Access, size and drawing use the projected curves, and insertion into retained
+continuous results is rejected. Manual and flat projections remain detached.
+No flow, reset, event selection, input sampling or branch policy is changed.
+This completes the initial ownership integration across the supported family
+matrix, not the default switch, benchmark or uniform traversal contract.

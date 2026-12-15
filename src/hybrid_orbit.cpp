@@ -43,15 +43,17 @@ Orbit<HybridApproximatePoint>::Orbit(List<HybridInterpolatedCurve> hcrvs, TimeDo
 
 SizeType
     Orbit<HybridApproximatePoint>::size() const {
-    return this->_curves_ptr->size();
+    return curves().size();
 }
 
 const InterpolatedCurve&
     Orbit<HybridApproximatePoint>::curve(Nat m) const {
-    return (*this->_curves_ptr)[m].euclidean_set();
+    return curves()[m].euclidean_set();
 }
 
 Void Orbit<HybridApproximatePoint>::insert(HybridTime ht, const HybridApproximatePoint& hpt) {
+    if (has_history())
+        throw std::logic_error("Cannot mutate the projection of a retained evolution history");
     ARIADNE_PRECONDITION(ht.discrete_time() >= 0 && ht.discrete_time() <= this->size());
     Real time = ht.continuous_time();
     FloatDP flt_time = cast_exact(time.get(dp));
@@ -63,9 +65,7 @@ Void Orbit<HybridApproximatePoint>::insert(HybridTime ht, const HybridApproximat
 }
 
 Void Orbit<HybridApproximatePoint>::draw(CanvasInterface& canvas, const Set<DiscreteLocation>& locations, const Variables2d& axes) const {
-    const Orbit<HybridApproximatePoint>& orbit = *this;
-    for (SizeType i = 0; i != orbit._curves_ptr->size(); ++i) {
-        const HybridInterpolatedCurve& hcurve = this->_curves_ptr->at(i);
+    for (const auto& hcurve: curves()) {
         if (locations.empty() || locations.contains(hcurve.location())) {
             const RealSpace& space = hcurve.space();
             if (valid_axis_variables(space, axes)) {
@@ -83,11 +83,13 @@ Orbit<Vector<HybridApproximatePoint>>::Orbit(const Vector<HybridApproximatePoint
 }
 
 SizeType
-    Orbit<Vector<HybridApproximatePoint>>::size(SizeType setNumber) {
-    return this->_curves_ptr->at(setNumber).size();
+    Orbit<Vector<HybridApproximatePoint>>::size(SizeType setNumber) const {
+    return curves(static_cast<Nat>(setNumber)).size();
 }
 
 Void Orbit<Vector<HybridApproximatePoint>>::insert(HybridTime ht, const HybridApproximatePoint& hpt, SizeType setNumber) {
+    if (has_history())
+        throw std::logic_error("Cannot mutate the projection of a retained evolution history");
     ARIADNE_PRECONDITION(ht.discrete_time() >= 0 && ht.discrete_time() <= this->size(setNumber));
     Real time = ht.continuous_time();
     FloatDP flt_time = cast_exact(time.get(dp));
@@ -99,15 +101,13 @@ Void Orbit<Vector<HybridApproximatePoint>>::insert(HybridTime ht, const HybridAp
 }
 
 const InterpolatedCurve&
-    Orbit<Vector<HybridApproximatePoint>>::curve(Nat setNumber, Nat step) {
-    return this->_curves_ptr->at(setNumber)[step].euclidean_set();
+    Orbit<Vector<HybridApproximatePoint>>::curve(Nat setNumber, Nat step) const {
+    return curves(setNumber)[step].euclidean_set();
 }
 
 Void Orbit<Vector<HybridApproximatePoint>>::draw(CanvasInterface& canvas, const Set<DiscreteLocation>& locations, const Variables2d& axes) const {
-    const Orbit<Vector<HybridApproximatePoint>>& orbit = *this;
-    for (SizeType i = 0; i < orbit._curves_ptr->size(); i++) {
-        for (SizeType j = 0; j != orbit._curves_ptr->at(i).size(); ++j) {
-            const HybridInterpolatedCurve& hcurve = this->_curves_ptr->at(i).at(j);
+    for (SizeType i = 0; i < number_of_trajectories(); ++i) {
+        for (const auto& hcurve: curves(static_cast<Nat>(i))) {
             if (locations.empty() || locations.contains(hcurve.location())) {
                 const RealSpace& space = hcurve.space();
                 if (valid_axis_variables(space, axes)) {

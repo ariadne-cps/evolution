@@ -92,7 +92,12 @@ class DiscreteTimeInclusionEvolver
     OrbitType orbit(const EnclosureType&, const TerminationType&, Semantics) const override;
     OrbitType orbit(const RealExpressionBoundedConstraintSet&, const TerminationType&, Semantics) const;
 
+    /** @brief Compute and retain the actual discrete evolution genealogy. */
+    DiscreteEvolutionRun evolution_history(const EnclosureType&, const TerminationType&, Semantics) const;
+
   private:
+    EnclosureType _prepare_initial(const EnclosureType&, const TerminationType&, Semantics) const;
+    DiscreteEvolutionStepResult _local_step(const DiscreteEvolutionCheckpoint&, const TerminationType&, Semantics) const;
     std::shared_ptr<const SystemType> _system;
     std::shared_ptr<ConfigurationType> _configuration;
 };

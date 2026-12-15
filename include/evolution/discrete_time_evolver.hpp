@@ -36,6 +36,7 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/discrete_evolution_history.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
 #include "function/function_interface.hpp"
@@ -106,6 +107,9 @@ class DiscreteTimeEvolver<ValidatedTag>
     /** @brief Compute or update evolution information. */
     Orbit<EnclosureType> orbit(const RealExpressionBoundedConstraintSet& initial_set, const TerminationType& termination, Semantics semantics) const;
 
+    /** @brief Compute and retain the actual discrete evolution genealogy. */
+    DiscreteEvolutionRun evolution_history(const EnclosureType&, const TerminationType&, Semantics) const;
+
   protected:
     virtual Void _evolution(EnclosureListType& final, EnclosureListType& reachable, EnclosureListType& intermediate,
                             const EnclosureType& initial, const TerminationType& termination,
@@ -117,6 +121,8 @@ class DiscreteTimeEvolver<ValidatedTag>
                                  Semantics semantics) const;
 
   private:
+    EnclosureType _prepare_initial(const EnclosureType&, Semantics) const;
+    DiscreteEvolutionStepResult _local_step(const DiscreteEvolutionCheckpoint&, const TerminationType&, Semantics) const;
     SharedPointer<SystemType> _system;
     SharedPointer<ConfigurationType> _configuration;
 };

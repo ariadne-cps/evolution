@@ -29,6 +29,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
 
 #include "algebra/algebra.hpp"
 #include "algebra/differential.hpp"
@@ -61,6 +62,94 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
     using Ariadne::Testing::ContextFixture::ContextFixture;
 
   public:
+    Void test_genealogical_execution() {
+        const RealVariable x("x");
+        const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
+        DiscreteTimeEvolver<ValidatedTag> evolver(map);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto check_projection = [&](const DiscreteEvolutionRun& run, const Integer& horizon, Semantics semantics) {
+            const auto flat = evolver.orbit(initial, horizon, semantics);
+            const auto projected = run.project_orbit();
+            ARIADNE_TESTING_PROVE(projected.semantics() == semantics);
+            ARIADNE_TESTING_PROVE(projected.time_domain_type() == TimeDomainType::DISCRETE);
+            std::ostringstream flat_text, projected_text;
+            flat_text << flat;
+            projected_text << projected;
+            ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
+        };
+
+        // Single trajectory, including a terminal computation at the last tick.
+        const auto linear = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
+        const auto root = linear.history.root().value();
+        const auto& entries = linear.history.object(root).entries;
+        ARIADNE_TESTING_REQUIRE(entries.size() == 3u);
+        ARIADNE_TESTING_PROVE(linear.history.children(root).empty());
+        ARIADNE_TESTING_PROVE(linear.history.metadata(root).complete);
+        ARIADNE_TESTING_EXPECT_EQUAL(linear.history.metadata(root).pending_entries, 0u);
+        ARIADNE_TESTING_PROVE(!entries[0u].origin.has_value());
+        for (std::size_t i = 0u; i != entries.size(); ++i) {
+            ARIADNE_TESTING_REQUIRE(entries[i].result.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(entries[i].work.tick, Integer(static_cast<int>(i)));
+            if (i != 0u) {
+                ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->successor, 0u);
+            }
+        }
+        ARIADNE_TESTING_PROVE(entries[0u].result->kind == DiscreteEvolutionStepKind::ADVANCE);
+        ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
+        check_projection(linear, Integer(2), Semantics::UPPER);
+
+        // A split creates children at the same tick, not sequential checkpoints.
+        evolver.configuration().set_enable_subdivisions(true);
+        evolver.configuration().set_maximum_enclosure_radius(0.75);
+        const auto split = evolver.evolution_history(initial, Integer(1), Semantics::UPPER);
+        const auto parent = split.history.root().value();
+        const auto children = split.history.children(parent);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        const auto& parent_entries = split.history.object(parent).entries;
+        ARIADNE_TESTING_REQUIRE(parent_entries.size() == 1u);
+        ARIADNE_TESTING_REQUIRE(parent_entries[0u].result.has_value());
+        ARIADNE_TESTING_PROVE(parent_entries[0u].result->kind == DiscreteEvolutionStepKind::SUBDIVISION);
+        ARIADNE_TESTING_PROVE(parent_entries[0u].result->contributions.empty());
+        ARIADNE_TESTING_PROVE(split.history.metadata(parent).complete);
+        for (std::size_t i = 0u; i != children.size(); ++i) {
+            const auto child = children[i];
+            const auto& metadata = split.history.metadata(child);
+            ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, i);
+            ARIADNE_TESTING_PROVE(metadata.complete);
+            const auto& path = split.history.object(child).entries;
+            ARIADNE_TESTING_REQUIRE(path.size() == 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(path[0u].work.tick, Integer(0));
+            ARIADNE_TESTING_EXPECT_EQUAL(path[1u].work.tick, Integer(1));
+            ARIADNE_TESTING_REQUIRE(path[1u].result.has_value());
+            ARIADNE_TESTING_PROVE(path[1u].result->kind == DiscreteEvolutionStepKind::HORIZON);
+        }
+        ARIADNE_TESTING_REQUIRE(split.publication_order.size() == 5u);
+        ARIADNE_TESTING_PROVE(split.publication_order[0u].trajectory == parent);
+        ARIADNE_TESTING_PROVE(split.publication_order[1u].trajectory == children[1u]);
+        ARIADNE_TESTING_PROVE(split.publication_order[3u].trajectory == children[0u]);
+        check_projection(split, Integer(1), Semantics::UPPER);
+
+        // LOWER termination is computational completion, not horizon coverage.
+        evolver.configuration().set_enable_premature_termination(true);
+        const auto stopped = evolver.evolution_history(initial, Integer(1), Semantics::LOWER);
+        const auto stopped_root = stopped.history.root().value();
+        const auto& stopped_entries = stopped.history.object(stopped_root).entries;
+        ARIADNE_TESTING_REQUIRE(stopped_entries.size() == 1u);
+        ARIADNE_TESTING_REQUIRE(stopped_entries[0u].result.has_value());
+        ARIADNE_TESTING_PROVE(stopped_entries[0u].result->kind == DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT);
+        ARIADNE_TESTING_PROVE(stopped.history.metadata(stopped_root).complete);
+        ARIADNE_TESTING_PROVE(stopped.project_orbit().final().empty());
+        check_projection(stopped, Integer(1), Semantics::LOWER);
+
+        const auto zero = evolver.evolution_history(initial, Integer(0), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(zero.project_orbit().final().size(), 1u);
+        check_projection(zero, Integer(0), Semantics::LOWER);
+    }
+
     Void test_stopping_policies() {
         RealVariable x("x"), other("other");
         DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
@@ -319,6 +408,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_genealogical_execution);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_stopping_policies);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_witness_and_upper_subdivision);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_constrained_source_matches_continuous_admission);

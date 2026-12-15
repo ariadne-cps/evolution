@@ -87,6 +87,18 @@ Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
         orbit(const EnclosureType& initial_set,
               const TerminationType& termination,
               Semantics semantics) const {
+    const auto prepared = _prepare_initial(initial_set, semantics);
+    Orbit<EnclosureType> orbit(prepared, this->time_domain_type(), semantics);
+    EnclosureListType final, reachable, intermediate;
+    this->_evolution(final, reachable, intermediate, prepared, termination, semantics);
+    orbit.adjoin_intermediate(intermediate);
+    orbit.adjoin_reach(reachable);
+    orbit.adjoin_final(final);
+    return orbit;
+}
+
+DiscreteTimeEvolver<ValidatedTag>::EnclosureType
+    DiscreteTimeEvolver<ValidatedTag>::_prepare_initial(const EnclosureType& initial_set, Semantics semantics) const {
     if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
         throw std::invalid_argument("Unknown discrete evolution semantics");
     ARIADNE_PRECONDITION(this->system().state_space() == initial_set.state_space())
@@ -96,16 +108,7 @@ Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
     // at zero horizon and when resuming a caller-provided state enclosure.
     EnclosureType prepared = initial_set;
     prepared.set_auxiliary(this->system().auxiliary_space(), this->system().auxiliary_function());
-    Orbit<EnclosureType> orbit(prepared, this->time_domain_type(), semantics);
-    EnclosureListType final;
-    EnclosureListType reachable;
-    EnclosureListType intermediate;
-    this->_evolution(final, reachable, intermediate,
-                     prepared, termination, semantics);
-    orbit.adjoin_intermediate(intermediate);
-    orbit.adjoin_reach(reachable);
-    orbit.adjoin_final(final);
-    return orbit;
+    return prepared;
 }
 
 Void DiscreteTimeEvolver<ValidatedTag>::
@@ -116,41 +119,58 @@ Void DiscreteTimeEvolver<ValidatedTag>::
                const TerminationType& maximum_time,
                Semantics semantics) const {
     LOGGING_SCOPE_CREATE;
+    Orbit<EnclosureType> flat(initial_set, this->time_domain_type(), semantics);
+    run_discrete_evolution_flat(flat, [&](const DiscreteEvolutionCheckpoint& work) {
+        return _local_step(work, maximum_time, semantics);
+    });
+    final_sets.adjoin(flat.final());
+    reach_sets.adjoin(flat.reach());
+    intermediate_sets.adjoin(flat.intermediate());
+}
 
-    List<TimedEnclosureType> working_sets;
+DiscreteEvolutionRun DiscreteTimeEvolver<ValidatedTag>::evolution_history(
+    const EnclosureType& initial, const TerminationType& termination, Semantics semantics) const {
+    const auto prepared = _prepare_initial(initial, semantics);
+    return run_discrete_evolution_history(prepared, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
+        return _local_step(work, termination, semantics);
+    });
+}
 
-    {
-        // Set up initial timed set models
-        LOGGING_PRINTLN_AT(1, "initial_set = " << initial_set);
-        EnclosureType initial_enclosure(initial_set);
-        LOGGING_PRINTLN_AT(1, "initial_enclosure = " << initial_enclosure);
-        TimeType initial_time = 0;
-        LOGGING_PRINTLN_AT(1, "initial_time = " << initial_time);
-        working_sets.push_back(make_pair(initial_time, initial_enclosure));
+DiscreteEvolutionStepResult DiscreteTimeEvolver<ValidatedTag>::_local_step(
+    const DiscreteEvolutionCheckpoint& work, const TerminationType& maximum_time, Semantics semantics) const {
+    LOGGING_SCOPE_CREATE;
+    const auto& source = work.enclosure;
+    const auto& tick = work.tick;
+    const FloatDPUpperBound radius = source.euclidean_set().bounding_box().radius();
+    if (tick >= maximum_time)
+        return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}};
+    if (semantics == Semantics::UPPER && _configuration->enable_subdivisions() &&
+        decide(radius > _configuration->maximum_enclosure_radius())) {
+        DiscreteEvolutionStepResult result{DiscreteEvolutionStepKind::SUBDIVISION, {}, {}};
+        for (const auto& piece: subdivide(source))
+            result.successors.push_back({tick, piece});
+        return result;
+    }
+    if (semantics == Semantics::LOWER && _configuration->enable_premature_termination() &&
+        decide(radius > _configuration->maximum_enclosure_radius())) {
+        ARIADNE_WARN("Terminating lower evolution at time " << tick << " and set " << source << " due to maximum radius being exceeded.");
+        return {DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT, {}, {}};
     }
 
-    while (!working_sets.empty()) {
-        TimedEnclosureType current_set = working_sets.back();
-        working_sets.pop_back();
-        EnclosureType initial_enclosure = current_set.second;
-        TimeType initial_time = current_set.first;
-        FloatDPUpperBound initial_set_radius = initial_enclosure.euclidean_set().bounding_box().radius();
-        if (initial_time >= maximum_time) {
-            final_sets.adjoin(EnclosureType(initial_enclosure));
-        } else if (semantics == Semantics::UPPER && this->_configuration->enable_subdivisions() && decide(initial_set_radius > this->_configuration->maximum_enclosure_radius())) {
-            // Subdivide
-            List<EnclosureType> subdivisions = subdivide(initial_enclosure);
-            for (SizeType i = 0; i != subdivisions.size(); ++i) {
-                const EnclosureType& subdivided_enclosure = subdivisions[i];
-                working_sets.push_back(make_pair(initial_time, subdivided_enclosure));
-            }
-        } else if (semantics == Semantics::LOWER && this->_configuration->enable_premature_termination() && decide(initial_set_radius > this->_configuration->maximum_enclosure_radius())) {
-            ARIADNE_WARN("Terminating lower evolution at time " << initial_time << " and set " << initial_enclosure << " due to maximum radius being exceeded.");
-        } else {
-            // Compute evolution
-            this->_evolution_step(working_sets, final_sets, reach_sets, intermediate_sets, current_set, maximum_time, semantics);
-        }
-    }
+    // Retain the existing virtual numerical step; both execution modes use it.
+    List<TimedEnclosureType> working;
+    EnclosureListType final, reach, intermediate;
+    this->_evolution_step(working, final, reach, intermediate, make_pair(tick, source), maximum_time, semantics);
+    DiscreteEvolutionStepResult result{DiscreteEvolutionStepKind::ADVANCE, {}, {}};
+    for (const auto& enclosure: reach)
+        result.contributions.push_back({enclosure, EvolutionSetKind::REACH});
+    for (const auto& enclosure: intermediate)
+        result.contributions.push_back({enclosure, EvolutionSetKind::INTERMEDIATE});
+    for (const auto& enclosure: final)
+        result.contributions.push_back({enclosure, EvolutionSetKind::FINAL});
+    for (const auto& successor: working)
+        result.successors.push_back({successor.first, successor.second});
+    return result;
 }
 
 Void DiscreteTimeEvolver<ValidatedTag>::

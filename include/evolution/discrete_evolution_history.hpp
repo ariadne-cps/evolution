@@ -1,0 +1,155 @@
+/***************************************************************************
+ *            evolution/discrete_evolution_history.hpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Evolution.
+ *
+ *  Ariadne Evolution is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Evolution is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Evolution. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file evolution/discrete_evolution_history.hpp
+ *  @brief Common sequential genealogy for ordinary validated discrete evolution.
+ */
+
+#ifndef ARIADNE_DISCRETE_EVOLUTION_HISTORY_HPP
+#define ARIADNE_DISCRETE_EVOLUTION_HISTORY_HPP
+
+#include <utility>
+#include <vector>
+
+#include "evolution/evolution_history.hpp"
+#include "evolution/orbit.hpp"
+#include "numeric/integer.hpp"
+
+namespace Ariadne {
+
+/** @brief Relative integer tick and its actual computational enclosure. */
+struct DiscreteEvolutionCheckpoint {
+    Integer tick;
+    LabelledEnclosure enclosure;
+};
+
+/** @brief Local computation kind, not a coverage claim. */
+enum class DiscreteEvolutionStepKind : std::uint8_t {
+    ADVANCE,
+    SUBDIVISION,
+    HORIZON,
+    LOWER_SIZE_LIMIT
+};
+
+/** @brief Explicit outputs and successor checkpoints of one computation. */
+struct DiscreteEvolutionStepResult {
+    DiscreteEvolutionStepKind kind;
+    std::vector<EvolutionContribution<LabelledEnclosure>> contributions;
+    std::vector<DiscreteEvolutionCheckpoint> successors;
+};
+
+/** @brief Shared tree instantiated for ordinary validated discrete work. */
+using DiscreteEvolutionHistory = EvolutionHistory<DiscreteEvolutionCheckpoint, DiscreteEvolutionStepResult>;
+
+/** @brief Retained genealogy and ordered projection of a successful run. */
+struct DiscreteEvolutionRun {
+    Semantics semantics;
+    DiscreteEvolutionHistory history;
+    std::vector<EvolutionCheckpointId> publication_order;
+
+    /** @brief Recover the conventional Orbit in the original LIFO publication order. */
+    Orbit<LabelledEnclosure> project_orbit() const {
+        const auto root = history.root().value();
+        Orbit<LabelledEnclosure> orbit(history.object(root).entries.front().work.enclosure,
+                                      TimeDomainType::DISCRETE, semantics);
+        for (const auto& id: publication_order) {
+            const auto& result = history.object(id.trajectory).entries.at(id.entry).result.value();
+            for (const auto& contribution: result.contributions)
+                append_evolution_contribution(orbit, contribution);
+        }
+        return orbit;
+    }
+};
+
+/** @brief Execute the existing LIFO work order while recording actual successor provenance.
+ *  @details Unbranched progression appends an entry. Subdivision or multiple
+ *  alternatives create children. Local completion is independent of descendants.
+ *  Failed callbacks throw without returning a successful run.
+ */
+template<class Advance>
+DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& initial, Semantics semantics,
+                                                    Advance advance) {
+    DiscreteEvolutionRun run{semantics, {}, {}};
+    using Trajectory = EvolutionTrajectory<DiscreteEvolutionCheckpoint, DiscreteEvolutionStepResult>;
+    Trajectory seed;
+    seed.entries.push_back({{Integer(0), initial}, std::nullopt, std::nullopt});
+    EvolutionTrajectoryMetadata metadata;
+    metadata.pending_entries = 1u;
+    const auto root = run.history.create_root(std::move(seed), metadata);
+    std::vector<EvolutionCheckpointId> pending{{root, 0u}};
+    while (!pending.empty()) {
+        const auto id = pending.back();
+        pending.pop_back();
+        const auto work = run.history.object(id.trajectory).entries.at(id.entry).work;
+        auto result = advance(work);
+        const bool branches = result.kind == DiscreteEvolutionStepKind::SUBDIVISION ||
+                              result.successors.size() > 1u;
+        // Publish the entire local result before any descendant is eligible.
+        run.history.object(id.trajectory).entries.at(id.entry).result = std::move(result);
+        run.publication_order.push_back(id);
+        const auto count = run.history.object(id.trajectory).entries.at(id.entry).result->successors.size();
+        for (std::size_t ordinal = 0u; ordinal != count; ++ordinal) {
+            const auto successor = run.history.object(id.trajectory).entries.at(id.entry).result->successors.at(ordinal);
+            const EvolutionEntryOrigin origin{id.entry, ordinal};
+            if (branches) {
+                Trajectory child;
+                child.entries.push_back({successor, std::nullopt, std::nullopt});
+                EvolutionTrajectoryMetadata child_metadata;
+                child_metadata.origin = origin;
+                child_metadata.pending_entries = 1u;
+                const auto node = run.history.add_child(id.trajectory, std::move(child), std::move(child_metadata));
+                pending.push_back({node, 0u});
+            } else {
+                auto& trajectory = run.history.object(id.trajectory);
+                const auto index = trajectory.entries.size();
+                trajectory.entries.push_back({successor, origin, std::nullopt});
+                ++run.history.metadata(id.trajectory).pending_entries;
+                pending.push_back({id.trajectory, index});
+            }
+        }
+        auto& current_metadata = run.history.metadata(id.trajectory);
+        --current_metadata.pending_entries;
+        current_metadata.complete = current_metadata.pending_entries == 0u;
+    }
+    return run;
+}
+
+/** @brief Flat reference with identical local computations and LIFO order. */
+template<class Advance>
+void run_discrete_evolution_flat(Orbit<LabelledEnclosure>& orbit, Advance advance) {
+    std::vector<DiscreteEvolutionCheckpoint> pending{{Integer(0), orbit.initial()}};
+    while (!pending.empty()) {
+        const auto work = std::move(pending.back());
+        pending.pop_back();
+        auto result = advance(work);
+        for (const auto& contribution: result.contributions)
+            append_evolution_contribution(orbit, contribution);
+        for (auto& successor: result.successors)
+            pending.push_back(std::move(successor));
+    }
+}
+
+} // namespace Ariadne
+
+#endif // ARIADNE_DISCRETE_EVOLUTION_HISTORY_HPP

@@ -27,6 +27,7 @@
  */
 
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 
 #include "evolution/discrete_time_inclusion_evolver.hpp"
@@ -40,6 +41,65 @@ using namespace Ariadne;
 class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture {
   public:
     using ContextFixture::ContextFixture;
+
+    Void test_genealogical_execution() {
+        const RealVariable x("x"), u("u");
+        const DifferenceAlgebraicInclusion inclusion(
+            List<PrimedRealAssignment>{next(x) = x + u},
+            RealVariablesBox({-1 <= u <= 1}));
+        DiscreteTimeInclusionEvolver evolver(inclusion);
+        const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto run = evolver.evolution_history(initial, Integer(2), semantics);
+            const auto root = run.history.root().value();
+            const auto& entries = run.history.object(root).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 3u);
+            ARIADNE_TESTING_PROVE(run.history.children(root).empty());
+            ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+            for (std::size_t i = 0u; i != entries.size(); ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL(entries[i].work.enclosure.number_of_parameters(), i + 1u);
+                for (std::size_t j = 1u; j <= i; ++j) {
+                    ARIADNE_TESTING_PROVE(entries[i].work.enclosure.variable_kinds()[j] == EnclosureVariableKind::INPUT);
+                }
+                ARIADNE_TESTING_REQUIRE(entries[i].result.has_value());
+                if (i != 0u) {
+                    ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
+                }
+            }
+            ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
+            const auto flat = evolver.orbit(initial, Integer(2), semantics);
+            const auto projected = run.project_orbit();
+            std::ostringstream flat_text, projected_text;
+            flat_text << flat;
+            projected_text << projected;
+            ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
+            ARIADNE_TESTING_REQUIRE(projected.final().size() == 1u);
+            const auto extent = projected.final()[0u].euclidean_set().bounding_box()[0u];
+            ARIADNE_TESTING_PROVE(extent.lower_bound().raw().get_d() <= -2.0);
+            ARIADNE_TESTING_PROVE(extent.upper_bound().raw().get_d() >= 2.0);
+        }
+
+        // Split a wide source, retaining independent full input choices in each child.
+        evolver.configuration().set_enable_subdivisions(true);
+        evolver.configuration().set_maximum_enclosure_radius(0.75);
+        const auto wide = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto split = evolver.evolution_history(wide, Integer(1), Semantics::UPPER);
+        const auto root = split.history.root().value();
+        const auto children = split.history.children(root);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        for (const auto child: children) {
+            const auto& path = split.history.object(child).entries;
+            ARIADNE_TESTING_REQUIRE(path.size() == 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(path[0u].work.enclosure.number_of_parameters(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(path[1u].work.enclosure.number_of_parameters(), 2u);
+            ARIADNE_TESTING_PROVE(path[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+        }
+        std::ostringstream flat_text, projected_text;
+        flat_text << evolver.orbit(wide, Integer(1), Semantics::UPPER);
+        projected_text << split.project_orbit();
+        ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
+    }
 
     Void test_full_box_each_tick_and_copy() {
         const RealVariable x("x"), u("u");
@@ -371,6 +431,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
 
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_inclusion_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_genealogical_execution);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_full_box_each_tick_and_copy);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_constrained_multidimensional_inputs_preserve_history);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_upper_subdivision_keeps_all_successors);

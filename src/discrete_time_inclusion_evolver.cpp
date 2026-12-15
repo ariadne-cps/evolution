@@ -72,6 +72,24 @@ DiscreteTimeInclusionEvolver::OrbitType
 DiscreteTimeInclusionEvolver::OrbitType
     DiscreteTimeInclusionEvolver::orbit(const EnclosureType& initial,
                                         const TerminationType& stop, Semantics semantics) const {
+    const auto seed = _prepare_initial(initial, stop, semantics);
+    OrbitType result(seed, this->time_domain_type(), semantics);
+    run_discrete_evolution_flat(result, [&](const DiscreteEvolutionCheckpoint& work) {
+        return _local_step(work, stop, semantics);
+    });
+    return result;
+}
+
+DiscreteEvolutionRun DiscreteTimeInclusionEvolver::evolution_history(
+    const EnclosureType& initial, const TerminationType& stop, Semantics semantics) const {
+    const auto seed = _prepare_initial(initial, stop, semantics);
+    return run_discrete_evolution_history(seed, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
+        return _local_step(work, stop, semantics);
+    });
+}
+
+DiscreteTimeInclusionEvolver::EnclosureType DiscreteTimeInclusionEvolver::_prepare_initial(
+    const EnclosureType& initial, const TerminationType& stop, Semantics semantics) const {
     if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
         throw std::invalid_argument("Unknown ordinary discrete inclusion evolution semantics");
     if (stop < Integer(0))
@@ -100,66 +118,52 @@ DiscreteTimeInclusionEvolver::OrbitType
         throw std::invalid_argument("Ordinary inclusion without outputs cannot accept auxiliary labels");
     }
 
-    OrbitType result(seed, this->time_domain_type(), semantics);
-    ListSet<EnclosureType> final_sets, reach_sets, intermediate_sets;
-    List<Pair<TimeType, EnclosureType>> working;
-    working.push_back(make_pair(TimeType(0), seed));
+    return seed;
+}
+
+DiscreteEvolutionStepResult DiscreteTimeInclusionEvolver::_local_step(
+    const DiscreteEvolutionCheckpoint& work, const TerminationType& stop, Semantics semantics) const {
     LOGGING_SCOPE_CREATE;
-
-    while (!working.empty()) {
-        const auto current = working.back();
-        working.pop_back();
-        const TimeType tick = current.first;
-        const EnclosureType& source = current.second;
-        if (tick >= stop) {
-            final_sets.adjoin(source);
-            continue;
-        }
-
-        const FloatDPUpperBound radius = source.euclidean_set().bounding_box().radius();
-        if (semantics == Semantics::UPPER &&
-            _configuration->enable_subdivisions() &&
-            decide(radius > _configuration->maximum_enclosure_radius())) {
-            const auto pieces = source.split();
-            working.push_back(make_pair(tick, pieces.first));
-            working.push_back(make_pair(tick, pieces.second));
-            continue;
-        }
-        if (semantics == Semantics::LOWER &&
-            _configuration->enable_premature_termination() &&
-            decide(radius > _configuration->maximum_enclosure_radius())) {
-            LOGGING_PRINTLN_AT(1, "Terminating ordinary discrete inclusion LOWER evolution at tick "
-                                      << tick << " because the enclosure radius " << radius
-                                      << " exceeds " << _configuration->maximum_enclosure_radius());
-            continue;
-        }
-
-        // For modes without auxiliaries, the current tick's full input box
-        // is introduced now. With auxiliaries, u[n] was already installed
-        // at the source tick, where a[n]=g(x[n],u[n]) refers to it.
-        Enclosure evolved = source.euclidean_set();
-        if (!has_auxiliary)
-            evolved.adjoin_parameters(model.inputs(), EnclosureVariableKind::INPUT);
-        const auto inputs = evolved.input_parameter_function(model.number_of_inputs());
-        const auto mapped = compose(model.update_function(),
-                                    join(evolved.state_function(), inputs));
-        evolved.apply_parameterised_fixed_evolve_step(mapped, StepSizeType(1, 0u));
-        if (has_auxiliary) {
-            // u[n+1] is independent of u[n] and all earlier tick choices.
-            // STATE_INPUTS resolves to these newest coordinates; retaining
-            // the old INPUT axes keeps state/input/history correlations.
-            evolved.adjoin_parameters(model.inputs(), EnclosureVariableKind::INPUT);
-        }
-        const EnclosureType successor(evolved, model.state_space(), model.auxiliary_space());
-        reach_sets.adjoin(successor);
-        intermediate_sets.adjoin(successor);
-        working.push_back(make_pair(tick + TimeType(1), successor));
+    const auto& model = this->system();
+    const Bool has_auxiliary = model.auxiliary_space().dimension() != 0u;
+    const auto& tick = work.tick;
+    const auto& source = work.enclosure;
+    if (tick >= stop)
+        return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}};
+    const FloatDPUpperBound radius = source.euclidean_set().bounding_box().radius();
+    if (semantics == Semantics::UPPER && _configuration->enable_subdivisions() &&
+        decide(radius > _configuration->maximum_enclosure_radius())) {
+        const auto pieces = source.split();
+        return {DiscreteEvolutionStepKind::SUBDIVISION, {}, {{tick, pieces.first}, {tick, pieces.second}}};
+    }
+    if (semantics == Semantics::LOWER && _configuration->enable_premature_termination() &&
+        decide(radius > _configuration->maximum_enclosure_radius())) {
+        LOGGING_PRINTLN_AT(1, "Terminating ordinary discrete inclusion LOWER evolution at tick "
+                                  << tick << " because the enclosure radius " << radius
+                                  << " exceeds " << _configuration->maximum_enclosure_radius());
+        return {DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT, {}, {}};
     }
 
-    result.adjoin_reach(reach_sets);
-    result.adjoin_intermediate(intermediate_sets);
-    result.adjoin_final(final_sets);
-    return result;
+    // For modes without auxiliaries, the current tick's full input box
+    // is introduced now. With auxiliaries, u[n] was already installed
+    // at the source tick, where a[n]=g(x[n],u[n]) refers to it.
+    Enclosure evolved = source.euclidean_set();
+    if (!has_auxiliary)
+        evolved.adjoin_parameters(model.inputs(), EnclosureVariableKind::INPUT);
+    const auto inputs = evolved.input_parameter_function(model.number_of_inputs());
+    const auto mapped = compose(model.update_function(),
+                                join(evolved.state_function(), inputs));
+    evolved.apply_parameterised_fixed_evolve_step(mapped, StepSizeType(1, 0u));
+    if (has_auxiliary) {
+        // u[n+1] is independent of u[n] and all earlier tick choices.
+        // STATE_INPUTS resolves to these newest coordinates; retaining
+        // the old INPUT axes keeps state/input/history correlations.
+        evolved.adjoin_parameters(model.inputs(), EnclosureVariableKind::INPUT);
+    }
+    const EnclosureType successor(evolved, model.state_space(), model.auxiliary_space());
+    return {DiscreteEvolutionStepKind::ADVANCE,
+            {{successor, EvolutionSetKind::REACH}, {successor, EvolutionSetKind::INTERMEDIATE}},
+            {{tick + TimeType(1), successor}}};
 }
 
 } // namespace Ariadne

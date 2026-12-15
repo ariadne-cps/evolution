@@ -862,3 +862,16 @@ left on a separate history representation. Separate numerical solvers that
 are not evolvers are not implicitly redesigned by this requirement.
 C++ regressions cover behaviour and provenance; Python tests remain binding
 smoke tests.
+
+## Ordinary validated discrete execution
+
+Equations and inclusions expose `evolution_history(initial, termination, semantics)`
+returning a DiscreteEvolutionRun with actual checkpoint/result ancestry and
+publication order. A common sequential runner retains the original LIFO scheduling:
+ordinary progression stays within a trajectory; subdivision creates children at the
+same tick; horizon and LOWER radius termination are explicit and distinct. The
+ordinary flat Orbit remains the default baseline and both paths use the same local
+numerical step, including the equation's virtual step hook and the inclusion's
+fresh input coordinates. The projection preserves publication order, not merely
+ancestor traversal order. The history is not yet attached to the ordinary Orbit;
+read-only bindings and benchmark-driven default selection remain subsequent work.

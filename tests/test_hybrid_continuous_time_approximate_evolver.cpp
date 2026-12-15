@@ -151,7 +151,9 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         const auto& after = suffix[0u];
         ARIADNE_TESTING_PROVE(after.result->kind == Kind::TERMINATING_EVENT);
         ARIADNE_TESTING_PROVE(after.result->successors.empty());
-        ARIADNE_TESTING_PROVE(definitely(before.work.time.continuous_time() == after.work.time.continuous_time()));
+        ARIADNE_TESTING_PROVE(same(before.work.time.continuous_time(), after.work.time.continuous_time()));
+        ARIADNE_TESTING_PROVE(same(before.work.time.continuous_time(), Real(0.5_x)));
+        ARIADNE_TESTING_PROVE(same(after.work.time.continuous_time(), Real(0.5_x)));
         ARIADNE_TESTING_EXPECT_EQUAL(after.work.time.discrete_time(), before.work.time.discrete_time() + Integer(1));
         ARIADNE_TESTING_EXPECT_EQUAL(after.work.continuous_step, before.work.continuous_step);
         ARIADNE_TESTING_PROVE(before.work.point.location() == q);

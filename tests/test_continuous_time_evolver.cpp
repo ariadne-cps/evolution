@@ -119,6 +119,19 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(lower.history.children(lower_root).empty());
         ARIADNE_TESTING_PROVE(lower_entries[0u].result->kind == Evolver::StepKind::LOWER_SIZE_LIMIT);
         ARIADNE_TESTING_PROVE(lower.project_orbit().final().empty());
+
+        const auto retained = evolver.evolution_history(initial, Real(0.125_x), Semantics::UPPER).into_orbit();
+        ARIADNE_TESTING_PROVE(retained.has_history());
+        const auto native = retained.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        ARIADNE_TESTING_PROVE(retained.history().get<int>() == nullptr);
+        ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::CONTINUOUS);
+        ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::UPPER);
+        const auto copy = retained;
+        ARIADNE_TESTING_PROVE(copy.history().get<Evolver::EvolutionRun>() == native);
+        ARIADNE_TESTING_PROVE(&copy.final() == &retained.final());
+        ARIADNE_TESTING_EXPECT_EQUAL(retained.final().size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(native->history.children(native->history.root().value()).size(), 2u);
     }
 
     Void test_adaptive_history_does_not_inherit_subthreshold_steps() {

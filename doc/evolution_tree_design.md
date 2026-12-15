@@ -972,3 +972,23 @@ This describes the existing numerical stopping behaviour, not a certificate.
 Single and list projections replay recorded samples and hybrid clocks without
 resampling or integration. The bounded-set overload retains the existing
 first-location sampling policy. Flat remains the comparison baseline.
+
+## Orbit ownership: first ordinary validated implementation
+
+OrbitHistoryHandle owns a completed native run as shared const storage, with
+exact-type checked access and no dependency on a concrete evolver header.
+An absent handle means no retained genealogy, not absence of trajectories.
+The ordinary validated discrete and continuous runs offer consuming
+`into_orbit() &&` operations. Orbit<LabelledEnclosure> takes ownership by move;
+its initial enclosure and declared metadata come from the same run. Existing
+`project_orbit() const` remains an explicit detached comparison projection.
+The retained history is the sole source for the aggregate collections: the first
+read materializes the existing projection once, thread-safely, with a shared
+immutable cache. Copies share both history and projection cache. Mutating a
+history-backed projection through adjoin operations is rejected; manual and
+Flat results remain mutable and do not claim history. The handle can outlive
+the producing Orbit or evolver. This is native typed inspection through a
+common ownership handle, not yet a uniform traversal/certificate interface.
+The default evolution path remains Flat. The first-read cache still stores
+aggregate contributions and must be included in the benchmark. Other Orbit
+families and Python exposure remain to be migrated.

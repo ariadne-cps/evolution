@@ -134,6 +134,14 @@ class ContinuousTimeEvolver<ValidatedTag>
         History history;
         std::vector<EvolutionCheckpointId> publication_order;
 
+        const EnclosureType& initial() const { return history.object(history.root().value()).entries.front().work.second; }
+        TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }
+
+        /** @brief Consume the run and retain it in a lazily projected Orbit. */
+        OrbitType into_orbit() && {
+            return OrbitType::from_history(std::move(*this));
+        }
+
         /** @brief Project the committed contributions in publication order. */
         OrbitType project_orbit() const {
             const auto root = history.root().value();

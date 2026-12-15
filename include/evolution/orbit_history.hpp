@@ -1,0 +1,107 @@
+/***************************************************************************
+ *            evolution/orbit_history.hpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Evolution.
+ *
+ *  Ariadne Evolution is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Evolution is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Evolution. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file evolution/orbit_history.hpp
+ *  @brief Read-only ownership and lazy projections of completed evolution histories.
+ */
+
+#ifndef ARIADNE_ORBIT_HISTORY_HPP
+#define ARIADNE_ORBIT_HISTORY_HPP
+
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <typeindex>
+#include <type_traits>
+#include <utility>
+
+namespace Ariadne {
+
+/** @brief Owning, type-erased access to a concrete, immutable genealogy run.
+ *  @details An empty handle means no history was retained. A mismatched typed
+ *  query returns an empty pointer. Presence does not imply any certificate.
+ *  This header deliberately does not depend on specific evolvers or Orbits.
+ */
+class OrbitHistoryHandle {
+  public:
+    OrbitHistoryHandle() = default;
+
+    /** @brief Transfer a completed run into shared read-only storage. */
+    template<class Run>
+    static OrbitHistoryHandle take(Run&& run) {
+        static_assert(!std::is_lvalue_reference_v<Run> && !std::is_const_v<std::remove_reference_t<Run>>,
+                      "Transfer an owned, non-const evolution run");
+        using T = std::remove_cvref_t<Run>;
+        OrbitHistoryHandle result;
+        result._type = std::type_index(typeid(T));
+        result._run = std::make_shared<const T>(std::forward<Run>(run));
+        return result;
+    }
+
+    /** @brief Whether an actual history is retained. */
+    explicit operator bool() const noexcept { return static_cast<bool>(_run); }
+
+    /** @brief Retrieve shared ownership of the exact native run type. */
+    template<class Run>
+    std::shared_ptr<const Run> get() const {
+        static_assert(std::is_same_v<Run, std::remove_cvref_t<Run>>,
+                      "Query the unqualified concrete evolution run type");
+        if (_type != std::type_index(typeid(Run)))
+            return {};
+        return std::static_pointer_cast<const Run>(_run);
+    }
+
+  private:
+    std::type_index _type{typeid(void)};
+    std::shared_ptr<const void> _run;
+};
+
+namespace EvolutionDetail {
+
+/** @brief Materialize one immutable projection on first access, sharing it between copies.
+ *  @details call_once also permits concurrent readers; a failed projection may
+ *  be retried. The builder owns its input history, never a borrowed reference.
+ */
+template<class O>
+class LazyOrbitProjection {
+  public:
+    explicit LazyOrbitProjection(std::function<O()> build) : _build(std::move(build)) {}
+
+    const O& get() const {
+        std::call_once(_once, [this]() {
+            _projection = std::make_shared<const O>(_build());
+        });
+        return *_projection;
+    }
+
+  private:
+    const std::function<O()> _build;
+    mutable std::once_flag _once;
+    mutable std::shared_ptr<const O> _projection;
+};
+
+} // namespace EvolutionDetail
+} // namespace Ariadne
+
+#endif // ARIADNE_ORBIT_HISTORY_HPP

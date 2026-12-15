@@ -68,6 +68,14 @@ struct DiscreteEvolutionRun {
     DiscreteEvolutionHistory history;
     std::vector<EvolutionCheckpointId> publication_order;
 
+    const LabelledEnclosure& initial() const { return history.object(history.root().value()).entries.front().work.enclosure; }
+    TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
+
+    /** @brief Consume the run and retain it in a lazily projected Orbit. */
+    Orbit<LabelledEnclosure> into_orbit() && {
+        return Orbit<LabelledEnclosure>::from_history(std::move(*this));
+    }
+
     /** @brief Recover the conventional Orbit in the original LIFO publication order. */
     Orbit<LabelledEnclosure> project_orbit() const {
         const auto root = history.root().value();

@@ -100,6 +100,32 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
         check_projection(linear, Integer(2), Semantics::UPPER);
 
+        // A retained result owns its history; a conventional projection does not.
+        ARIADNE_TESTING_PROVE(!linear.project_orbit().has_history());
+        auto owned = evolver.evolution_history(initial, Integer(2), Semantics::UPPER).into_orbit();
+        ARIADNE_TESTING_PROVE(owned.has_history());
+        const auto handle = owned.history();
+        const auto native = handle.get<DiscreteEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        ARIADNE_TESTING_PROVE(handle.get<int>() == nullptr);
+        const auto native_root = native->history.root().value();
+        ARIADNE_TESTING_EXPECT_EQUAL(native->history.object(native_root).entries.size(), 3u);
+        const auto copy = owned;
+        ARIADNE_TESTING_PROVE(copy.history().get<DiscreteEvolutionRun>() == native);
+        ARIADNE_TESTING_PROVE(&copy.reach() == &owned.reach());
+        ARIADNE_TESTING_EXPECT_EQUAL(owned.final().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(owned.adjoin_reach(initial));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(owned.adjoin_final(owned.final()));
+        ARIADNE_TESTING_EXPECT_EQUAL(owned.final().size(), 1u);
+        std::ostringstream owned_text, reference_text;
+        owned_text << owned;
+        reference_text << linear.project_orbit();
+        ARIADNE_TESTING_EXPECT_EQUAL(owned_text.str(), reference_text.str());
+        owned = evolver.orbit(initial, Integer(0), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(!owned.has_history());
+        ARIADNE_TESTING_EXPECT_EQUAL(native->history.object(native_root).entries.size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(copy.final().size(), 1u);
+
         // A split creates children at the same tick, not sequential checkpoints.
         evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.75);

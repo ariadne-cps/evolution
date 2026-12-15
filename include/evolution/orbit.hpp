@@ -33,6 +33,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -42,6 +43,7 @@
 #include "evolution/enclosure.hpp"
 #include "evolution/evolver_interface.hpp"
 #include "evolution/time_domain_type.hpp"
+#include "evolution/orbit_history.hpp"
 #include "numeric/numeric.hpp"
 #include "set/curve.hpp"
 #include "set/function_set.hpp"
@@ -226,27 +228,55 @@ class Orbit<LabelledEnclosure>
     Orbit(const ES& set, TimeDomainType time_domain_type = TimeDomainType::UNSPECIFIED,
           Semantics semantics = Semantics::NONE)
         : _initial(set), _time_domain_type(time_domain_type), _semantics(semantics) {}
+    /** @brief Transfer a native run; the run is the sole source of the projected collections.
+     *  @details No projection is materialized by this factory. Manual and Flat
+     *  Orbits retain the existing mutable collection interface.
+     */
+    template<class Run>
+    static Orbit from_history(Run&& run) {
+        using T = std::remove_cvref_t<Run>;
+        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        const auto owned = handle.template get<T>();
+        Orbit result(owned->initial(), owned->time_domain_type(), owned->semantics);
+        result._history = std::move(handle);
+        result._projection = std::make_shared<EvolutionDetail::LazyOrbitProjection<Orbit>>(
+            [owned]() { return owned->project_orbit(); });
+        return result;
+    }
+
+    /** @brief Whether this Orbit owns an actual genealogy. */
+    bool has_history() const noexcept { return static_cast<bool>(_history); }
+    /** @brief Shared read-only handle; may outlive this Orbit and its evolver. */
+    OrbitHistoryHandle history() const { return _history; }
+
     /** @brief Time domain declared by the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
     Semantics semantics() const { return _semantics; }
-    virtual Void adjoin_reach(const EnclosureType& set) { this->_reach.adjoin(set); }
-    virtual Void adjoin_intermediate(const EnclosureType& set) { this->_intermediate.adjoin(set); }
-    virtual Void adjoin_final(const EnclosureType& set) { this->_final.adjoin(set); }
+    virtual Void adjoin_reach(const EnclosureType& set) { _require_flat(); this->_reach.adjoin(set); }
+    virtual Void adjoin_intermediate(const EnclosureType& set) { _require_flat(); this->_intermediate.adjoin(set); }
+    virtual Void adjoin_final(const EnclosureType& set) { _require_flat(); this->_final.adjoin(set); }
 
-    virtual Void adjoin_reach(const EnclosureListType& set) { this->_reach.adjoin(set); }
-    virtual Void adjoin_intermediate(const EnclosureListType& set) { this->_intermediate.adjoin(set); }
-    virtual Void adjoin_final(const EnclosureListType& set) { this->_final.adjoin(set); }
+    virtual Void adjoin_reach(const EnclosureListType& set) { _require_flat(); this->_reach.adjoin(set); }
+    virtual Void adjoin_intermediate(const EnclosureListType& set) { _require_flat(); this->_intermediate.adjoin(set); }
+    virtual Void adjoin_final(const EnclosureListType& set) { _require_flat(); this->_final.adjoin(set); }
 
     const EnclosureType& initial() const { return this->_initial; }
-    const EnclosureListType& reach() const { return this->_reach; }
-    const EnclosureListType& intermediate() const { return this->_intermediate; }
-    const EnclosureListType& final() const { return this->_final; }
+    const EnclosureListType& reach() const { return _projection ? _projection->get().reach() : _reach; }
+    const EnclosureListType& intermediate() const { return _projection ? _projection->get().intermediate() : _intermediate; }
+    const EnclosureListType& final() const { return _projection ? _projection->get().final() : _final; }
 
-    virtual Void draw(CanvasInterface& canvas, const Variables2d& axes) const override { _reach.draw(canvas, axes); }
+    virtual Void draw(CanvasInterface& canvas, const Variables2d& axes) const override { reach().draw(canvas, axes); }
     virtual LabelledDrawable2dInterface* labelled_clone() const override { return new Orbit<LabelledEnclosure>(*this); }
 
   private:
+    void _require_flat() const {
+        if (has_history())
+            throw std::logic_error("Cannot mutate the projection of a retained evolution history");
+    }
+
+    OrbitHistoryHandle _history;
+    std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     ES _initial;
     TimeDomainType _time_domain_type;
     Semantics _semantics;

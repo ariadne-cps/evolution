@@ -37,6 +37,8 @@
 #include "evolution/configuration_interface.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
+#include "evolution/evolution_history.hpp"
+#include "evolution/hybrid_discrete_time_step_planner.hpp"
 #include "evolution/traits.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/input_sampling.hpp"
@@ -149,11 +151,54 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
     ConfigurationType& configuration() { return *_configuration; }
     const ConfigurationType& configuration() const { return *_configuration; }
 
+    /** @brief Exact tick, actual numerical state and input, and incoming branch. */
+    struct Checkpoint {
+        Integer index;
+        SizeType sampling_path;
+        HybridApproximatePoint point;
+        Point<FloatDPApproximation> state;
+        Vector<FloatDPApproximation> inputs;
+        std::optional<HybridDiscreteTimePlannedBranch> incoming_branch;
+    };
+
+    /** @brief A local sampled decision, including stopped paths. */
+    enum class StepKind : std::uint8_t { ADVANCE, HORIZON, BLOCKED };
+
+    struct StepResult {
+        StepKind kind;
+        std::vector<Checkpoint> successors;
+    };
+
+    using Forest = EvolutionForest<Checkpoint, StepResult>;
+
+    /** @brief A checkpoint identity scoped to its independent physical root. */
+    struct PathCheckpoint {
+        SizeType initial_index;
+        EvolutionCheckpointId id;
+    };
+
+    /** @brief The actual sampled genealogy and terminal order of the run. */
+    struct EvolutionRun {
+        Forest forest;
+        std::vector<PathCheckpoint> terminals;
+        Semantics semantics() const { return Semantics::NONE; }
+        TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
+        /** @brief Recover complete paths by following the recorded ancestry. */
+        OrbitType project_orbit() const;
+    };
+
+    EvolutionRun evolution_history(const InitialType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const InitialListType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const UpperBoxType&, DiscreteLocation, const TerminationType&) const;
+
     OrbitType orbit(const InitialType&, const TerminationType&) const;
     OrbitType orbit(const InitialListType&, const TerminationType&) const;
     OrbitType orbit(const UpperBoxType&, DiscreteLocation, const TerminationType&) const;
 
   private:
+    std::vector<Checkpoint> _prepare_initial(const InitialListType&, const TerminationType&) const;
+    HybridDiscreteTimeStepPlan _plan(const Checkpoint&) const;
+    Checkpoint _advance(const Checkpoint&, const HybridDiscreteTimePlannedBranch&, SizeType path, SizeType tick) const;
     std::shared_ptr<const SystemType> _system;
     std::shared_ptr<ConfigurationType> _configuration;
     std::shared_ptr<const InputSamplingPolicy> _input_sampling;

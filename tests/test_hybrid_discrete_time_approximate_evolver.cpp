@@ -27,6 +27,8 @@
  */
 
 #include <memory>
+#include <utility>
+#include <vector>
 #include <stdexcept>
 #include <type_traits>
 
@@ -53,6 +55,17 @@ class AlternatingInputSampling final : public InputSamplingPolicy {
                                         const InputSamplingContext& ctx) const override {
         const int choice = ctx.step % 2u == 0u ? 1 : -1;
         return Vector<FloatDPApproximation>({FloatDPApproximation(choice, dp)});
+    }
+};
+
+class RecordedFrontierSampling final : public InputSamplingPolicy {
+  public:
+    using Call = std::pair<SizeType, SizeType>;
+    std::shared_ptr<std::vector<Call>> calls = std::make_shared<std::vector<Call>>();
+    RecordedFrontierSampling* clone() const override { return new RecordedFrontierSampling(*this); }
+    Vector<FloatDPApproximation> sample(const ExactBoxType&, const InputSamplingContext& ctx) const override {
+        calls->emplace_back(ctx.trajectory, ctx.step);
+        return Vector<FloatDPApproximation>({FloatDPApproximation(ctx.trajectory % 2u == 0u ? 1 : -1, dp)});
     }
 };
 
@@ -88,6 +101,87 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         system.new_permissive_transition(source, second, second_target,
                                          {next(x) = x + 20}, x <= 3 / 2_q, x <= 2);
         return system;
+    }
+
+    Void test_genealogical_frontier_and_projection() {
+        const RealVariable u("u");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(source, DifferenceAlgebraicInclusion(
+                                    List<PrimedRealAssignment>{next(x) = x + u},
+                                    RealVariablesBox({-1 <= u <= 1})));
+        system.new_mode(first_target, hold());
+        system.new_permissive_transition(source, first, first_target,
+                                         {next(x) = x + 10}, x <= 3 / 2_q, x <= 2);
+        RecordedFrontierSampling policy;
+        Evolver evolver(system, policy);
+        const Evolver::InitialListType initial(2u, point(source, 1.0));
+        const auto flat = evolver.orbit(initial, Integer(2));
+        const auto calls = *policy.calls;
+        policy.calls->clear();
+        const auto run = evolver.evolution_history(initial, Integer(2));
+        ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::DISCRETE);
+        ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == 2u);
+        ARIADNE_TESTING_REQUIRE(policy.calls->size() == calls.size());
+        for (SizeType i = 0u; i != calls.size(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).first, calls[i].first);
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).second, calls[i].second);
+        }
+        const auto projected = run.project_orbit();
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), calls.size());
+        ARIADNE_TESTING_REQUIRE(projected.number_of_trajectories() == flat.number_of_trajectories());
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.number_of_trajectories(), run.terminals.size());
+        for (SizeType i = 0u; i != projected.number_of_trajectories(); ++i) {
+            const auto& actual = projected.trajectory(i);
+            const auto& expected = flat.trajectory(i);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.initial_index, expected.initial_index);
+            ARIADNE_TESTING_PROVE(actual.blocked == expected.blocked);
+            ARIADNE_TESTING_REQUIRE(actual.points.size() == expected.points.size());
+            ARIADNE_TESTING_REQUIRE(actual.events.size() == expected.events.size());
+            for (SizeType j = 0u; j != actual.points.size(); ++j) {
+                ARIADNE_TESTING_PROVE(actual.points[j].location() == expected.points[j].location());
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.points[j].point()[0u].raw().get_d(), expected.points[j].point()[0u].raw().get_d());
+            }
+            for (SizeType j = 0u; j != actual.events.size(); ++j) {
+                ARIADNE_TESTING_PROVE(actual.events[j].has_value() == expected.events[j].has_value());
+                if (actual.events[j] && expected.events[j])
+                    ARIADNE_TESTING_PROVE(*actual.events[j] == *expected.events[j]);
+            }
+        }
+        for (SizeType i = 0u; i != run.forest.roots.size(); ++i) {
+            const auto& tree = run.forest.roots[i];
+            const auto root = tree.history.root().value();
+            const auto& seed = tree.history.object(root).entries.at(0u);
+            ARIADNE_TESTING_PROVE(!seed.origin.has_value());
+            ARIADNE_TESTING_PROVE(!seed.work.incoming_branch.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(seed.work.sampling_path, i);
+            ARIADNE_TESTING_REQUIRE(seed.work.inputs.size() == 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(seed.work.inputs[0u].raw().get_d(), i == 0u ? 1.0 : -1.0);
+            ARIADNE_TESTING_REQUIRE(seed.result.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(seed.result->successors.size(), 2u);
+            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+            const auto children = tree.history.children(root);
+            ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+            for (SizeType j = 0u; j != children.size(); ++j) {
+                const auto& metadata = tree.history.metadata(children[j]);
+                ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, j);
+                const auto& entry = tree.history.object(children[j]).entries.at(0u);
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.index, Integer(1));
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.sampling_path, 2u * i + j);
+                ARIADNE_TESTING_REQUIRE(entry.work.incoming_branch.has_value());
+            }
+        }
+        policy.calls->clear();
+        const auto zero = evolver.evolution_history(initial, Integer(0));
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(zero.project_orbit().number_of_trajectories(), 2u);
+        const auto empty = evolver.evolution_history(Evolver::InitialListType(0u, point(source, 1.0)), Integer(2));
+        ARIADNE_TESTING_PROVE(empty.forest.roots.empty());
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.project_orbit().number_of_trajectories(), 0u);
+        evolver.configuration().set_maximum_paths(2u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.evolution_history(initial, Integer(1)));
     }
 
     Void test_multiple_activations_continue_as_separate_paths() {
@@ -282,6 +376,18 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_PROVE(result.trajectory(0u).blocked);
         ARIADNE_TESTING_EXPECT_EQUAL(result.trajectory(0u).points.size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(result.trajectory(0u).events.size(), 0u);
+        const auto run = evolver.evolution_history(point(source, 1.0), Integer(3));
+        ARIADNE_TESTING_REQUIRE(run.terminals.size() == 1u);
+        const auto& tree = run.forest.roots.at(0u);
+        const auto root = tree.history.root().value();
+        const auto& entry = tree.history.object(root).entries.at(0u);
+        ARIADNE_TESTING_REQUIRE(entry.result.has_value());
+        ARIADNE_TESTING_PROVE(entry.result->kind == Evolver::StepKind::BLOCKED);
+        ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+        const auto projected = run.project_orbit();
+        ARIADNE_TESTING_REQUIRE(projected.number_of_trajectories() == 1u);
+        ARIADNE_TESTING_PROVE(projected.trajectory(0u).blocked);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.trajectory(0u).points.size(), 1u);
     }
 };
 
@@ -289,6 +395,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_hybrid_discrete_time_approximate_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_genealogical_frontier_and_projection);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_multiple_activations_continue_as_separate_paths);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_urgent_blocks_progression_and_takes_one_tick);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeApproximateEvolver, test_initial_bisection_and_explicit_path_budget);

@@ -942,3 +942,18 @@ sample after the existing numerical-domain checks, without calling the policy
 again. The terminal checkpoint has no duration or successors. Initial
 canonicalization, parameter binding, explicit time, and sampling policy remain
 unchanged. Flat is the default until comparison and Orbit integration.
+
+## Approximate discrete hybrid execution
+
+Independent initial samples use EvolutionForest; alternatives and transitions
+create children, while sole progression appends a checkpoint. Actual states,
+inputs, labelled outputs, integer ticks and incoming branch decisions are
+retained. A single global breadth-first frontier preserves the existing
+sampling path indices across roots, even when paths branch or block. The
+maximum_paths budget still counts live next-frontier paths plus stopped paths,
+not genealogy nodes. Flat and history share initialization, planning and
+numerical branch imaging. Terminal order retains blocked leaves followed by
+horizon survivors as in the original API. The legacy complete paths are projected
+by following ancestry backwards and reversing the samples and events; no
+numerical computation or input sampling is repeated. Semantics remains NONE.
+Flat remains the comparison baseline.

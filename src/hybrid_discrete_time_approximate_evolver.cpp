@@ -28,6 +28,7 @@
 
 #include "evolution/hybrid_discrete_time_approximate_evolver.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <utility>
@@ -176,8 +177,7 @@ State apply_reset(const DiscreteTimeHybridAutomatonInterface& system,
 
 struct Frontier {
     ApproximateHybridPath path;
-    State state;
-    Values inputs;
+    Evolver::Checkpoint checkpoint;
 };
 
 } // namespace
@@ -213,36 +213,59 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
                  horizon);
 }
 
-auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
-    const InitialListType& initial, const TerminationType& horizon) const -> OrbitType {
+auto HybridDiscreteTimeEvolver<ApproximateTag>::_prepare_initial(
+    const InitialListType& initial, const TerminationType& horizon) const -> std::vector<Checkpoint> {
     if (horizon < Integer(0))
         throw std::invalid_argument("Hybrid approximate horizon must be nonnegative");
     if (initial.size() > configuration().maximum_paths())
         throw std::overflow_error("Hybrid approximate initial trajectories exceed path budget");
-    std::vector<Frontier> pending;
+    std::vector<Checkpoint> prepared;
     for (SizeType i = 0u; i != initial.size(); ++i) {
         const auto location = initial[i].location();
         if (!system().has_mode(location))
             throw std::invalid_argument("Hybrid approximate initial mode does not exist");
         const State state = canonical_state(initial[i], system().state_space(location));
         const Values inputs = sample_inputs(system(), _input_sampling.get(), location, i, 0u);
-        pending.push_back({
-            ApproximateHybridPath{i, {labelled_point(system(), location, state, inputs)}, {}, false},
-            state, inputs
-        });
+        prepared.push_back({Integer(0), i, labelled_point(system(), location, state, inputs), state, inputs, std::nullopt});
     }
+    return prepared;
+}
 
+HybridDiscreteTimeStepPlan HybridDiscreteTimeEvolver<ApproximateTag>::_plan(const Checkpoint& entry) const {
+    const auto location = entry.point.location();
+    const auto evaluator = [&](DiscreteLocation, DiscreteEvent,
+                               DiscreteTimePredicateRole, const ContinuousPredicate& predicate) {
+        return classify(system(), location, entry.state, entry.inputs, predicate);
+    };
+    return HybridDiscreteTimeStepPlanner::plan(system(), location, entry.index, evaluator);
+}
+
+auto HybridDiscreteTimeEvolver<ApproximateTag>::_advance(
+    const Checkpoint& entry, const HybridDiscreteTimePlannedBranch& branch,
+    SizeType path, SizeType tick) const -> Checkpoint {
+    const auto location = entry.point.location();
+    const State next_state = branch.kind == HybridDiscreteTimeBranchKind::TRANSITION
+                               ? apply_reset(system(), location, *branch.event, entry.state, entry.inputs)
+                               : State(evaluate(system().update_function(location), arguments(entry.state, entry.inputs)));
+    const Values next_inputs = sample_inputs(system(), _input_sampling.get(), branch.target, path, tick);
+    return {entry.index + Integer(1), path,
+            labelled_point(system(), branch.target, next_state, next_inputs),
+            next_state, next_inputs, branch};
+}
+
+auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
+    const InitialListType& initial, const TerminationType& horizon) const -> OrbitType {
+    auto prepared = _prepare_initial(initial, horizon);
+    std::vector<Frontier> pending;
+    for (SizeType i = 0u; i != prepared.size(); ++i) {
+        pending.push_back({ApproximateHybridPath{i, {prepared[i].point}, {}, false}, std::move(prepared[i])});
+    }
     OrbitType result;
     SizeType tick = 0u;
     for (Integer index = 0; index < horizon; ++index) {
         std::vector<Frontier> successors;
         for (const Frontier& entry: pending) {
-            const DiscreteLocation location = entry.path.points.back().location();
-            const auto evaluator = [&](DiscreteLocation, DiscreteEvent,
-                                       DiscreteTimePredicateRole, const ContinuousPredicate& predicate) {
-                return classify(system(), location, entry.state, entry.inputs, predicate);
-            };
-            const auto plan = HybridDiscreteTimeStepPlanner::plan(system(), location, index, evaluator);
+            const auto plan = _plan(entry.checkpoint);
             if (plan.branches.empty()) {
                 ApproximateHybridPath stopped = entry.path;
                 stopped.blocked = true;
@@ -252,17 +275,11 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
             for (const auto& branch: plan.branches) {
                 if (successors.size() + result._paths.size() >= configuration().maximum_paths())
                     throw std::overflow_error("Hybrid approximate branch budget exceeded");
-                const State next_state = branch.kind == HybridDiscreteTimeBranchKind::TRANSITION
-                                           ? apply_reset(system(), location, *branch.event, entry.state, entry.inputs)
-                                           : State(evaluate(system().update_function(location),
-                                                            arguments(entry.state, entry.inputs)));
-                const SizeType new_path_id = successors.size();
-                const Values next_inputs = sample_inputs(system(), _input_sampling.get(),
-                                                         branch.target, new_path_id, tick + 1u);
-                ApproximateHybridPath branch_path = entry.path;
-                branch_path.points.push_back(labelled_point(system(), branch.target, next_state, next_inputs));
-                branch_path.events.push_back(branch.event);
-                successors.push_back({std::move(branch_path), next_state, next_inputs});
+                auto next = _advance(entry.checkpoint, branch, successors.size(), tick + 1u);
+                ApproximateHybridPath path = entry.path;
+                path.points.push_back(next.point);
+                path.events.push_back(branch.event);
+                successors.push_back({std::move(path), std::move(next)});
             }
         }
         pending = std::move(successors);
@@ -271,6 +288,102 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
     for (auto& survivor: pending)
         result._paths.push_back(std::move(survivor.path));
     return result;
+}
+
+auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
+    const InitialType& initial, const TerminationType& horizon) const -> EvolutionRun {
+    return evolution_history(InitialListType(1u, initial), horizon);
+}
+
+auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
+    const UpperBoxType& box, DiscreteLocation location, const TerminationType& horizon) const -> EvolutionRun {
+    if (!system().has_mode(location))
+        throw std::invalid_argument("Hybrid approximate initial location does not exist");
+    return evolution_history(EvolutionDetail::sample_hybrid_initial_points(
+                                 box, location, system().state_space(location), configuration().sampling_counts()), horizon);
+}
+
+auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
+    const InitialListType& initial, const TerminationType& horizon) const -> EvolutionRun {
+    auto prepared = _prepare_initial(initial, horizon);
+    EvolutionRun run;
+    run.forest.roots.resize(prepared.size());
+    std::vector<PathCheckpoint> pending;
+    for (SizeType i = 0u; i != prepared.size(); ++i) {
+        auto& tree = run.forest.roots[i];
+        EvolutionTrajectory<Checkpoint, StepResult> seed;
+        seed.entries.push_back({std::move(prepared[i]), std::nullopt, std::nullopt});
+        EvolutionTrajectoryMetadata metadata;
+        metadata.pending_entries = 1u;
+        const auto root = tree.history.create_root(std::move(seed), metadata);
+        pending.push_back({i, {root, 0u}});
+    }
+    // One global breadth-first frontier, not a separate scheduler per root:
+    // the sampling policy's path index is assigned in global frontier order.
+    SizeType tick = 0u;
+    for (Integer index = 0; index < horizon; ++index) {
+        std::vector<PathCheckpoint> successors;
+        for (const auto& item: pending) {
+            auto& tree = run.forest.roots[item.initial_index];
+            const auto& work = tree.history.object(item.id.trajectory).entries.at(item.id.entry).work;
+            const auto plan = _plan(work);
+            StepResult local{StepKind::ADVANCE, {}};
+            if (plan.branches.empty()) {
+                local.kind = StepKind::BLOCKED;
+                publish_evolution_step(tree.history, tree.publication_order, item.id, std::move(local), false);
+                run.terminals.push_back(item);
+                continue;
+            }
+            for (const auto& branch: plan.branches) {
+                if (successors.size() + local.successors.size() + run.terminals.size() >= configuration().maximum_paths())
+                    throw std::overflow_error("Hybrid approximate branch budget exceeded");
+                local.successors.push_back(_advance(work, branch, successors.size() + local.successors.size(), tick + 1u));
+            }
+            const bool branches = local.successors.size() > 1u ||
+                local.successors.front().incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION;
+            const auto next = publish_evolution_step(tree.history, tree.publication_order, item.id, std::move(local), branches);
+            for (const auto id: next)
+                successors.push_back({item.initial_index, id});
+        }
+        pending = std::move(successors);
+        ++tick;
+    }
+    for (const auto& item: pending) {
+        auto& tree = run.forest.roots[item.initial_index];
+        publish_evolution_step(tree.history, tree.publication_order, item.id, StepResult{StepKind::HORIZON, {}}, false);
+        run.terminals.push_back(item);
+    }
+    return run;
+}
+
+auto HybridDiscreteTimeEvolver<ApproximateTag>::EvolutionRun::project_orbit() const -> OrbitType {
+    OrbitType orbit;
+    for (const auto& terminal: terminals) {
+        const auto& history = forest.roots.at(terminal.initial_index).history;
+        const auto& final_entry = history.object(terminal.id.trajectory).entries.at(terminal.id.entry);
+        const auto kind = final_entry.result.value().kind;
+        if (kind == StepKind::ADVANCE)
+            throw std::logic_error("Cannot project a nonterminal approximate hybrid checkpoint as a complete path");
+        ApproximateHybridPath path{terminal.initial_index, {}, {}, kind == StepKind::BLOCKED};
+        auto id = terminal.id;
+        for (;;) {
+            const auto& entry = history.object(id.trajectory).entries.at(id.entry);
+            path.points.push_back(entry.work.point);
+            if (entry.work.incoming_branch)
+                path.events.push_back(entry.work.incoming_branch->event);
+            if (entry.origin) {
+                id.entry = entry.origin->entry;
+            } else if (const auto parent = history.parent(id.trajectory)) {
+                id = {*parent, history.metadata(id.trajectory).origin.value().entry};
+            } else {
+                break;
+            }
+        }
+        std::reverse(path.points.begin(), path.points.end());
+        std::reverse(path.events.begin(), path.events.end());
+        orbit._paths.push_back(std::move(path));
+    }
+    return orbit;
 }
 
 OutputStream& HybridDiscreteTimeEvolverConfiguration<ApproximateTag>::_write(OutputStream& os) const {

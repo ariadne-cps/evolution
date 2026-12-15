@@ -207,8 +207,8 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(projected.reach().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.intermediate().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.final().size(), 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(projected.reach().front().range_of(RealExpression(x))), ExactIntervalType(0, 1));
-        ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(projected.final().front().range_of(RealExpression(x))), ExactIntervalType(2, 3));
+        ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(projected.reach()[0u].range_of(RealExpression(x))), ExactIntervalType(0, 1));
+        ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(projected.final()[0u].range_of(RealExpression(x))), ExactIntervalType(2, 3));
     }
 
     Void test_observable_ranges() {

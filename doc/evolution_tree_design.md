@@ -768,3 +768,22 @@ bounds, and the cost and enclosure growth of continued evolution. Volumes alone
 are unsuitable for urgent post-reset sets, which lie on a guard surface. Neither
 small runtime nor a reduced enclosure count is sufficient if uncertainty growth
 makes subsequent evolution more expensive or less informative.
+
+## Shared genealogy extraction (ordinary evolution migration)
+
+`evolution_history.hpp` now owns stable entry origins, checkpoint IDs, generic
+checkpoint/result entries, trajectory histories, local completion and multiple-source
+replacement provenance. `EvolutionHistory<W,R,M>` is an alias of the existing
+DerivationTree, not a second tree implementation. The hybrid public names remain
+aliases, with hybrid-specific urgent continuation and recombination scheduling
+metadata extending the common metadata. `evolution_contribution.hpp` owns the
+common explicit reach/intermediate/final classification and projection helper;
+Flat and Tree use the same contribution projection. Tree projection still rejects
+unprocessed non-retired checkpoints and omits retired unprocessed checkpoints.
+The ordinary labelled-enclosure projection regression checks that explicit outputs
+and retirement are independent of hybrid location and time. No changes to the
+numerical kernel, scheduler, stopping rules or backend selection are intended.
+This extraction does not make ordinary evolvers genealogical yet, nor attach a
+history to a returned Orbit. The common history is provenance, not a proof of
+existence or coverage. Flat remains the baseline until the migration and benchmark
+are completed.

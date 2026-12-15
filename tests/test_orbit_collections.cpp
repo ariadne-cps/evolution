@@ -32,6 +32,7 @@
 #include "drawing/drawer.hpp"
 #include "drawing/drawer_manager.hpp"
 #include "drawing/labelled_figure.hpp"
+#include "evolution/evolution_history.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/orbit.hpp"
@@ -177,6 +178,39 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         description << orbit;
         ARIADNE_TESTING_PROVE(description.str().find("intermediate=") != std::string::npos);
     }
+    Void test_ordinary_history_projection() {
+        EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
+        const LabelledEnclosure source(ExactBoxType({{0, 1}, {0, 1}}), space, config);
+        const LabelledEnclosure successor(ExactBoxType({{2, 3}, {0, 1}}), space, config);
+        struct Result {
+            std::vector<EvolutionContribution<LabelledEnclosure>> contributions;
+        };
+        EvolutionHistory<LabelledEnclosure, Result> history;
+        EvolutionTrajectory<LabelledEnclosure, Result> trajectory;
+        trajectory.entries.push_back({source, std::nullopt, Result{{
+            {source, EvolutionSetKind::REACH},
+            {successor, EvolutionSetKind::INTERMEDIATE}
+        }}});
+        trajectory.entries.push_back({successor, EvolutionEntryOrigin{0u, 0u}, std::nullopt});
+        const auto root = history.create_root(std::move(trajectory), EvolutionTrajectoryMetadata{});
+        {
+            Orbit<LabelledEnclosure> incomplete(source);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(project_evolution_trajectory(incomplete, history.object(root)));
+        }
+        auto& stored = history.object(root);
+        stored.retired_entries.push_back(1u);
+        stored.entries.push_back({successor, EvolutionEntryOrigin{0u, 1u}, Result{{
+            {successor, EvolutionSetKind::FINAL}
+        }}});
+        Orbit<LabelledEnclosure> projected(source);
+        project_evolution_trajectory(projected, stored);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.reach().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.intermediate().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.final().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(projected.reach().front().range_of(RealExpression(x))), ExactIntervalType(0, 1));
+        ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_interval(projected.final().front().range_of(RealExpression(x))), ExactIntervalType(2, 3));
+    }
+
     Void test_observable_ranges() {
         EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
         LabelledEnclosure first(ExactBoxType({
@@ -333,6 +367,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_labelled_collections);
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_hybrid_collections);
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_enclosure_collections);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_ordinary_history_projection);
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_observable_ranges);
     ARIADNE_TESTING_ADD_TEST(TestOrbitCollections, test_directional_plotting);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

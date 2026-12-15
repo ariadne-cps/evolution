@@ -32,57 +32,27 @@
 #include "evolution/enclosure_recombiner.hpp"
 #include "evolution/hybrid_evolution_backend.hpp"
 #include "evolution/scalings.hpp"
-#include "tree/derivation_tree.hpp"
+#include "evolution/evolution_history.hpp"
 
 namespace Ariadne {
 
-/** @brief Source entry and successor ordinal identifying an append-only derivation.
- *  @details For an entry this refers within its own trajectory; for node metadata
- *  it refers to the parent trajectory. No enclosure is duplicated in this link.
- */
-struct HybridEvolutionEntryOrigin {
-    std::size_t entry;     //!< Index of the computation that generated this checkpoint.
-    std::size_t successor; //!< Index in that computation's StepResult::successors.
+/** @brief Hybrid specialization of the shared entry origin. */
+using HybridEvolutionEntryOrigin = EvolutionEntryOrigin;
+/** @brief Hybrid specialization of the shared stable checkpoint identity. */
+using HybridEvolutionCheckpointId = EvolutionCheckpointId;
+/** @brief Checkpoint and committed result for the hybrid numerical kernel. */
+using HybridEvolutionEntry = EvolutionEntry<HybridEvolutionWorkItem, HybridEvolutionStepResult>;
+/** @brief Hybrid trajectory history with entry-level retirement information. */
+using HybridEvolutionTrajectory = EvolutionTrajectory<HybridEvolutionWorkItem, HybridEvolutionStepResult>;
+
+/** @brief Hybrid-specific scheduling metadata, extending the common provenance. */
+struct HybridEvolutionTrajectoryMetadata : EvolutionTrajectoryMetadata {
+    bool whole_trajectory = true;                     //!< Whole-source urgent continuation eligibility.
+    std::optional<double> recombination_time_barrier; //!< Upper time bound of the last merge; ready-queue re-merging requires strict time progress.
 };
 
-/** @brief One checkpoint and its local computation, distinct from its Orbit outputs.
- *  @details Entries are ordered by creation. Equal predecessors identify parallel
- *  pieces; adjacency in the vector does not imply sequential physical evolution.
- */
-struct HybridEvolutionEntry {
-    HybridEvolutionWorkItem work;                     //!< Computational checkpoint, including its entry-processing phase.
-    std::optional<HybridEvolutionEntryOrigin> origin; //!< Same-trajectory predecessor; absent for the seed.
-    std::optional<HybridEvolutionStepResult> result;  //!< Absent until this checkpoint is processed successfully.
-};
-
-/** @brief Stable checkpoint identity: one entry of a genealogy trajectory. */
-struct HybridEvolutionCheckpointId {
-    DerivationTreeNodeId trajectory; //!< Stable trajectory node identity.
-    std::size_t entry;               //!< Index in the trajectory history.
-
-    /** @brief Compare stable trajectory and entry identities. */
-    friend bool operator==(const HybridEvolutionCheckpointId&,
-                           const HybridEvolutionCheckpointId&) = default;
-};
-
-/** @brief One trajectory's ordered history; a trajectory is one generic tree node. */
-struct HybridEvolutionTrajectory {
-    std::vector<HybridEvolutionEntry> entries; //!< Seed followed by continuations and numerical pieces.
-    std::vector<std::size_t> retired_entries;  //!< Unprocessed checkpoints replaced by certified recombination.
-};
-
-/** @brief Local trajectory completion and provenance of its birth. */
-struct HybridEvolutionTrajectoryMetadata {
-    Bool complete = false;                                           //!< All local pieces processed and all derived children published; independent of descendants.
-    std::optional<HybridEvolutionEntryOrigin> origin;                //!< Parent entry/successor producing the seed; absent at the root and at a recombined replacement.
-    std::vector<HybridEvolutionCheckpointId> recombined_checkpoints; //!< Exact entry-level provenance of a replacement.
-    std::size_t pending_entries = 0u;                                //!< Number of still-pending work items in this trajectory.
-    bool whole_trajectory = true;                                    //!< Whole-source urgent continuation eligibility.
-    std::optional<double> recombination_time_barrier;                //!< Upper time bound of the last merge; ready-queue re-merging requires strict time progress.
-};
-
-/** @brief Generic two-parameter genealogy with Evolution-owned objects and metadata. */
-using HybridEvolutionTree = DerivationTree<HybridEvolutionTrajectory, HybridEvolutionTrajectoryMetadata>;
+/** @brief Shared genealogy instantiated with hybrid numerical and scheduling types. */
+using HybridEvolutionTree = EvolutionHistory<HybridEvolutionWorkItem, HybridEvolutionStepResult, HybridEvolutionTrajectoryMetadata>;
 
 /** @brief Pending collection on which a phased admission policy evaluates merges. */
 enum class HybridRecombinationQueue : std::uint8_t { READY,

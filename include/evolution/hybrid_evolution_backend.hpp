@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "evolution/evolver_interface.hpp"
+#include "evolution/evolution_contribution.hpp"
 #include "evolution/hybrid_crossing.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "integration/adaptive_step_proposal.hpp"
@@ -88,18 +89,10 @@ struct HybridEvolutionSuccessor {
     HybridEvolutionTransitionResolution resolution = HybridEvolutionTransitionResolution::UNRESOLVED; //!< Source coverage evidence.
 };
 
-/** @brief Conventional Orbit collection to which an enclosure contributes. */
-enum class HybridEvolutionSetKind : std::uint8_t {
-    REACH,        //!< A swept set, including explicitly recorded pre-reset sets.
-    INTERMEDIATE, //!< An intermediate output, not necessarily the next work item.
-    FINAL         //!< An explicitly selected final set.
-};
-
-/** @brief One explicitly classified contribution, separate from future work. */
-struct HybridEvolutionContribution {
-    HybridEnclosure enclosure;   //!< Validated output enclosure.
-    HybridEvolutionSetKind kind; //!< Collection in the returned Orbit.
-};
+/** @brief Common output classification used by the hybrid numerical kernel. */
+using HybridEvolutionSetKind = EvolutionSetKind;
+/** @brief Explicit hybrid enclosure contribution. */
+using HybridEvolutionContribution = EvolutionContribution<HybridEnclosure>;
 
 /** @brief Reason why this work item has no ordinary continuation; not an Orbit role. */
 enum class HybridEvolutionStopReason : std::uint8_t {

@@ -200,21 +200,8 @@ class FlatHybridEvolutionBackend final : public HybridEvolutionBackendInterface 
     Void publish(const HybridEvolutionWorkItem& work, const HybridEvolutionStepResult& result) {
         std::lock_guard<std::mutex> lock(_mutex);
         _progress.publish(work, result);
-        for (const auto& contribution: result.contributions) {
-            switch (contribution.kind) {
-                case HybridEvolutionSetKind::REACH:
-                    _orbit->adjoin_reach(contribution.enclosure);
-                    break;
-                case HybridEvolutionSetKind::INTERMEDIATE:
-                    _orbit->adjoin_intermediate(contribution.enclosure);
-                    break;
-                case HybridEvolutionSetKind::FINAL:
-                    _orbit->adjoin_final(contribution.enclosure);
-                    break;
-                default:
-                    throw std::invalid_argument("Unknown hybrid evolution contribution kind");
-            }
-        }
+        for (const auto& contribution: result.contributions)
+            append_evolution_contribution(*_orbit, contribution);
     }
 
   public:

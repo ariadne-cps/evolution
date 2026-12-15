@@ -1131,31 +1131,7 @@ class TreeHybridEvolutionBackend::Impl {
 
     /** @brief Append one trajectory's explicit contributions in creation order. */
     Void project_trajectory(HybridEvolutionTree::NodeId node, Orbit<HybridEnclosure>& orbit) const {
-        const auto& trajectory = history.object(node);
-        for (std::size_t index = 0; index != trajectory.entries.size(); ++index) {
-            const auto& entry = trajectory.entries[index];
-            if (!entry.result) {
-                if (std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(),
-                              index) != trajectory.retired_entries.end())
-                    continue;
-                throw std::logic_error("Cannot project an unprocessed checkpoint into Orbit");
-            }
-            for (const auto& contribution: entry.result.value().contributions) {
-                switch (contribution.kind) {
-                    case HybridEvolutionSetKind::REACH:
-                        orbit.adjoin_reach(contribution.enclosure);
-                        break;
-                    case HybridEvolutionSetKind::INTERMEDIATE:
-                        orbit.adjoin_intermediate(contribution.enclosure);
-                        break;
-                    case HybridEvolutionSetKind::FINAL:
-                        orbit.adjoin_final(contribution.enclosure);
-                        break;
-                    default:
-                        throw std::invalid_argument("Unknown hybrid evolution contribution kind");
-                }
-            }
-        }
+        project_evolution_trajectory(orbit, history.object(node));
     }
 };
 

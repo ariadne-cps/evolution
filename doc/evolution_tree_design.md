@@ -787,3 +787,78 @@ This extraction does not make ordinary evolvers genealogical yet, nor attach a
 history to a returned Orbit. The common history is provenance, not a proof of
 existence or coverage. Flat remains the baseline until the migration and benchmark
 are completed.
+
+## Architectural target: one genealogy for every evolver
+
+The target is not restricted to validated evolution or to hybrid continuous
+systems. Every evolution family must ultimately use the same tree-based
+history infrastructure, for the full product of:
+
+- computational paradigm: approximate and validated;
+- temporal domain: discrete and continuous;
+- dynamics: equations and inclusions;
+- system structure: ordinary and hybrid.
+
+This is a requirement on the common representation and execution architecture,
+not merely on an optional diagnostic export after an evolution. A genealogy
+must preserve how the numerical computation actually produced its successors,
+and its history must be retained for downstream consumers. Existing Orbit
+collections and point-path interfaces are projections or views of that
+history; do not reconstruct ancestry from flattened reach/final collections
+or from time proximity. A single unbranched approximate trajectory is a
+degenerate tree (one trajectory with a sequence of checkpoints). Independent
+initial samples or alternative inputs and events retain distinct origins.
+A multi-seed run must not invent a physical predecessor for its seeds; the
+exact root/forest representation is a design decision to settle during
+migration.
+
+Use the existing DerivationTree and common EvolutionHistory abstractions;
+do not introduce a separate genealogy per paradigm, time domain or model
+family. Numerical work items, local step results and admissible successor
+policies can differ where the model requires it. Share scheduling and
+publication mechanisms when their contracts coincide, without forcing a
+simple sampled evolution to use hybrid-event or validated-enclosure policies.
+Keep exact discrete clocks, accepted continuous steps, input histories,
+reset events, subdivisions, reconditioning and recombination provenance
+where applicable.
+
+Generating semantics and genealogical structure remain independent.
+Approximate orbits retain NONE and permit numerical STL evaluation; they
+must not be treated as validated evidence. Validated UPPER and LOWER
+histories must distinguish recorded ancestry from certified existence,
+coverage, continuation and compatibility of witnesses. A complete
+computation tree alone is not a certificate for every trajectory of
+an inclusion or a branching hybrid system.
+
+### Migration and acceptance
+
+1. Consolidate the shared history and projection layer and keep the existing
+   hybrid tree behaviour as a regression reference.
+2. Port ordinary discrete validated equation and inclusion evolution, then
+   ordinary continuous validated equation and inclusion evolution. Preserve
+   step selection, input handling, branching, stopping and concurrency.
+3. Bring approximate ordinary and hybrid discrete and continuous producers
+   onto the same history model, including point sampling, input policies and
+   event branching. Integrate the typed validated discrete hybrid
+   explorations with the common model rather than retaining parallel
+   genealogical structures.
+4. Retain the history in returned results and expose appropriate read-only
+   inspection and Orbit projections in C++ and Python. Preserve existing
+   tutorial scenarios and public functionality.
+5. Compare the tree-based implementation against the current flat/sampled
+   baselines using the same numerical methods and scheduling conditions.
+   Measure runtime, memory and numerical/semantic equivalence on representative
+   cases across the family matrix, including unbranched paths. Do not remove
+   baselines or switch defaults before correctness and performance have been
+   evaluated. The eventual goal is tree-based evolution for all producers,
+   not permanent dual implementations.
+6. Build explicit certificates and downstream quantified STL on the common
+   history, without introducing validated claims into approximate monitoring.
+
+The order is a working migration plan, not a dependency between all individual
+families. The endpoint applies to every supported evolver; any additional
+producer discovered in the inventory must be included rather than silently
+left on a separate history representation. Separate numerical solvers that
+are not evolvers are not implicitly redesigned by this requirement.
+C++ regressions cover behaviour and provenance; Python tests remain binding
+smoke tests.

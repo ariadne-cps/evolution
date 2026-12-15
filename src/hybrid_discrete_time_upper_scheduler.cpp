@@ -41,7 +41,7 @@ HybridDiscreteTimeUpperExploration HybridDiscreteTimeUpperScheduler::evolve(
     return EvolutionDetail::traverse_discrete_hybrid<HybridDiscreteTimeUpperExploration>(
         automaton, initial, initial_index, termination_index, maximum_nodes,
         HybridDiscreteTimeUpperTerminalKind::HORIZON,
-        HybridDiscreteTimeUpperTerminalKind::BLOCKED,
+        HybridDiscreteTimeUpperTerminalKind::BLOCKED, Semantics::UPPER,
         [&](const HybridEnclosure& source, const Integer& index, SizeType) {
             return HybridDiscreteTimeStepExecutor::execute_certified(automaton, source, index);
         });

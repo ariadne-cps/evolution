@@ -130,7 +130,7 @@ HybridDiscreteTimeLowerExploration HybridDiscreteTimeEvolver<ValidatedTag>::expl
         this->system(), initial, termination.initial_index(),
         termination.termination_index(), this->configuration().maximum_nodes(),
         HybridDiscreteTimeLowerTerminalKind::HORIZON,
-        HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED,
+        HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED, Semantics::LOWER,
         [&](const HybridEnclosure& source, const Integer& index, SizeType remaining_nodes) {
             const auto choices = certified_lower_branches(this->system(), source, index);
             if (choices.size() > remaining_nodes)

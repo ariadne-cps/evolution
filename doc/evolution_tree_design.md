@@ -893,3 +893,21 @@ Successors are dispatched after publication, outside the history lock. The flat
 Orbit remains the default. Across concurrent runs the exact contribution order
 is not a deterministic numerical invariant; projection preserves the order of
 publication of each completed run. The history is not yet attached to Orbit.
+
+## Native discrete hybrid migration
+
+The UPPER and LOWER discrete hybrid traversals now execute directly on
+EvolutionHistory, preserving actual tick decisions, absolute integer clocks,
+correlated enclosures and distinct BLOCKED/UNCERTIFIED/HORIZON local results.
+The node budget still counts computational checkpoints, not trajectory nodes;
+breadth-first admission and all numerical branch policies are unchanged.
+A sole progression stays in its trajectory, while alternatives and transitions
+create children conservatively. The existing typed indexed explorations are
+breadth-first projections of the committed history and retain a read-only
+shared genealogy. Manually assembled explorations have no genealogy. The
+existing Orbit projection of the indexed API remains compatible; the run also
+projects its explicit contributions directly. Neither representation turns
+uncertain LOWER admission into a witness or a blocked UPPER branch into a
+horizon result. No separate flat traversal is introduced: the previous indexed
+exploration already retained ancestry, so its public representation remains
+the comparison reference.

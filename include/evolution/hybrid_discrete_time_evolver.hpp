@@ -86,6 +86,7 @@ struct HybridDiscreteTimeLowerExploration {
     Integer termination_index;
     std::vector<HybridDiscreteTimeLowerNode> nodes;
     std::vector<HybridDiscreteTimeLowerTerminal> terminals;
+    std::shared_ptr<const HybridDiscreteEvolutionRun> genealogy = {}; //!< Actual run; absent for manually assembled explorations.
 };
 
 //! \brief Hard node budget for validated UPPER exploration or LOWER progression.

@@ -88,6 +88,16 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(tree.terminals.front().node_index, 0u);
         ARIADNE_TESTING_PROVE(tree.terminals.front().kind ==
                               HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED);
+        ARIADNE_TESTING_REQUIRE(tree.genealogy != nullptr);
+        const auto& run = *tree.genealogy;
+        const auto root = run.history.root().value();
+        const auto& entry = run.history.object(root).entries.at(0u);
+        ARIADNE_TESTING_REQUIRE(entry.result.has_value());
+        ARIADNE_TESTING_PROVE(run.semantics == Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(entry.result->kind == HybridDiscreteEvolutionStepKind::UNCERTIFIED);
+        ARIADNE_TESTING_PROVE(entry.result->successors.empty());
+        ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+        ARIADNE_TESTING_EXPECT_EQUAL(run.project_orbit().final().size(), 0u);
         const auto lower = evolver.orbit(source, termination, Semantics::LOWER);
         ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(lower.reach().size(), 0u);
@@ -435,6 +445,25 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             }
         }
         ARIADNE_TESTING_PROVE(saw_reset && saw_progression);
+        ARIADNE_TESTING_REQUIRE(tree.genealogy != nullptr);
+        const auto& run = *tree.genealogy;
+        const auto root = run.history.root().value();
+        const auto children = run.history.children(root);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        for (SizeType i = 0u; i != children.size(); ++i) {
+            const auto& metadata = run.history.metadata(children[i]);
+            ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, i);
+            const auto& entry = run.history.object(children[i]).entries.at(0u);
+            ARIADNE_TESTING_REQUIRE(entry.work.incoming_branch.has_value());
+            ARIADNE_TESTING_PROVE(entry.work.incoming_branch->certain);
+            ARIADNE_TESTING_PROVE(entry.work.enclosure.location() == tree.nodes[i + 1u].enclosure.location());
+            ARIADNE_TESTING_REQUIRE(entry.result.has_value());
+            ARIADNE_TESTING_PROVE(entry.result->kind == HybridDiscreteEvolutionStepKind::HORIZON);
+        }
+        const auto history_orbit = run.project_orbit();
+        ARIADNE_TESTING_PROVE(history_orbit.semantics() == Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(history_orbit.final().size(), 2u);
         for (const auto& terminal: tree.terminals)
             ARIADNE_TESTING_PROVE(
                 terminal.kind == HybridDiscreteTimeLowerTerminalKind::HORIZON);
@@ -2042,6 +2071,17 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(lower_tree.terminals.front().kind == HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED);
         ARIADNE_TESTING_EXPECT_EQUAL(lower_tree.terminals.front().node_index, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(lower_tree.nodes[1u].index, Integer(1));
+        ARIADNE_TESTING_REQUIRE(lower_tree.genealogy != nullptr);
+        const auto& run = *lower_tree.genealogy;
+        const auto root = run.history.root().value();
+        const auto& entries = run.history.object(root).entries;
+        ARIADNE_TESTING_REQUIRE(entries.size() == 2u);
+        ARIADNE_TESTING_REQUIRE(entries[1u].result.has_value());
+        ARIADNE_TESTING_PROVE(entries[1u].result->kind == HybridDiscreteEvolutionStepKind::UNCERTIFIED);
+        ARIADNE_TESTING_EXPECT_EQUAL(entries[1u].work.enclosure.continuous_set().number_of_parameters(), 2u);
+        ARIADNE_TESTING_PROVE(entries[1u].work.enclosure.continuous_set().variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+        ARIADNE_TESTING_EXPECT_EQUAL(run.project_orbit().reach().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(run.project_orbit().final().size(), 0u);
         const auto lower_prefix = evolver.orbit(source, Termination(Integer(0), Integer(2)), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(lower_prefix.reach().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(lower_prefix.final().size(), 0u);

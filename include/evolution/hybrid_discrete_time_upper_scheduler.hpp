@@ -30,9 +30,11 @@
 #define ARIADNE_HYBRID_DISCRETE_TIME_UPPER_SCHEDULER_HPP
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
+#include "evolution/evolution_history.hpp"
 #include "evolution/hybrid_discrete_time_step_executor.hpp"
 #include "evolution/hybrid_orbit.hpp"
 
@@ -60,6 +62,51 @@ struct HybridDiscreteTimeUpperTerminal {
     HybridDiscreteTimeUpperTerminalKind kind;
 };
 
+/** @brief Actual discrete hybrid checkpoint and its incoming tick decision. */
+struct HybridDiscreteEvolutionCheckpoint {
+    Integer index;
+    HybridEnclosure enclosure;
+    std::optional<HybridDiscreteTimePlannedBranch> incoming_branch;
+};
+
+/** @brief A computation's local result, independent of global coverage. */
+enum class HybridDiscreteEvolutionStepKind : std::uint8_t {
+    ADVANCE,
+    HORIZON,
+    BLOCKED,
+    UNCERTIFIED
+};
+
+/** @brief Committed outputs and actual successors of one hybrid tick. */
+struct HybridDiscreteEvolutionStepResult {
+    HybridDiscreteEvolutionStepKind kind;
+    std::vector<EvolutionContribution<HybridEnclosure>> contributions;
+    std::vector<HybridDiscreteEvolutionCheckpoint> successors;
+};
+
+/** @brief Shared genealogy instantiated for native discrete hybrid evolution. */
+using HybridDiscreteEvolutionHistory = EvolutionHistory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionStepResult>;
+
+/** @brief Completed discrete hybrid run with stable checkpoint identities. */
+struct HybridDiscreteEvolutionRun {
+    Semantics semantics = Semantics::NONE;
+    HybridDiscreteEvolutionHistory history;
+    std::vector<EvolutionCheckpointId> publication_order;
+
+    /** @brief Project explicit outputs without promoting stopped leaves to final. */
+    Orbit<HybridEnclosure> project_orbit() const {
+        const auto root = history.root().value();
+        Orbit<HybridEnclosure> orbit(history.object(root).entries.front().work.enclosure,
+                                     TimeDomainType::DISCRETE, semantics);
+        for (const auto& id: publication_order) {
+            const auto& local = history.object(id.trajectory).entries.at(id.entry).result.value();
+            for (const auto& contribution: local.contributions)
+                append_evolution_contribution(orbit, contribution);
+        }
+        return orbit;
+    }
+};
+
 //! \brief All explored branches, preserving event labels and parentage.
 //! \details The initial enclosure is nodes[0]. Every later node has an
 //! incoming branch and an earlier parent; every terminal references a node.
@@ -69,6 +116,7 @@ struct HybridDiscreteTimeUpperExploration {
     Integer termination_index;
     std::vector<HybridDiscreteTimeUpperNode> nodes;
     std::vector<HybridDiscreteTimeUpperTerminal> terminals;
+    std::shared_ptr<const HybridDiscreteEvolutionRun> genealogy = {}; //!< Actual run; absent for manually assembled explorations.
 };
 
 //! \brief A projection of a discrete exploration into the existing hybrid orbit.

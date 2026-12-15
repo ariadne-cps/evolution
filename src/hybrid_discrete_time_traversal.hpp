@@ -32,7 +32,7 @@
 #include <stdexcept>
 #include <utility>
 
-#include "evolution/hybrid_discrete_time_step_executor.hpp"
+#include "evolution/hybrid_discrete_time_upper_scheduler.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "hybrid_discrete_time_inclusion_capability.hpp"
 
@@ -85,35 +85,87 @@ Exploration traverse_discrete_hybrid(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     const HybridEnclosure& initial, const Integer& initial_index,
     const Integer& termination_index, SizeType maximum_nodes,
-    TerminalKind horizon, TerminalKind stopped, ExecuteStep execute_step) {
+    TerminalKind horizon, TerminalKind stopped, Semantics semantics, ExecuteStep execute_step) {
     auto prepared = prepare_discrete_hybrid_initial(
         automaton, initial, initial_index, termination_index, maximum_nodes);
-    Exploration result{initial_index, termination_index, {}, {}};
-    result.nodes.push_back({initial_index, std::move(prepared), std::nullopt, std::nullopt});
+    auto run = std::make_shared<HybridDiscreteEvolutionRun>();
+    run->semantics = semantics;
+    EvolutionTrajectory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionStepResult> seed;
+    seed.entries.push_back({{initial_index, std::move(prepared), std::nullopt}, std::nullopt, std::nullopt});
+    EvolutionTrajectoryMetadata metadata;
+    metadata.pending_entries = 1u;
+    const auto root = run->history.create_root(std::move(seed), metadata);
 
-    for (SizeType position = 0u; position < result.nodes.size(); ++position) {
-        const Integer index = result.nodes[position].index;
-        const HybridEnclosure source = result.nodes[position].enclosure;
+    // Keep breadth-first execution and the original budget in units of
+    // computational checkpoints, not genealogy trajectory nodes.
+    struct Pending {
+        EvolutionCheckpointId id;
+        std::optional<SizeType> parent;
+    };
+    std::vector<Pending> pending{{{root, 0u}, std::nullopt}};
+    for (SizeType position = 0u; position < pending.size(); ++position) {
+        const auto id = pending[position].id;
+        const auto work = run->history.object(id.trajectory).entries.at(id.entry).work;
+        const auto& index = work.index;
+        const auto& source = work.enclosure;
         check_discrete_hybrid_index(source, index);
+        HybridDiscreteEvolutionStepResult local{HybridDiscreteEvolutionStepKind::ADVANCE, {}, {}};
+        if (position != 0u) {
+            local.contributions.push_back({source, EvolutionSetKind::REACH});
+            if (index < termination_index)
+                local.contributions.push_back({source, EvolutionSetKind::INTERMEDIATE});
+        }
         if (index == termination_index) {
-            result.terminals.push_back({position, horizon});
-            continue;
+            local.kind = HybridDiscreteEvolutionStepKind::HORIZON;
+            local.contributions.push_back({source, EvolutionSetKind::FINAL});
+        } else {
+            auto step = execute_step(source, index, maximum_nodes - pending.size());
+            if (step.source_index != index || step.successor_index != index + 1)
+                throw std::logic_error("Discrete hybrid step produced inconsistent sample indices");
+            if (step.successors.size() > maximum_nodes - pending.size())
+                throw std::length_error("Discrete hybrid evolution exceeds node budget");
+            if (step.successors.empty()) {
+                local.kind = semantics == Semantics::UPPER
+                    ? HybridDiscreteEvolutionStepKind::BLOCKED : HybridDiscreteEvolutionStepKind::UNCERTIFIED;
+            }
+            for (auto& successor: step.successors) {
+                check_discrete_hybrid_index(successor.enclosure, step.successor_index);
+                local.successors.push_back({step.successor_index, std::move(successor.enclosure),
+                                            std::move(successor.branch)});
+            }
         }
-        // The source is independent of vector growth. Preserve the existing
-        // all-or-fail node budget; LOWER checks it before imaging its choices.
-        auto step = execute_step(source, index, maximum_nodes - result.nodes.size());
-        if (step.source_index != index || step.successor_index != index + 1)
-            throw std::logic_error("Discrete hybrid step produced inconsistent sample indices");
-        if (step.successors.size() > maximum_nodes - result.nodes.size())
-            throw std::length_error("Discrete hybrid evolution exceeds node budget");
-        if (step.successors.empty()) {
-            result.terminals.push_back({position, stopped});
-            continue;
-        }
-        for (auto& successor: step.successors) {
-            check_discrete_hybrid_index(successor.enclosure, step.successor_index);
-            result.nodes.push_back({step.successor_index, std::move(successor.enclosure),
-                                    position, std::move(successor.branch)});
+        // A sole ordinary progression continues its trajectory. Alternatives
+        // and transitions derive children; predicate certainty alone is not
+        // a whole-trajectory continuation or coverage certificate.
+        const bool branches = local.successors.size() > 1u ||
+            (local.successors.size() == 1u &&
+             local.successors[0u].incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION);
+        const auto next = publish_evolution_step(run->history, run->publication_order, id, std::move(local), branches);
+        for (const auto child: next)
+            pending.push_back({child, position});
+    }
+
+    // The historical indexed API is a breadth-first projection of the
+    // committed genealogy, not the numerical scheduler's storage.
+    Exploration result{initial_index, termination_index, {}, {}, run};
+    result.nodes.reserve(pending.size());
+    for (SizeType position = 0u; position < pending.size(); ++position) {
+        const auto& item = pending[position];
+        const auto& entry = run->history.object(item.id.trajectory).entries.at(item.id.entry);
+        const auto& work = entry.work;
+        result.nodes.push_back({work.index, work.enclosure, item.parent, work.incoming_branch});
+        switch (entry.result.value().kind) {
+            case HybridDiscreteEvolutionStepKind::ADVANCE:
+                break;
+            case HybridDiscreteEvolutionStepKind::HORIZON:
+                result.terminals.push_back({position, horizon});
+                break;
+            case HybridDiscreteEvolutionStepKind::BLOCKED:
+            case HybridDiscreteEvolutionStepKind::UNCERTIFIED:
+                result.terminals.push_back({position, stopped});
+                break;
+            default:
+                throw std::logic_error("Unknown discrete hybrid local result kind");
         }
     }
     return result;

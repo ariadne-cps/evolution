@@ -263,6 +263,56 @@ class TestApproximateInclusions : public Testing::ContextFixture {
         }
         ARIADNE_TESTING_PROVE(changed);
     }
+    void test_hybrid_genealogical_inputs() {
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(source, inclusion());
+        RecordedAlternatingSampling policy;
+        Hybrid evolver(system, policy, parameters());
+        evolver.configuration().set_step_size(0.0625);
+        const Hybrid::HybridApproximateListPointType initial{hybrid_point(), hybrid_point()};
+        auto flat = evolver.orbit(initial, HybridTime(0.15625_x, 3));
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 6u);
+        policy.calls->store(0u);
+        const auto run = evolver.evolution_history(initial, HybridTime(0.15625_x, 3));
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 6u);
+        ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == 2u);
+        auto projected = run.project_orbit();
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 6u);
+        for (SizeType i = 0u; i != 2u; ++i) {
+            const auto& tree = run.forest.roots[i];
+            const auto root = tree.history.root().value();
+            const auto& entries = tree.history.object(root).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() == 4u);
+            ARIADNE_TESTING_PROVE(tree.history.children(root).empty());
+            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+            for (SizeType j = 0u; j != entries.size(); ++j) {
+                const auto& entry = entries[j];
+                ARIADNE_TESTING_REQUIRE(entry.result.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.continuous_step, j);
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.work.time.discrete_time(), Integer(0));
+                if (j < 3u) {
+                    ARIADNE_TESTING_PROVE(entry.result->kind == Hybrid::StepKind::FLOW);
+                    ARIADNE_TESTING_REQUIRE(entry.result->numerical_duration.has_value() && entry.result->inputs.size() == 1u);
+                    near(entry.result->numerical_duration->get_d(), j == 2u ? 0.03125 : 0.0625);
+                    near(entry.result->inputs[0u].raw().get_d(), j % 2u == 0u ? -1.0 : 1.0);
+                } else {
+                    ARIADNE_TESTING_PROVE(entry.result->kind == Hybrid::StepKind::TIME_HORIZON);
+                    ARIADNE_TESTING_PROVE(entry.result->successors.empty());
+                }
+            }
+            const auto& actual = projected.curves(static_cast<Nat>(i))[0u].euclidean_set();
+            const auto& expected = flat.curves(static_cast<Nat>(i))[0u].euclidean_set();
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.size(), expected.size());
+            same_points(actual.end()->second, expected.end()->second);
+        }
+        policy.calls->store(0u);
+        const auto single = evolver.evolution_history(hybrid_point(), HybridTime(0.15625_x, 3));
+        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->load(), 3u);
+        const auto single_orbit = single.project_orbit(0u);
+        same_points(single_orbit.curves()[0u].euclidean_set().end()->second,
+                    flat.curves(0u)[0u].euclidean_set().end()->second);
+    }
+
     void test_hybrid_flow_single_and_multiple() {
         for (bool timed: {false, true}) {
             ContinuousTimeHybridAutomaton system;
@@ -359,6 +409,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_ordinary_genealogical_inputs);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_provider_coordinate_normalization_and_midpoint);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_uniform_reproducibility_across_scheduling);
+    ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_hybrid_genealogical_inputs);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_hybrid_flow_single_and_multiple);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_hybrid_transitions_clocks_and_input_dimensions);
     ARIADNE_TESTING_ADD_TEST(TestApproximateInclusions, test_sampler_output_and_representation_gates);

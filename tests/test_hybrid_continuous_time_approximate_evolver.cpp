@@ -107,6 +107,87 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         const auto& configured = evolver;
         ARIADNE_TESTING_EXPECT_EQUAL(configured.configuration().step_size().raw().get_d(), 0.25);
     }
+    Void test_genealogical_flow_and_reset() {
+        using Evolver = HybridContinuousTimeEvolver<ApproximateTag>;
+        using Kind = Evolver::StepKind;
+        auto system = flow_system();
+        system.new_mode(target, {dot(x) = 0, dot(y) = 0}, {let(z) = x + 2 * y});
+        system.new_transition(q, jump, target, {next(x) = 0, next(y) = y}, x >= Real(1 / 4_q), EventKind::URGENT);
+        Evolver evolver(system);
+        evolver.configuration().set_step_size(0.25);
+        HybridTerminationCriterion stop(Real(1), Integer(3), Set<DiscreteEvent>{jump});
+        const auto run = evolver.evolution_history(point(), stop);
+        ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::CONTINUOUS);
+        ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == 1u);
+        const auto& tree = run.forest.roots.at(0u);
+        const auto root = tree.history.root().value();
+        const auto& prefix = tree.history.object(root).entries;
+        ARIADNE_TESTING_REQUIRE(prefix.size() == 3u);
+        ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+        for (SizeType i = 0u; i != 2u; ++i) {
+            ARIADNE_TESTING_REQUIRE(prefix[i].result.has_value());
+            ARIADNE_TESTING_PROVE(prefix[i].result->kind == Kind::FLOW);
+            ARIADNE_TESTING_REQUIRE(prefix[i].result->numerical_duration.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(prefix[i].result->numerical_duration->get_d(), 0.25);
+            ARIADNE_TESTING_EXPECT_EQUAL(prefix[i].result->inputs.size(), 0u);
+        }
+        const auto& before = prefix.back();
+        ARIADNE_TESTING_REQUIRE(before.result.has_value());
+        ARIADNE_TESTING_PROVE(before.result->kind == Kind::RESET);
+        ARIADNE_TESTING_REQUIRE(before.result->event.has_value());
+        ARIADNE_TESTING_PROVE(*before.result->event == jump);
+        ARIADNE_TESTING_PROVE(!before.result->duration.has_value());
+        const auto children = tree.history.children(root);
+        ARIADNE_TESTING_REQUIRE(children.size() == 1u);
+        const auto child = children[0u];
+        const auto& metadata = tree.history.metadata(child);
+        ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, 0u);
+        ARIADNE_TESTING_PROVE(metadata.complete);
+        const auto& suffix = tree.history.object(child).entries;
+        ARIADNE_TESTING_REQUIRE(suffix.size() == 1u && suffix[0u].result.has_value());
+        const auto& after = suffix[0u];
+        ARIADNE_TESTING_PROVE(after.result->kind == Kind::TERMINATING_EVENT);
+        ARIADNE_TESTING_PROVE(after.result->successors.empty());
+        ARIADNE_TESTING_PROVE(definitely(before.work.time.continuous_time() == after.work.time.continuous_time()));
+        ARIADNE_TESTING_EXPECT_EQUAL(after.work.time.discrete_time(), before.work.time.discrete_time() + Integer(1));
+        ARIADNE_TESTING_EXPECT_EQUAL(after.work.continuous_step, before.work.continuous_step);
+        ARIADNE_TESTING_PROVE(before.work.point.location() == q);
+        ARIADNE_TESTING_PROVE(after.work.point.location() == target);
+        auto single = run.project_orbit(0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(single.size(), 2u);
+        expect_endpoint(single.curves()[0], 0.5, 0.5, 2.0, 4.5);
+        expect_endpoint(single.curves()[1], 0.5, 0.0, 2.0, 4.0);
+        const auto multiple = evolver.evolution_history(PointList{point(), point()}, HybridTime(0.875_x, 3));
+        ARIADNE_TESTING_REQUIRE(multiple.forest.roots.size() == 2u);
+        auto projected = multiple.project_orbit();
+        auto flat = evolver.orbit(PointList{point(), point()}, HybridTime(0.875_x, 3));
+        for (SizeType i = 0u; i != 2u; ++i) {
+            const auto& path = multiple.forest.roots[i];
+            const auto& last_id = path.publication_order.back();
+            const auto& last = path.history.object(last_id.trajectory).entries.at(last_id.entry);
+            ARIADNE_TESTING_REQUIRE(last.result.has_value());
+            ARIADNE_TESTING_PROVE(last.result->kind == Kind::TIME_HORIZON);
+            ARIADNE_TESTING_EXPECT_EQUAL(projected.size(i), flat.size(i));
+            expect_endpoint(projected.curves(static_cast<Nat>(i))[1], 0.875, 0.0, 2.0, 4.0);
+            const auto& prev_id = path.publication_order[path.publication_order.size() - 2u];
+            const auto& prev = path.history.object(prev_id.trajectory).entries.at(prev_id.entry);
+            ARIADNE_TESTING_REQUIRE(prev.result.has_value() && prev.result->numerical_duration.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(prev.result->numerical_duration->get_d(), 0.125);
+        }
+        const auto jump_limited = evolver.evolution_history(point(), HybridTime(1.0_x, 1));
+        const auto& limited = jump_limited.forest.roots[0u];
+        const auto last_id = limited.publication_order.back();
+        const auto& last = limited.history.object(last_id.trajectory).entries.at(last_id.entry);
+        ARIADNE_TESTING_REQUIRE(last.result.has_value());
+        ARIADNE_TESTING_PROVE(last.result->kind == Kind::JUMP_LIMIT);
+        const auto empty = evolver.evolution_history(PointList{}, HybridTime(1.0_x, 3));
+        ARIADNE_TESTING_PROVE(empty.forest.roots.empty());
+        ARIADNE_TESTING_EXPECT_EQUAL(empty.project_orbit().number_of_trajectories(), 0u);
+    }
+
     Void test_transitions_and_termination() {
         auto system = flow_system();
         system.new_mode(target, {dot(x) = 0, dot(y) = 0}, {let(z) = x + 2 * y});
@@ -148,6 +229,11 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
                 expect_endpoint(stopped.curves()[0], 0.0, 2.0, 2.0, 6.0);
                 auto stopped_list = evolver.orbit(PointList{point(2.0)}, HybridTime(1.0_x, 3));
                 ARIADNE_TESTING_EXPECT_EQUAL(stopped_list.curve(0u, 0u).size(), 1u);
+                const auto run = evolver.evolution_history(point(2.0), HybridTime(1.0_x, 3));
+                const auto& tree = run.forest.roots.at(0u);
+                const auto& entries = tree.history.object(tree.history.root().value()).entries;
+                ARIADNE_TESTING_REQUIRE(entries.size() == 1u && entries[0u].result.has_value());
+                ARIADNE_TESTING_PROVE(entries[0u].result->kind == HybridContinuousTimeEvolver<ApproximateTag>::StepKind::INVARIANT_OR_PROGRESS);
                 auto valid = evolver.orbit(point(), HybridTime(0.5_x, 3));
                 expect_endpoint(valid.curves()[0], 0.5, 0.5, 2.0, 4.5);
             }
@@ -194,6 +280,7 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_hybrid_continuous_time_approximate_evolver");
     ARIADNE_TESTING_ADD_TEST(TestHybridContinuousTimeApproximateEvolver, test_labelled_flow);
+    ARIADNE_TESTING_ADD_TEST(TestHybridContinuousTimeApproximateEvolver, test_genealogical_flow_and_reset);
     ARIADNE_TESTING_ADD_TEST(TestHybridContinuousTimeApproximateEvolver, test_transitions_and_termination);
     ARIADNE_TESTING_ADD_TEST(TestHybridContinuousTimeApproximateEvolver, test_invariant_and_progress_stopping);
     ARIADNE_TESTING_ADD_TEST(TestHybridContinuousTimeApproximateEvolver, test_box_sampling);

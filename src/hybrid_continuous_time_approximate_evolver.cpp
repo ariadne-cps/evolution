@@ -88,6 +88,51 @@ EffectiveVectorMultivariateFunction prepare_simulation_dynamic(const ContinuousT
         return EvolutionDetail::prepare_simulation_inclusion(*inclusion, values, system.time_variable(location).has_value());
     return prepare_simulation_function(system.dynamic_function(location), system, location, values);
 }
+using HistoryEvolver = HybridContinuousTimeEvolver<ApproximateTag>;
+
+EvolutionCheckpointId initialize_history(HistoryEvolver::Forest::TreeRun& tree,
+                                         const HistoryEvolver::HybridApproximatePointType& point) {
+    EvolutionTrajectory<HistoryEvolver::Checkpoint, HistoryEvolver::StepResult> seed;
+    seed.entries.push_back({{HybridTime(0.0_x, 0), 0u, point}, std::nullopt, std::nullopt});
+    EvolutionTrajectoryMetadata metadata;
+    metadata.pending_entries = 1u;
+    return {tree.history.create_root(std::move(seed), metadata), 0u};
+}
+
+HistoryEvolver::StepResult local_result(HistoryEvolver::StepKind kind) {
+    return {kind, std::nullopt, std::nullopt, std::nullopt,
+            Vector<FloatDPApproximation>(0u, FloatDPApproximation(0, dp)), {}};
+}
+
+EvolutionCheckpointId record_step(HistoryEvolver::Forest::TreeRun& tree, EvolutionCheckpointId id,
+                                  HistoryEvolver::StepResult result, const HistoryEvolver::Checkpoint& next) {
+    const bool reset = result.kind == HistoryEvolver::StepKind::RESET;
+    result.successors.push_back(next);
+    return publish_evolution_step(tree.history, tree.publication_order, id, std::move(result), reset).at(0u);
+}
+
+HistoryEvolver::StepKind termination_kind(const HybridTime& time, const HybridTime& limit,
+                                          const List<DiscreteEvent>& events, const HybridTerminationCriterion& termination,
+                                          bool reached_time_horizon, bool blocked) {
+    using Kind = HistoryEvolver::StepKind;
+    if (blocked)
+        return Kind::INVARIANT_OR_PROGRESS;
+    if (!events.empty() && termination.terminating_events().contains(events.back()))
+        return Kind::TERMINATING_EVENT;
+    const bool physical_limit = reached_time_horizon || definitely(time.continuous_time() >= limit.continuous_time());
+    const bool jump_limit = time.discrete_time() >= limit.discrete_time();
+    if (physical_limit && jump_limit)
+        return Kind::TIME_AND_JUMP_LIMIT;
+    if (physical_limit)
+        return Kind::TIME_HORIZON;
+    if (jump_limit)
+        return Kind::JUMP_LIMIT;
+    return Kind::LIMIT_UNRESOLVED;
+}
+
+void finish_history(HistoryEvolver::Forest::TreeRun& tree, EvolutionCheckpointId id, HistoryEvolver::StepKind kind) {
+    publish_evolution_step(tree.history, tree.publication_order, id, local_result(kind), false);
+}
 } // namespace
 
 HybridContinuousTimeEvolver<ApproximateTag>::HybridContinuousTimeEvolver(const SystemType& system)
@@ -199,6 +244,12 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridRealPoint& i
 auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximatePointType& init_pt,
                                                         const TerminationType& termination) const
     -> Orbit<HybridApproximatePointType> {
+    return _simulate_single(init_pt, termination, nullptr).value();
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
+    const HybridApproximatePointType& init_pt, const TerminationType& termination, EvolutionRun* history) const
+    -> std::optional<OrbitType> {
     LOGGING_SCOPE_CREATE;
 
     const ContinuousTimeHybridAutomatonInterface& system = *_sys_ptr;
@@ -217,8 +268,17 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
     ApproximatePointType next_point;
     List<DiscreteEvent> event_trace;
 
-    Orbit<HybridApproximatePoint> orbit(make_hybrid_state_auxiliary_point(location, point, continuous_state_space,
-                                                                          continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system.time_variable(location).has_value()), this->time_domain_type());
+    const auto initial = make_hybrid_state_auxiliary_point(location, point, continuous_state_space,
+                                                            continuous_auxiliary_space, continuous_state_auxiliary_space,
+                                                            auxiliary_function, system.time_variable(location).has_value());
+    std::optional<OrbitType> orbit;
+    std::optional<EvolutionCheckpointId> id;
+    if (history != nullptr) {
+        history->forest.roots.resize(1u);
+        id = initialize_history(history->forest.roots[0u], initial);
+    } else {
+        orbit.emplace(initial, this->time_domain_type());
+    }
 
     EffectiveVectorMultivariateFunction dynamic = prepare_simulation_dynamic(system, location, _constant_parameters);
     Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards = _guard_functions(location);
@@ -227,6 +287,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
 
     SizeType continuous_step = 0u;
     bool reached_time_horizon = false;
+    bool blocked = false;
     while (!reached_time_horizon && possibly(t < tmax) && (event_trace.empty() || !termination.terminating_events().contains(event_trace.back()))) {
         std::streamsize old_precision = std::clog.precision();
         LOGGING_PRINTLN_AT(1,
@@ -239,6 +300,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
 
         if (not _satisfies_invariants(location, point, FloatDPApproximation(t.continuous_time(), dp))) {
             LOGGING_PRINTLN("invariant/progress condition not satisfied, stopping evolution.");
+            blocked = true;
             break;
         }
 
@@ -252,7 +314,9 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
             }
         }
 
+        auto local = local_result(enabled ? StepKind::RESET : StepKind::FLOW);
         if (enabled) {
+            local.event = event;
             DiscreteLocation target = system.target(location, event);
             EffectiveVectorMultivariateFunction reset = prepare_simulation_function(system.reset_function(location, event), system, location, _constant_parameters);
             const auto reset_arguments = EvolutionDetail::simulation_arguments(Vector<FloatDPApproximation>(point), system.time_variable(location).has_value(), FloatDPApproximation(t.continuous_time(), dp));
@@ -275,8 +339,11 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
             reached_time_horizon = !probably(FloatDPApproximation(t.continuous_time(), dp) + FloatDPApproximation(h, dp) < FloatDPApproximation(tmax.continuous_time(), dp));
             const Real duration = reached_time_horizon ? tmax.continuous_time() - t.continuous_time() : Real(h);
             const FloatDPApproximation dt(duration, dp);
+            local.duration = duration;
+            local.numerical_duration = dt;
             const auto step_field = EvolutionDetail::sample_simulation_field(dynamic, system.inclusion(location), _input_sampling.get(),
-                                                                             InputSamplingContext{0u, continuous_step, FloatDPApproximation(t.continuous_time(), dp), dt});
+                                                                             InputSamplingContext{0u, continuous_step, FloatDPApproximation(t.continuous_time(), dp), dt},
+                                                                             history != nullptr ? &local.inputs : nullptr);
             next_point = system.time_variable(location)
                            ? integrator.step(step_field, point, FloatDPApproximation(t.continuous_time(), dp), dt)
                            : integrator.step(step_field, point, dt);
@@ -284,9 +351,16 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
             t._continuous_time = reached_time_horizon ? tmax.continuous_time() : t._continuous_time + duration;
         }
         point = next_point;
-        orbit.insert(t, make_hybrid_state_auxiliary_point(location, point,
-                                                          continuous_state_space, continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system.time_variable(location).has_value(), FloatDPApproximation(t.continuous_time(), dp)));
+        const auto sample = make_hybrid_state_auxiliary_point(location, point,
+                                                              continuous_state_space, continuous_auxiliary_space, continuous_state_auxiliary_space,
+                                                              auxiliary_function, system.time_variable(location).has_value(), FloatDPApproximation(t.continuous_time(), dp));
+        if (history != nullptr)
+            id = record_step(history->forest.roots[0u], id.value(), std::move(local), {t, continuous_step, sample});
+        else
+            orbit->insert(t, sample);
     }
+    if (history != nullptr)
+        finish_history(history->forest.roots[0u], id.value(), termination_kind(t, tmax, event_trace, termination, reached_time_horizon, blocked));
 
     return orbit;
 }
@@ -323,6 +397,12 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridUpperBox& in
 auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateListPointType& init_list,
                                                         const TerminationType& termination) const
     -> Orbit<HybridApproximateListPointType> {
+    return _simulate_list(init_list, termination, nullptr).value();
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_list(
+    const HybridApproximateListPointType& init_list, const TerminationType& termination, EvolutionRun* history) const
+    -> std::optional<OrbitListType> {
     LOGGING_SCOPE_CREATE;
 
     const ContinuousTimeHybridAutomatonInterface& system = *_sys_ptr;
@@ -353,11 +433,21 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateL
         make_point_list(init_list[i], point_list, continuous_state_space[i], i);
     }
 
-    OrbitListType orbitList(make_hybrid_state_auxiliary_point_list(location, point_list, continuous_state_space,
-                                                                   continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system), this->time_domain_type());
+    const auto initial = make_hybrid_state_auxiliary_point_list(location, point_list, continuous_state_space,
+                                                                   continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system);
+    std::optional<OrbitListType> orbitList;
+    std::vector<EvolutionCheckpointId> ids;
+    if (history != nullptr) {
+        history->forest.roots.resize(initial.size());
+        for (SizeType i = 0u; i != initial.size(); ++i)
+            ids.push_back(initialize_history(history->forest.roots[i], initial[i]));
+    } else {
+        orbitList.emplace(initial, this->time_domain_type());
+    }
 
     for (SizeType i = 0; i < init_list.size(); i++) {
         bool reached_time_horizon = false;
+        bool blocked = false;
         while (!reached_time_horizon && possibly(t[i] < tmax) && (event_trace[i].empty() || !termination.terminating_events().contains(event_trace[i].back()))) {
             EffectiveVectorMultivariateFunction dynamic = prepare_simulation_dynamic(system, location[i], _constant_parameters);
             Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards = _guard_functions(location[i]);
@@ -375,6 +465,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateL
 
             if (not _satisfies_invariants(location[i], point_list[i], FloatDPApproximation(t[i].continuous_time(), dp))) {
                 LOGGING_PRINTLN("invariant/progress condition not satisfied, stopping evolution.");
+                blocked = true;
                 break;
             }
 
@@ -389,7 +480,9 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateL
                 }
             }
 
+            auto local = local_result(enabled ? StepKind::RESET : StepKind::FLOW);
             if (enabled) {
+                local.event = event;
                 DiscreteLocation target = system.target(location[i], event);
                 EffectiveVectorMultivariateFunction reset = prepare_simulation_function(system.reset_function(location[i], event), system, location[i], _constant_parameters);
                 const auto reset_arguments = EvolutionDetail::simulation_arguments(Vector<FloatDPApproximation>(point_list[i]), system.time_variable(location[i]).has_value(), FloatDPApproximation(t[i].continuous_time(), dp));
@@ -412,8 +505,11 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateL
                 reached_time_horizon = !probably(FloatDPApproximation(t[i].continuous_time(), dp) + FloatDPApproximation(h, dp) < FloatDPApproximation(tmax.continuous_time(), dp));
                 const Real duration = reached_time_horizon ? tmax.continuous_time() - t[i].continuous_time() : Real(h);
                 const FloatDPApproximation dt(duration, dp);
+                local.duration = duration;
+                local.numerical_duration = dt;
                 const auto step_field = EvolutionDetail::sample_simulation_field(dynamic, system.inclusion(location[i]), _input_sampling.get(),
-                                                                                 InputSamplingContext{i, continuous_steps[i], FloatDPApproximation(t[i].continuous_time(), dp), dt});
+                                                                                 InputSamplingContext{i, continuous_steps[i], FloatDPApproximation(t[i].continuous_time(), dp), dt},
+                                                                                 history != nullptr ? &local.inputs : nullptr);
                 next_point[i] = system.time_variable(location[i])
                                   ? integrator.step(step_field, point_list[i], FloatDPApproximation(t[i].continuous_time(), dp), dt)
                                   : integrator.step(step_field, point_list[i], dt);
@@ -423,11 +519,80 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateL
 
             point_list[i] = next_point[i];
 
-            orbitList.insert(t[i], make_hybrid_state_auxiliary_point(location[i], point_list[i], continuous_state_space[i], continuous_auxiliary_space[i], continuous_state_auxiliary_space[i], auxiliary_function[i], system.time_variable(location[i]).has_value(), FloatDPApproximation(t[i].continuous_time(), dp)), i);
+            const auto sample = make_hybrid_state_auxiliary_point(location[i], point_list[i], continuous_state_space[i], continuous_auxiliary_space[i], continuous_state_auxiliary_space[i], auxiliary_function[i], system.time_variable(location[i]).has_value(), FloatDPApproximation(t[i].continuous_time(), dp));
+            if (history != nullptr)
+                ids[i] = record_step(history->forest.roots[i], ids[i], std::move(local), {t[i], continuous_steps[i], sample});
+            else
+                orbitList->insert(t[i], sample, i);
         }
+        if (history != nullptr)
+            finish_history(history->forest.roots[i], ids[i], termination_kind(t[i], tmax, event_trace[i], termination, reached_time_horizon, blocked));
     }
 
     return orbitList;
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridApproximatePointType& initial, const TerminationType& termination) const -> EvolutionRun {
+    EvolutionRun run;
+    _simulate_single(initial, termination, &run);
+    return run;
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridRealPoint& initial, const TerminationType& termination) const -> EvolutionRun {
+    return evolution_history(HybridApproximatePointType(initial, dp), termination);
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridApproximateListPointType& initial, const TerminationType& termination) const -> EvolutionRun {
+    EvolutionRun run;
+    _simulate_list(initial, termination, &run);
+    return run;
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridUpperBox& box, DiscreteLocation loc, HybridSpace space, const TerminationType& termination) const -> EvolutionRun {
+    return evolution_history(EvolutionDetail::sample_hybrid_initial_points(
+        box.euclidean_set(space[loc]), loc, _sys_ptr->continuous_state_space(loc), _configuration->sampling_counts()), termination);
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridBoundedConstraintSet& initial, const TerminationType& termination) const -> EvolutionRun {
+    const auto loc = *initial.locations().begin();
+    const auto space = _sys_ptr->continuous_state_space(loc);
+    const HybridUpperBox box(loc, space, initial.bounding_box().euclidean_set(loc));
+    return evolution_history(box, loc, _sys_ptr->state_space(), termination);
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::EvolutionRun::project_orbit(SizeType initial_index) const -> OrbitType {
+    const auto& tree = forest.roots.at(initial_index);
+    const auto root = tree.history.root().value();
+    OrbitType orbit(tree.history.object(root).entries.at(0u).work.point, time_domain_type());
+    for (const auto& id: tree.publication_order) {
+        const auto& entry = tree.history.object(id.trajectory).entries.at(id.entry);
+        if (!entry.result)
+            throw std::logic_error("Cannot project an incomplete approximate hybrid trajectory");
+        if (!(id.trajectory == root && id.entry == 0u))
+            orbit.insert(entry.work.time, entry.work.point);
+    }
+    return orbit;
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::EvolutionRun::project_orbit() const -> OrbitListType {
+    HybridApproximateListPointType initial(forest.roots.size(), HybridApproximatePointType());
+    for (SizeType i = 0u; i != forest.roots.size(); ++i) {
+        const auto& tree = forest.roots[i];
+        initial[i] = tree.history.object(tree.history.root().value()).entries.at(0u).work.point;
+    }
+    OrbitListType orbit(initial, time_domain_type());
+    for (SizeType i = 0u; i != forest.roots.size(); ++i) {
+        const auto& tree = forest.roots[i];
+        const auto root = tree.history.root().value();
+        for (const auto& id: tree.publication_order) {
+            const auto& entry = tree.history.object(id.trajectory).entries.at(id.entry);
+            if (!entry.result)
+                throw std::logic_error("Cannot project an incomplete approximate hybrid trajectory");
+            if (!(id.trajectory == root && id.entry == 0u))
+                orbit.insert(entry.work.time, entry.work.point, i);
+        }
+    }
+    return orbit;
 }
 
 HybridContinuousTimeEvolverConfiguration<ApproximateTag>::HybridContinuousTimeEvolverConfiguration() : _step_size(0.125, double_precision), _sampling_counts() {}

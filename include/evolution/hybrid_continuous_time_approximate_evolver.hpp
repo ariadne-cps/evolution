@@ -29,7 +29,13 @@
 #ifndef ARIADNE_HYBRID_CONTINUOUS_TIME_APPROXIMATE_EVOLVER_HPP
 #define ARIADNE_HYBRID_CONTINUOUS_TIME_APPROXIMATE_EVOLVER_HPP
 
+#include <optional>
+#include <vector>
+
 #include "evolution/configuration_interface.hpp"
+#include "evolution/evolution_history.hpp"
+#include "evolution/hybrid_time.hpp"
+#include "evolution/hybrid_orbit.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/hybrid_continuous_time_evolver_interface.hpp"
 #include "evolution/hybrid_set.hpp"
@@ -74,6 +80,40 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
     typedef HybridTerminationCriterion TerminationType;
     typedef Orbit<HybridApproximateListPointType> OrbitListType;
 
+    /** @brief Accepted point, physical time, jump index and input-policy step index. */
+    struct Checkpoint {
+        HybridTime time;
+        SizeType continuous_step;
+        HybridApproximatePointType point;
+    };
+
+    /** @brief Actual sampled operation or reason for stopping. */
+    enum class StepKind : std::uint8_t {
+        FLOW, RESET, TIME_HORIZON, JUMP_LIMIT, TIME_AND_JUMP_LIMIT,
+        TERMINATING_EVENT, INVARIANT_OR_PROGRESS, LIMIT_UNRESOLVED
+    };
+
+    /** @brief Outgoing numerical operation, without validated evidence. */
+    struct StepResult {
+        StepKind kind;
+        std::optional<Real> duration;
+        std::optional<FloatDPApproximation> numerical_duration;
+        std::optional<DiscreteEvent> event;
+        Vector<FloatDPApproximation> inputs;
+        std::vector<Checkpoint> successors;
+    };
+
+    using Forest = EvolutionForest<Checkpoint, StepResult>;
+    struct EvolutionRun {
+        Forest forest;
+        Semantics semantics() const { return Semantics::NONE; }
+        TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }
+        /** @brief Project independent paths, including both sides of each reset. */
+        OrbitListType project_orbit() const;
+        /** @brief Project one physical root into the original single-point Orbit. */
+        OrbitType project_orbit(SizeType initial_index) const;
+    };
+
   private:
     SharedPointer<SystemType> _sys_ptr;
     SharedPointer<ConfigurationType> _configuration;
@@ -112,7 +152,16 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
     /** @brief Compute or update evolution information. */
     OrbitListType orbit(const HybridUpperBox& initial_box, DiscreteLocation loc, HybridSpace spc, const TerminationType& termination) const;
 
+    /** @brief Retain the actual sampled history, using the existing event-selection policy. */
+    EvolutionRun evolution_history(const HybridApproximatePointType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const HybridRealPoint&, const TerminationType&) const;
+    EvolutionRun evolution_history(const HybridApproximateListPointType&, const TerminationType&) const;
+    EvolutionRun evolution_history(const HybridBoundedConstraintSet&, const TerminationType&) const;
+    EvolutionRun evolution_history(const HybridUpperBox&, DiscreteLocation, HybridSpace, const TerminationType&) const;
+
   private:
+    std::optional<OrbitType> _simulate_single(const HybridApproximatePointType&, const TerminationType&, EvolutionRun*) const;
+    std::optional<OrbitListType> _simulate_list(const HybridApproximateListPointType&, const TerminationType&, EvolutionRun*) const;
     /** @brief Perform the specified evolution operation. */
     Map<DiscreteEvent, EffectiveScalarMultivariateFunction> _guard_functions(const DiscreteLocation& location) const;
     /** @brief Perform the specified evolution operation. */

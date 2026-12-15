@@ -957,3 +957,18 @@ horizon survivors as in the original API. The legacy complete paths are projecte
 by following ancestry backwards and reversing the samples and events; no
 numerical computation or input sampling is repeated. Semantics remains NONE.
 Flat remains the comparison baseline.
+
+## Approximate continuous hybrid execution
+
+Single and multiple initial samples retain their existing numerical loops and
+selection of the first enabled event. Each loop has a common Flat/history path;
+only one output representation is built per run. EvolutionForest groups independent
+initial samples. FLOW records exact hybrid physical time, numerical RK4 duration,
+held inputs and the input-policy continuous-step index. RESET derives a child with
+the same physical time and incremented jump index, recording the selected event.
+No alternative events are invented. The terminal checkpoint records time or jump
+limit, terminating event, invariant/progress stop, or an unresolved limit test.
+This describes the existing numerical stopping behaviour, not a certificate.
+Single and list projections replay recorded samples and hybrid clocks without
+resampling or integration. The bounded-set overload retains the existing
+first-location sampling policy. Flat remains the comparison baseline.

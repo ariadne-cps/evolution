@@ -73,6 +73,43 @@ class TestEnclosureOperations : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(Enclosure(domain, identity, EffectiveScalarMultivariateFunction::zero(2u), List<ValidatedConstraint>{}, config));
         ARIADNE_TESTING_EXPECT_EXCEPTION(Enclosure(domain, identity, List<ValidatedConstraint>{ValidatedConstraint(-1, EffectiveScalarMultivariateFunction::zero(2u), 1)}, config));
     }
+    void test_singleton_patch_view() {
+        Enclosure constrained(domain, identity, List<ValidatedConstraint>{ValidatedConstraint(-1, coordinate, 1)}, config);
+        constrained.set_time_function(factory().create_constant(domain, Real(1)));
+        const auto patches = constrained.patches();
+        ARIADNE_TESTING_EXPECT_EQUAL(patches.size(), 1u);
+        const auto& patch = patches.at(0u);
+        ARIADNE_TESTING_PROVE(definitely(patch.parameter_domain() == constrained.parameter_domain()));
+        ARIADNE_TESTING_PROVE(definitely(patch.reduced_domain() == constrained.reduced_domain()));
+        ARIADNE_TESTING_PROVE(&patch.state_function() == &constrained.state_function());
+        ARIADNE_TESTING_PROVE(&patch.time_function() == &constrained.time_function());
+        ARIADNE_TESTING_PROVE(&patch.dwell_time_function() == &constrained.dwell_time_function());
+        ARIADNE_TESTING_PROVE(&patch.constraint_models() == &constrained.constraint_models());
+        ARIADNE_TESTING_PROVE(&patch.variable_kinds() == &constrained.variable_kinds());
+        ARIADNE_TESTING_PROVE(&patch.auxiliary_mapping() == &constrained.auxiliary_mapping());
+        ARIADNE_TESTING_EXPECT_EQUAL(patch.constraint_models().size(), 1u);
+        ARIADNE_TESTING_PROVE(!patch.has_constant_parameter_binding());
+        ARIADNE_TESTING_EXPECT_EXCEPTION(patch.constant_parameter_function());
+        ARIADNE_TESTING_EXPECT_EXCEPTION(patch.constant_parameter_domain());
+        ARIADNE_TESTING_PROVE(patch.reachability_evidence() == Enclosure::ReachabilityEvidence::UNKNOWN);
+        ARIADNE_TESTING_PROVE(constrained.reachability_evidence() == Enclosure::ReachabilityEvidence::UNKNOWN);
+        expect_value(patch.time_function(), 1.0);
+
+        // A copy exposes its own model objects, not those of the source.
+        auto copied = constrained;
+        const auto copied_patches = copied.patches();
+        ARIADNE_TESTING_PROVE(&copied_patches.at(0u).state_function() == &copied.state_function());
+        ARIADNE_TESTING_PROVE(&copied_patches.at(0u).state_function() != &patch.state_function());
+        auto split = constrained.split();
+        const auto left = split.first.patches();
+        const auto right = split.second.patches();
+        ARIADNE_TESTING_EXPECT_EQUAL(left.size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(right.size(), 1u);
+        ARIADNE_TESTING_PROVE(definitely(left.at(0u).parameter_domain() == split.first.parameter_domain()));
+        ARIADNE_TESTING_PROVE(definitely(right.at(0u).parameter_domain() == split.second.parameter_domain()));
+        ARIADNE_TESTING_EXPECT_EQUAL(left.at(0u).constraint_models().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(right.at(0u).constraint_models().size(), 1u);
+    }
     void test_evolve_and_reach_steps() {
         auto coordinates = EffectiveVectorMultivariateFunction::identity(2u);
         EffectiveVectorMultivariateFunction flow = {coordinates[0] + coordinates[1]};
@@ -359,6 +396,7 @@ class TestEnclosureOperations : public Ariadne::Testing::ContextFixture {
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_enclosure_operations");
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_constructors_and_configuration);
+    ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_singleton_patch_view);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_evolve_and_reach_steps);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_map_and_constraint_contracts);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_labelled_adapters_and_parameter_names);

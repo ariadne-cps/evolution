@@ -172,6 +172,29 @@ class Enclosure
   public:
     typedef EnclosureConfiguration ConfigurationType;
 
+    /** @brief Evidence that a represented patch contains an exact reachable point.
+     *  UNKNOWN is absence of proof, not a proof of emptiness.
+     */
+    enum class ReachabilityEvidence : std::uint8_t { UNKNOWN, EXISTENTIAL, PARAMETRIC };
+
+    /** @brief Borrowed, read-only view of one representation patch. */
+    class PatchView;
+
+    /** @brief Inspect the patches of one enclosure, without cloning their models.
+     *  @details The current representation supplies a singleton list, even for
+     *  an infeasible chart. Patches are not independent evolution successors.
+     *  Views and references obtained from them borrow this enclosure's storage;
+     *  do not retain them across mutation, move or destruction of the owner.
+     */
+    std::vector<PatchView> patches() const &;
+    std::vector<PatchView> patches() const && = delete;
+
+    /** @brief Aggregate reachable-witness evidence, independently of Semantics.
+     *  @details This initial API does not yet track reachability provenance.
+     *  Until evidence transfer is implemented, the result is UNKNOWN.
+     */
+    ReachabilityEvidence reachability_evidence() const noexcept;
+
   public:
     //! \brief Construct a set with \f$D=\emptyset\f$ in \f$\mathbb{R}^0\f$.
     explicit Enclosure();
@@ -491,6 +514,46 @@ class Enclosure
     /** @brief Perform the specified evolution operation. */
     friend Enclosure product(const Enclosure&, const Enclosure&);
     friend class ReferenceEnclosureRecombiner;
+};
+
+/** @brief Read-only access to the compatible maps and evidence of one chart.
+ *  @details Non-owning; see Enclosure::patches() for lifetime restrictions.
+ *  Numerical certificates alone do not establish a separate LOWER witness.
+ */
+class Enclosure::PatchView {
+    const Enclosure* _patch;
+    explicit PatchView(const Enclosure& patch) noexcept : _patch(&patch) {}
+    friend class Enclosure;
+
+  public:
+    const ExactBoxType& parameter_domain() const { return _patch->_domain; }
+    const ExactBoxType& reduced_domain() const { return _patch->_reduced_domain; }
+    const ValidatedVectorMultivariateFunctionPatch& state_function() const { return _patch->_state_function; }
+    const ValidatedScalarMultivariateFunctionPatch& time_function() const { return _patch->_time_function; }
+    const ValidatedScalarMultivariateFunctionPatch& dwell_time_function() const { return _patch->_dwell_time_function; }
+    const List<ValidatedConstraintModel>& constraint_models() const { return _patch->_constraints; }
+    const List<EnclosureVariableKind>& variable_kinds() const { return _patch->_variable_kinds; }
+    const EffectiveVectorMultivariateFunction& auxiliary_mapping() const { return _patch->_auxiliary_mapping; }
+    EnclosureFunctionArguments auxiliary_arguments() const { return _patch->_auxiliary_arguments; }
+    SizeType auxiliary_parameter_count() const { return _patch->_auxiliary_parameter_count; }
+    Bool has_constant_parameter_binding() const { return _patch->has_constant_parameter_binding(); }
+    SizeType constant_parameter_count() const { return _patch->constant_parameter_count(); }
+    /** @brief Physical parameter names; empty without a named binding. */
+    List<Identifier> constant_parameter_names() const {
+        return _patch->_constant_parameters ? _patch->_constant_parameters->names : List<Identifier>{};
+    }
+    /** @brief Declared physical domain; requires a named binding. */
+    const ExactBoxType& constant_parameter_domain() const { return _patch->constant_parameter_domain(); }
+    /** @brief Physical parameter map; requires a named binding. */
+    const ValidatedVectorMultivariateFunctionPatch& constant_parameter_function() const;
+    SizeType number_of_certified_state_directions() const { return _patch->number_of_certified_state_directions(); }
+    const Vector<FloatDPBounds>& certified_state_direction(SizeType i) const { return _patch->_state_direction_slabs.at(i).direction; }
+    const UpperIntervalType& certified_state_direction_bounds(SizeType i) const { return _patch->_state_direction_slabs.at(i).bounds; }
+    ReachabilityEvidence reachability_evidence() const noexcept { return _patch->reachability_evidence(); }
+    /** @brief Project this patch as a constrained image. */
+    ValidatedConstrainedImageSet state_set() const;
+    ValidatedConstrainedImageSet state_auxiliary_set() const;
+    ValidatedConstrainedImageSet state_time_auxiliary_set() const;
 };
 
 //! \related Enclosure \brief Stream output operator.

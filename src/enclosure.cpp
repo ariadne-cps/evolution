@@ -239,6 +239,35 @@ Enclosure* Enclosure::clone() const {
     return new Enclosure(*this);
 }
 
+std::vector<Enclosure::PatchView> Enclosure::patches() const & {
+    return {PatchView(*this)};
+}
+
+Enclosure::ReachabilityEvidence Enclosure::reachability_evidence() const noexcept {
+    // A generic outer enclosure alone cannot establish reachable existence.
+    // Until source admission and all chart transformations propagate evidence,
+    // conservatively expose no additional certificate.
+    return ReachabilityEvidence::UNKNOWN;
+}
+
+const ValidatedVectorMultivariateFunctionPatch& Enclosure::PatchView::constant_parameter_function() const {
+    if (!_patch->_constant_parameters)
+        throw std::logic_error("Enclosure patch has no named physical parameter binding");
+    return _patch->_constant_parameters->function;
+}
+
+ValidatedConstrainedImageSet Enclosure::PatchView::state_set() const {
+    return _patch->state_set();
+}
+
+ValidatedConstrainedImageSet Enclosure::PatchView::state_auxiliary_set() const {
+    return _patch->state_auxiliary_set();
+}
+
+ValidatedConstrainedImageSet Enclosure::PatchView::state_time_auxiliary_set() const {
+    return _patch->state_time_auxiliary_set();
+}
+
 Enclosure::Enclosure(const RealBox& box, const EnclosureConfiguration& configuration)
     : Enclosure(BoundedConstraintSet(box), configuration) {
 }

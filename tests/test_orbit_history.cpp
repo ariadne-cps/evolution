@@ -1,0 +1,187 @@
+/***************************************************************************
+ *            test_orbit_history.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Evolution.
+ *
+ *  Ariadne Evolution is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Evolution is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Evolution. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file tests/test_orbit_history.cpp
+ *  @brief Structural traversal, ownership and recombination regressions.
+ */
+
+// The history handle must be usable without a concrete evolver header.
+#include "evolution/orbit_history.hpp"
+#include "evolution/evolver_interface.hpp"
+#include "logging/test_runner.hpp"
+#include "ariadne-testing.hpp"
+
+using namespace Ariadne;
+
+namespace {
+
+using History = EvolutionHistory<int, int>;
+using Trajectory = EvolutionTrajectory<int, int>;
+
+struct TreeRun {
+    Semantics semantics = Semantics::UPPER;
+    History history;
+    TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }
+};
+
+struct SharedRun {
+    Semantics semantics = Semantics::LOWER;
+    std::shared_ptr<const History> history;
+    TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
+};
+
+struct ForestRun {
+    EvolutionForest<int, int> forest;
+    Semantics semantics() const { return Semantics::NONE; }
+    TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
+};
+
+Trajectory seed(int value, bool retired = false) {
+    Trajectory trajectory;
+    trajectory.entries.push_back({value, std::nullopt, std::nullopt});
+    if (retired)
+        trajectory.retired_entries.push_back(0u);
+    return trajectory;
+}
+
+} // namespace
+
+class TestOrbitHistory : public Testing::ContextFixture {
+  public:
+    using ContextFixture::ContextFixture;
+
+    void test_branching_and_replacement() {
+        TreeRun run;
+        auto initial = seed(0);
+        initial.entries[0u].result = 10;
+        initial.entries.push_back({1, EvolutionEntryOrigin{0u, 2u}, 11});
+        const auto root = run.history.create_root(std::move(initial), EvolutionTrajectoryMetadata{});
+        EvolutionTrajectoryMetadata left_meta, right_meta;
+        left_meta.origin = EvolutionEntryOrigin{1u, 0u};
+        right_meta.origin = EvolutionEntryOrigin{1u, 1u};
+        const auto left = run.history.add_child(root, seed(2, true), std::move(left_meta));
+        const auto right = run.history.add_child(root, seed(3, true), std::move(right_meta));
+        EvolutionTrajectoryMetadata replacement_meta;
+        replacement_meta.recombined_checkpoints = {{left, 0u}, {right, 0u}};
+        auto replacement = seed(4);
+        replacement.entries[0u].result = 12;
+        replacement.entries.push_back({5, EvolutionEntryOrigin{0u, 0u}, std::nullopt});
+        const auto merged = run.history.add_child(root, std::move(replacement), std::move(replacement_meta));
+        const auto root_id = GenealogyCheckpointId{0u, {root, 0u}};
+        const auto continuation_id = GenealogyCheckpointId{0u, {root, 1u}};
+        const auto left_id = GenealogyCheckpointId{0u, {left, 0u}};
+        const auto right_id = GenealogyCheckpointId{0u, {right, 0u}};
+        const auto merged_id = GenealogyCheckpointId{0u, {merged, 0u}};
+        const auto pending_id = GenealogyCheckpointId{0u, {merged, 1u}};
+        auto handle = OrbitHistoryHandle::take(std::move(run));
+        const auto view = handle.genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        const auto native = handle.get<TreeRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        handle = OrbitHistoryHandle{};
+        ARIADNE_TESTING_PROVE(!handle.genealogy().has_value());
+        ARIADNE_TESTING_PROVE(view->semantics() == Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(view->time_domain_type() == TimeDomainType::CONTINUOUS);
+        const auto roots = view->roots();
+        ARIADNE_TESTING_REQUIRE(roots.size() == 1u);
+        ARIADNE_TESTING_PROVE(roots.front() == root_id);
+        ARIADNE_TESTING_PROVE(view->predecessors(root_id).empty());
+        const auto continuation = view->predecessors(continuation_id);
+        ARIADNE_TESTING_REQUIRE(continuation.size() == 1u);
+        ARIADNE_TESTING_PROVE(continuation.front().source == root_id);
+        ARIADNE_TESTING_PROVE(continuation.front().kind == GenealogyEdgeKind::CONTINUATION);
+        ARIADNE_TESTING_PROVE(continuation.front().successor_ordinal == 2u);
+        const auto branches = view->successors(continuation_id);
+        ARIADNE_TESTING_REQUIRE(branches.size() == 2u);
+        ARIADNE_TESTING_PROVE(branches[0u].target == left_id && branches[1u].target == right_id);
+        ARIADNE_TESTING_PROVE(branches[0u].kind == GenealogyEdgeKind::BRANCH);
+        ARIADNE_TESTING_PROVE(branches[1u].successor_ordinal == 1u);
+        const auto sources = view->predecessors(merged_id);
+        ARIADNE_TESTING_REQUIRE(sources.size() == 2u);
+        ARIADNE_TESTING_PROVE(sources[0u].source == left_id && sources[1u].source == right_id);
+        ARIADNE_TESTING_PROVE(sources[0u].kind == GenealogyEdgeKind::RECOMBINATION);
+        ARIADNE_TESTING_PROVE(!sources[0u].successor_ordinal.has_value());
+        ARIADNE_TESTING_PROVE(view->successors(left_id) == std::vector<GenealogyEdge>{sources[0u]});
+        ARIADNE_TESTING_PROVE(view->successors(right_id) == std::vector<GenealogyEdge>{sources[1u]});
+        const auto next = view->predecessors(pending_id);
+        ARIADNE_TESTING_REQUIRE(next.size() == 1u);
+        ARIADNE_TESTING_PROVE(next.front().source == merged_id);
+        ARIADNE_TESTING_PROVE(view->checkpoint(merged_id).status == GenealogyCheckpointStatus::COMMITTED);
+        ARIADNE_TESTING_PROVE(view->checkpoint(left_id).status == GenealogyCheckpointStatus::RETIRED);
+        ARIADNE_TESTING_PROVE(view->checkpoint(pending_id).status == GenealogyCheckpointStatus::PENDING);
+        std::size_t checkpoints = 0u, edges = 0u;
+        view->visit_checkpoints([&](const GenealogyCheckpoint& checkpoint) {
+            ARIADNE_TESTING_PROVE(view->contains(checkpoint.id));
+            ++checkpoints;
+        });
+        view->visit_edges([&](const GenealogyEdge& edge) {
+            ARIADNE_TESTING_PROVE(view->contains(edge.source) && view->contains(edge.target));
+            ++edges;
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(checkpoints, 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL(edges, 6u);
+        const auto invalid = GenealogyCheckpointId{0u, {root, 99u}};
+        ARIADNE_TESTING_PROVE(!view->contains(invalid));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(view->checkpoint(invalid));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(view->successors(invalid));
+    }
+
+    void test_independent_roots_and_shared_lifetime() {
+        ForestRun run;
+        run.forest.roots.resize(2u);
+        for (auto& tree: run.forest.roots)
+            tree.history.create_root(seed(0), EvolutionTrajectoryMetadata{});
+        const auto view = OrbitHistoryHandle::take(std::move(run)).genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        const auto roots = view->roots();
+        ARIADNE_TESTING_REQUIRE(roots.size() == 2u);
+        ARIADNE_TESTING_PROVE(roots[0u] != roots[1u]);
+        ARIADNE_TESTING_PROVE(view->semantics() == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(view->predecessors(roots[0u]).empty() && view->predecessors(roots[1u]).empty());
+        const auto foreign = GenealogyCheckpointId{1u, roots[0u].native};
+        ARIADNE_TESTING_PROVE(!view->contains(foreign));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(view->checkpoint(foreign));
+        const auto empty = OrbitHistoryHandle::take(ForestRun{}).genealogy();
+        ARIADNE_TESTING_REQUIRE(empty.has_value());
+        ARIADNE_TESTING_PROVE(empty->roots().empty());
+        ARIADNE_TESTING_PROVE(!OrbitHistoryHandle::take(7).genealogy().has_value());
+        auto tree = std::make_shared<History>();
+        tree->create_root(seed(9), EvolutionTrajectoryMetadata{});
+        auto shared = std::make_shared<const SharedRun>(SharedRun{Semantics::LOWER, tree});
+        const auto shared_view = OrbitHistoryHandle::share(shared).genealogy();
+        ARIADNE_TESTING_REQUIRE(shared_view.has_value());
+        tree.reset();
+        shared.reset();
+        ARIADNE_TESTING_PROVE(shared_view->semantics() == Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(shared_view->roots().size(), 1u);
+        ARIADNE_TESTING_PROVE(!shared_view->contains(roots[0u]));
+    }
+};
+
+int main(int argc, char* argv[]) {
+    ARIADNE_TESTING_SUITE("test_orbit_history");
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_branching_and_replacement);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_independent_roots_and_shared_lifetime);
+    return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
+}

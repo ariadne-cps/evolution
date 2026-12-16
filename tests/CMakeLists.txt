@@ -9,6 +9,7 @@ set(UNIT_TESTS
     test_constant_parameter_auxiliaries
     test_evolver_paradigms
     test_orbit_collections
+    test_orbit_history
     test_scalings
     test_hybrid_time
     test_global_time

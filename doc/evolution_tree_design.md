@@ -1051,3 +1051,40 @@ dependencies rather than relying on the umbrella header. No ownership,
 projection, numerical or scheduling behaviour changes. The initial ownership
 integration remains subject to successful compilation and regression tests;
 uniform traversal and benchmarking are not yet completed.
+
+## Uniform structural genealogy traversal
+
+OrbitHistoryHandle::genealogy() exposes an optional owning
+EvolutionGenealogyView, independently of the concrete evolver and of the
+lazy Orbit projection. A detached Orbit or an unsupported custom run has no
+view; an actual empty sampled forest has a present view with no roots.
+The adapter accepts the common value-owned history, shared const history
+and independent forest without copying numerical checkpoints or results.
+Native tree identities are qualified by the physical root index; identities
+are process-local and checked against the owning tree. The view retains the
+run even after the Orbit and handle are destroyed.
+
+The first contract exposes semantics, temporal domain, roots, checkpoint
+status and exact directed provenance. Ordinary same-trajectory and child
+derivations retain their successor ordinal. Replacement seeds expose every
+recorded recombination source, not a fabricated edge from the structural
+parent; later entries in a replacement trajectory have their own ordinary
+origins. Retired and pending entries remain visible. Traversal order is
+structural rather than physical time, publication order or topological
+order. A committed result is not necessarily a successful physical
+continuation or a horizon terminal. No edge is a certificate.
+
+The view stores a small dispatch record per physical tree and builds
+transient structural descriptions only on inspection. visit_checkpoints()
+and visit_edges() traverse the native storage; successors() scans its
+owning tree to discover incoming references, including recombinations.
+Repeated successor queries may be expensive; use whole-graph edge
+traversal to construct a consumer-side index if needed. No persistent
+reverse index or numerical projection is introduced. Common numerical
+payload/temporal observation contracts, benchmark-driven optimization,
+default selection, Python and certificate semantics remain subsequent work.
+
+A standalone regression exercises continuation, branching, multiple-source
+replacement, retirement, pending work, foreign identities, empty/independent
+roots and view lifetime. No numerical scheduling or Orbit projection
+behaviour changes. Full build and regressions are to be verified by CI.

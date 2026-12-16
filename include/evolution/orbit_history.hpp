@@ -36,6 +36,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "evolution/evolution_genealogy.hpp"
+
 namespace Ariadne {
 
 /** @brief Owning, type-erased access to a concrete, immutable genealogy run.
@@ -53,10 +55,7 @@ class OrbitHistoryHandle {
         static_assert(!std::is_lvalue_reference_v<Run> && !std::is_const_v<std::remove_reference_t<Run>>,
                       "Transfer an owned, non-const evolution run");
         using T = std::remove_cvref_t<Run>;
-        OrbitHistoryHandle result;
-        result._type = std::type_index(typeid(T));
-        result._run = std::make_shared<const T>(std::forward<Run>(run));
-        return result;
+        return share(std::make_shared<const T>(std::forward<Run>(run)));
     }
 
     /** @brief Share an already immutable, completed native run without copying it. */
@@ -66,6 +65,9 @@ class OrbitHistoryHandle {
         if (run) {
             result._type = std::type_index(typeid(Run));
             result._run = std::move(run);
+            result._view = [](const std::shared_ptr<const void>& owner) {
+                return EvolutionGenealogyView::from_run(std::static_pointer_cast<const Run>(owner));
+            };
         }
         return result;
     }
@@ -83,7 +85,13 @@ class OrbitHistoryHandle {
         return std::static_pointer_cast<const Run>(_run);
     }
 
+    /** @brief Obtain a uniform structural view, without materializing Orbit collections. */
+    std::optional<EvolutionGenealogyView> genealogy() const {
+        return _run && _view ? _view(_run) : std::nullopt;
+    }
+
   private:
+    std::optional<EvolutionGenealogyView> (*_view)(const std::shared_ptr<const void>&) = nullptr;
     std::type_index _type{typeid(void)};
     std::shared_ptr<const void> _run;
 };

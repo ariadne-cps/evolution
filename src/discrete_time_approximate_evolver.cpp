@@ -182,6 +182,11 @@ auto DiscreteTimeEvolver<ApproximateTag>::_advance(
 
 auto DiscreteTimeEvolver<ApproximateTag>::orbit(
     const InitialType& initial, const TerminationType& stop) const -> OrbitType {
+    return evolution_history(initial, stop).into_orbit();
+}
+
+auto DiscreteTimeEvolver<ApproximateTag>::orbit_flat(
+    const InitialType& initial, const TerminationType& stop) const -> OrbitType {
     auto prepared = _prepare_initial(initial, stop);
     InitialType canonical;
     for (const auto& checkpoint: prepared)

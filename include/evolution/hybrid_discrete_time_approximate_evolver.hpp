@@ -236,6 +236,8 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
 
     OrbitType orbit(const InitialType&, const TerminationType&) const;
     OrbitType orbit(const InitialListType&, const TerminationType&) const;
+    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
+    OrbitType orbit_flat(const InitialListType&, const TerminationType&) const;
     OrbitType orbit(const UpperBoxType&, DiscreteLocation, const TerminationType&) const;
 
   private:

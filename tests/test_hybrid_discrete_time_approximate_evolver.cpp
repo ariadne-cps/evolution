@@ -118,7 +118,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         RecordedFrontierSampling policy;
         Evolver evolver(system, policy);
         const Evolver::InitialListType initial(2u, point(source, 1.0));
-        const auto flat = evolver.orbit(initial, Integer(2));
+        const auto flat = evolver.orbit_flat(initial, Integer(2));
         const auto calls = *policy.calls;
         policy.calls->clear();
         const auto run = evolver.evolution_history(initial, Integer(2));
@@ -137,7 +137,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_PROVE(!flat.has_history());
         ARIADNE_TESTING_PROVE(!projected.has_history());
         policy.calls->clear();
-        auto retained = evolver.evolution_history(initial, Integer(2)).into_orbit();
+        auto retained = evolver.orbit(initial, Integer(2));
         ARIADNE_TESTING_PROVE(retained.has_history());
         ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::DISCRETE);

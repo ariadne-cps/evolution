@@ -69,7 +69,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         DiscreteTimeEvolver<ValidatedTag> evolver(map);
         const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
         const auto check_projection = [&](const DiscreteEvolutionRun& run, const Integer& horizon, Semantics semantics) {
-            const auto flat = evolver.orbit(initial, horizon, semantics);
+            const auto flat = evolver.orbit_flat(initial, horizon, semantics);
             const auto projected = run.project_orbit();
             ARIADNE_TESTING_PROVE(projected.semantics() == semantics);
             ARIADNE_TESTING_PROVE(projected.time_domain_type() == TimeDomainType::DISCRETE);
@@ -103,7 +103,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 
         // A retained result owns its history; a conventional projection does not.
         ARIADNE_TESTING_PROVE(!linear.project_orbit().has_history());
-        auto owned = evolver.evolution_history(initial, Integer(2), Semantics::UPPER).into_orbit();
+        auto owned = evolver.orbit(initial, Integer(2), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(owned.has_history());
         const auto handle = owned.history();
         const auto native = handle.get<DiscreteEvolutionRun>();
@@ -149,7 +149,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         owned_text << owned;
         reference_text << linear.project_orbit();
         ARIADNE_TESTING_EXPECT_EQUAL(owned_text.str(), reference_text.str());
-        owned = evolver.orbit(initial, Integer(0), Semantics::UPPER);
+        owned = evolver.orbit_flat(initial, Integer(0), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(!owned.has_history());
         ARIADNE_TESTING_EXPECT_EQUAL(native->history.object(native_root).entries.size(), 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(copy.final().size(), 1u);

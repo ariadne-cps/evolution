@@ -71,7 +71,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
                 }
             }
             ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
-            const auto flat = evolver.orbit(initial, Integer(2), semantics);
+            const auto flat = evolver.orbit_flat(initial, Integer(2), semantics);
             const auto projected = run.project_orbit();
             std::ostringstream flat_text, projected_text;
             flat_text << flat;
@@ -100,7 +100,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             ARIADNE_TESTING_PROVE(path[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
         }
         std::ostringstream flat_text, projected_text;
-        flat_text << evolver.orbit(wide, Integer(1), Semantics::UPPER);
+        flat_text << evolver.orbit_flat(wide, Integer(1), Semantics::UPPER);
         projected_text << split.project_orbit();
         ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
     }
@@ -206,6 +206,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         // The public validated interface must retain its own UPPER orbit.
         const DiscreteTimeInclusionEvolver::Interface& generic = evolver;
         const auto interface_result = generic.orbit(initial, Integer(1), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(interface_result.has_history());
         ARIADNE_TESTING_EXPECT_EQUAL(interface_result.final().size(), 1u);
     }
 

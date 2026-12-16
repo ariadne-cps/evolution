@@ -244,6 +244,12 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridRealPoint& i
 auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximatePointType& init_pt,
                                                         const TerminationType& termination) const
     -> Orbit<HybridApproximatePointType> {
+    return evolution_history(init_pt, termination).into_single_orbit();
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::orbit_flat(const HybridApproximatePointType& init_pt,
+                                                        const TerminationType& termination) const
+    -> Orbit<HybridApproximatePointType> {
     return _simulate_single(init_pt, termination, nullptr).value();
 }
 
@@ -395,6 +401,12 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridUpperBox& in
 }
 
 auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateListPointType& init_list,
+                                                        const TerminationType& termination) const
+    -> Orbit<HybridApproximateListPointType> {
+    return evolution_history(init_list, termination).into_orbit();
+}
+
+auto HybridContinuousTimeEvolver<ApproximateTag>::orbit_flat(const HybridApproximateListPointType& init_list,
                                                         const TerminationType& termination) const
     -> Orbit<HybridApproximateListPointType> {
     return _simulate_list(init_list, termination, nullptr).value();

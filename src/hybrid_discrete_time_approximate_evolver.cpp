@@ -255,6 +255,11 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::_advance(
 
 auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
     const InitialListType& initial, const TerminationType& horizon) const -> OrbitType {
+    return evolution_history(initial, horizon).into_orbit();
+}
+
+auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit_flat(
+    const InitialListType& initial, const TerminationType& horizon) const -> OrbitType {
     auto prepared = _prepare_initial(initial, horizon);
     std::vector<Frontier> pending;
     for (SizeType i = 0u; i != prepared.size(); ++i) {

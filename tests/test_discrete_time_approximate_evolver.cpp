@@ -114,7 +114,7 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
         const Evolver::InitialType initial{point, point};
         const auto expected_calls = std::vector<RecordingInputSampling::Call>{
             {0u, 0u}, {1u, 0u}, {0u, 1u}, {0u, 2u}, {1u, 1u}, {1u, 2u}};
-        auto flat = evolver.orbit(initial, Integer(2));
+        auto flat = evolver.orbit_flat(initial, Integer(2));
         ARIADNE_TESTING_REQUIRE(policy.calls->size() == expected_calls.size());
         for (SizeType i = 0u; i != expected_calls.size(); ++i) {
             ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).first, expected_calls[i].first);
@@ -137,7 +137,7 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!flat.has_history());
         ARIADNE_TESTING_PROVE(!projected.has_history());
         policy.calls->clear();
-        auto retained = evolver.evolution_history(initial, Integer(2)).into_orbit();
+        auto retained = evolver.orbit(initial, Integer(2));
         ARIADNE_TESTING_PROVE(retained.has_history());
         ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::DISCRETE);

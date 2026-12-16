@@ -163,7 +163,7 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         expect_endpoint(single.curves()[0], 0.5, 0.5, 2.0, 4.5);
         expect_endpoint(single.curves()[1], 0.5, 0.0, 2.0, 4.0);
         ARIADNE_TESTING_PROVE(!single.has_history());
-        auto retained = evolver.evolution_history(point(), stop).into_single_orbit();
+        auto retained = evolver.orbit(point(), stop);
         ARIADNE_TESTING_PROVE(retained.has_history());
         ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(retained.time_domain_type() == TimeDomainType::CONTINUOUS);
@@ -192,14 +192,14 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         expect_endpoint(copy.curves()[0], 0.5, 0.5, 2.0, 4.5);
         expect_endpoint(copy.curves()[1], 0.5, 0.0, 2.0, 4.0);
         ARIADNE_TESTING_EXPECT_EXCEPTION(retained.insert(HybridTime(0.75_x, 1), point()));
-        retained = evolver.orbit(point(), stop);
+        retained = evolver.orbit_flat(point(), stop);
         ARIADNE_TESTING_PROVE(!retained.has_history());
         ARIADNE_TESTING_EXPECT_EQUAL(copy.size(), 2u);
 
         const auto multiple = evolver.evolution_history(PointList{point(), point()}, HybridTime(0.875_x, 3));
         ARIADNE_TESTING_REQUIRE(multiple.forest.roots.size() == 2u);
         auto projected = multiple.project_orbit();
-        auto flat = evolver.orbit(PointList{point(), point()}, HybridTime(0.875_x, 3));
+        auto flat = evolver.orbit_flat(PointList{point(), point()}, HybridTime(0.875_x, 3));
         for (SizeType i = 0u; i != 2u; ++i) {
             const auto& path = multiple.forest.roots[i];
             const auto& last_id = path.publication_order.back();
@@ -213,7 +213,7 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
             ARIADNE_TESTING_REQUIRE(prev.result.has_value() && prev.result->numerical_duration.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(prev.result->numerical_duration->get_d(), 0.125);
         }
-        auto retained_list = evolver.evolution_history(PointList{point(), point()}, HybridTime(0.875_x, 3)).into_orbit();
+        auto retained_list = evolver.orbit(PointList{point(), point()}, HybridTime(0.875_x, 3));
         ARIADNE_TESTING_PROVE(retained_list.has_history());
         const auto native_list = retained_list.history().get<Evolver::EvolutionRun>();
         ARIADNE_TESTING_REQUIRE(native_list != nullptr);

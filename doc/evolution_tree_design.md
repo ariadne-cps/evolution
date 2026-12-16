@@ -1488,3 +1488,65 @@ The harness is the first step of phase 3, not measured evidence for
 adopting Tree. Build and verify each case and collect actual data before
 drawing performance conclusions; the broader family matrix and
 decision on defaults remain open.
+
+## Flat/Tree performance decision and default migration
+
+The user-provided UPPER benchmark runs on the initial validated matrix
+support migration on computational-time grounds. Representative median
+Tree-native generation differences relative to Flat, in percent:
+
+| Scenario | Tree-native overhead |
+| --- | ---: |
+| Ordinary equation, discrete 1024 ticks | -3.87 |
+| Ordinary inclusion, discrete 256 ticks | +10.48 |
+| Ordinary equation, continuous 1024 steps | +6.34 |
+| Ordinary inclusion, continuous | +1.08 |
+| Hybrid continuous urgent | -2.07 |
+| Hybrid continuous permissive | -2.22 |
+| Discrete equation, 16 split terminal pieces | +0.65 |
+| Continuous equation, 16 split terminal pieces | +3.75 |
+
+These are descriptive medians of the supplied experiments, not statistical
+speedup claims or evidence of full numerical equivalence. The 1024-tick
+discrete inclusion comparison was interrupted; its parameter dimension
+grows with fresh independent inputs, a separate numerical scaling issue.
+The lazy projection remains substantially more costly than counting native
+outputs, but neither operation measures STL monitoring. Memory overhead
+is expected because the native history retains more information than
+Flat; monitor anomalous duplication rather than require a memory saving.
+Computation time is the principal performance criterion.
+
+The architectural objective applies equally to APPROXIMATE and VALIDATED.
+Quantification over sampled paths is necessary even without validated
+coverage or witness certificates. It is not a proof over all physical
+trajectories. A shared genealogical representation and traversal are
+required, while numerical conclusions depend on the paradigm.
+
+Make the existing retained execution path the default public orbit()
+for ordinary discrete equations/inclusions, ordinary continuous
+equations/inclusions, sampled ordinary discrete/continuous, and sampled
+hybrid discrete/continuous (single-point and list forms). All delegating
+initial-set overloads continue through the public entry point.
+Validated hybrid discrete already retains its native genealogy; validated
+hybrid continuous now defaults to Tree with parent admission and no
+recombination. No change to splitting policy, numerical method, event
+selection, or input sampling is intended.
+
+Preserve the independent previous implementations as explicit orbit_flat()
+reference calls for the ordinary and sampled kernels; the hybrid
+validated continuous Flat factory remains explicitly selectable. These
+are temporary migration baselines, not alternate default representations.
+The benchmark and regression comparisons explicitly select them. Tests
+exercise public retained Orbit generation, immutable history ownership,
+and the existing detached reference comparisons. The public Orbit
+collection accessors remain lazy compatibility projections; attempts to
+mutate a retained Orbit remain rejected by the existing ownership contract.
+A caller needing a mutable detached Orbit must explicitly obtain a
+projection. The protected legacy discrete _evolution hook is now invoked
+only by the reference path; retained evolution uses the existing local
+step contract.
+
+Do not remove the independent Flat execution paths until this migration
+passes CI and downstream compatibility is assessed. No Python binding
+or Reasoning changes yet. This is a default-selection step toward the
+single native representation, not a claim that the migration is finished.

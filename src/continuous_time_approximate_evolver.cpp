@@ -147,6 +147,10 @@ auto ContinuousTimeEvolver<ApproximateTag>::orbit(UpperBoxType& initial_box, con
 }
 
 auto ContinuousTimeEvolver<ApproximateTag>::orbit(const ApproximateListPointType& initial_points, const TerminationType& termination) const -> OrbitType {
+    return evolution_history(initial_points, termination).into_orbit();
+}
+
+auto ContinuousTimeEvolver<ApproximateTag>::orbit_flat(const ApproximateListPointType& initial_points, const TerminationType& termination) const -> OrbitType {
     LOGGING_SCOPE_CREATE;
 
     LOGGING_PRINTLN("Simulating from " << initial_points.size() << " initial points")

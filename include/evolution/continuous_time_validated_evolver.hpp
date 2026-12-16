@@ -259,6 +259,8 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! \name Evolution using abstract sets.
     //! \brief Compute an approximation to the orbit set using upper semantics.
     OrbitType orbit(const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const;
+    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
+    OrbitType orbit_flat(const EnclosureType&, const TimeType&, Semantics) const;
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(const RealVariablesBox& initial_set, const TimeType& time, Semantics semantics) const;
     /** @brief Perform the specified evolution operation. */

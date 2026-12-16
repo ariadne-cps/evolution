@@ -84,7 +84,7 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
         ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::CONTINUOUS);
         ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == 2u);
-        auto flat = evolver.orbit(Points{start, reordered}, Real(0.625_x));
+        auto flat = evolver.orbit_flat(Points{start, reordered}, Real(0.625_x));
         auto projected = run.project_orbit();
         ARIADNE_TESTING_REQUIRE(projected.curves().size() == 2u);
         for (SizeType i = 0u; i != run.forest.roots.size(); ++i) {
@@ -132,7 +132,7 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
             }
         }
         using NativeRun = ContinuousTimeEvolver<ApproximateTag>::EvolutionRun;
-        auto retained = evolver.evolution_history(Points{start, reordered}, Real(0.625_x)).into_orbit();
+        auto retained = evolver.orbit(Points{start, reordered}, Real(0.625_x));
         ARIADNE_TESTING_PROVE(!flat.has_history());
         ARIADNE_TESTING_PROVE(!projected.has_history());
         ARIADNE_TESTING_PROVE(retained.has_history());

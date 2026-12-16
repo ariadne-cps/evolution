@@ -368,8 +368,8 @@ void ordinary_case(Evolver& evolver, const Horizon& horizon, Semantics semantics
     const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
     evolver.configuration().set_enable_subdivisions(options.split);
     run_case(options, warmups,
-        [&] { return evolver.orbit(initial, horizon, semantics); },
-        [&] { return evolver.evolution_history(initial, horizon, semantics).into_orbit(); });
+        [&] { return evolver.orbit_flat(initial, horizon, semantics); },
+        [&] { return evolver.orbit(initial, horizon, semantics); });
 }
 
 void continuous_case(ContinuousTimeEvolver<ValidatedTag>& evolver, Semantics semantics,

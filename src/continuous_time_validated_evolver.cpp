@@ -201,6 +201,10 @@ auto ContinuousTimeEvolver<ValidatedTag>::_prepare_initial(const EnclosureType& 
 }
 
 auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const -> Orbit<EnclosureType> {
+    return evolution_history(initial_set, time, semantics).into_orbit();
+}
+
+auto ContinuousTimeEvolver<ValidatedTag>::orbit_flat(const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const -> Orbit<EnclosureType> {
     LOGGING_SCOPE_CREATE
     const auto initial = _prepare_initial(initial_set, semantics);
     auto result = std::make_shared<SynchronisedOrbit>(initial, semantics);

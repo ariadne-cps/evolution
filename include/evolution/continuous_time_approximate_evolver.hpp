@@ -167,6 +167,8 @@ class ContinuousTimeEvolver<ApproximateTag>
     OrbitType orbit(const RealExpressionBoundedConstraintSet& initial_set, const TerminationType& termination) const;
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(const ApproximateListPointType& initial_list, const TerminationType& termination) const override;
+    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
+    OrbitType orbit_flat(const ApproximateListPointType&, const TerminationType&) const;
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(UpperBoxType& initial_box, const TerminationType& termination) const;
 

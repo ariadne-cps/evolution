@@ -104,6 +104,8 @@ class DiscreteTimeEvolver<ValidatedTag>
     //! \name Evolution using abstract sets.
     //! \brief Compute an approximation to the orbit set using upper semantics.
     Orbit<EnclosureType> orbit(const EnclosureType& initial_set, const TerminationType& termination, Semantics semantics) const;
+    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
+    Orbit<EnclosureType> orbit_flat(const EnclosureType&, const TerminationType&, Semantics) const;
     /** @brief Compute or update evolution information. */
     Orbit<EnclosureType> orbit(const RealExpressionBoundedConstraintSet& initial_set, const TerminationType& termination, Semantics semantics) const;
 

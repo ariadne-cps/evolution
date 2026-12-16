@@ -106,7 +106,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[1u].work.first, Dyadic(0.125_x));
             }
             const auto projected = upper.project_orbit();
-            const auto flat = evolver.orbit(initial, Real(0.125_x), Semantics::UPPER);
+            const auto flat = evolver.orbit_flat(initial, Real(0.125_x), Semantics::UPPER);
             ARIADNE_TESTING_EXPECT_EQUAL(projected.reach().size(), flat.reach().size());
             ARIADNE_TESTING_EXPECT_EQUAL(projected.final().size(), 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_box(projected.final().bounding_box().euclidean_set()),
@@ -121,7 +121,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(lower_entries[0u].result->kind == Evolver::StepKind::LOWER_SIZE_LIMIT);
         ARIADNE_TESTING_PROVE(lower.project_orbit().final().empty());
 
-        const auto retained = evolver.evolution_history(initial, Real(0.125_x), Semantics::UPPER).into_orbit();
+        const auto retained = evolver.orbit(initial, Real(0.125_x), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(retained.has_history());
         const auto native = retained.history().get<Evolver::EvolutionRun>();
         ARIADNE_TESTING_REQUIRE(native != nullptr);
@@ -230,7 +230,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         for (bool enabled: {true, false, true}) {
             integrator.proposals->clear();
             evolver.configuration().set_enable_adaptive_step_proposal(enabled);
-            const auto result = evolver.orbit(RealVariablesBox({x == 0}), Real(0.75_x), Semantics::UPPER);
+            const auto result = evolver.orbit_flat(evolver.enclosure(ExactBoxType({{0, 0}})), Real(0.75_x), Semantics::UPPER);
             ARIADNE_TESTING_EXPECT_EQUAL(result.reach().size(), 6u);
             ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == 6u);
             ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(0), StepSizeType(0.5_x));

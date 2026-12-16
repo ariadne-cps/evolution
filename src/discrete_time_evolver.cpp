@@ -87,6 +87,14 @@ Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
         orbit(const EnclosureType& initial_set,
               const TerminationType& termination,
               Semantics semantics) const {
+    return evolution_history(initial_set, termination, semantics).into_orbit();
+}
+
+Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
+    DiscreteTimeEvolver<ValidatedTag>::
+        orbit_flat(const EnclosureType& initial_set,
+              const TerminationType& termination,
+              Semantics semantics) const {
     const auto prepared = _prepare_initial(initial_set, semantics);
     Orbit<EnclosureType> orbit(prepared, this->time_domain_type(), semantics);
     EnclosureListType final, reachable, intermediate;

@@ -329,6 +329,7 @@ Void TestHybridEvolver::test_default_timing_and_policies() {
     }),
                        ExactBoxType({{-0.25_x, 0.25_x}, {-ExactDouble(0.01), ExactDouble(0.01)}}));
     auto fixed_orbit = fixed.orbit(box, HybridTime(0.25_x, 3), Semantics::UPPER);
+    ARIADNE_TESTING_PROVE(fixed_orbit.has_history());
     expect_final(fixed_orbit, ExactBoxType({
                                   {-ExactDouble(0.01), ExactDouble(0.51)},
                                   {-ExactDouble(0.02), ExactDouble(0.02)}

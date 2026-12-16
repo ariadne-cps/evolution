@@ -38,6 +38,7 @@
 #include "evolution/hybrid_continuous_time_validated_evolver.hpp"
 #include "evolution/hybrid_expression_set.hpp"
 #include "evolution/hybrid_time.hpp"
+#include "evolution/hybrid_evolution_tree.hpp"
 #include "evolution/orbit.hpp"
 #include "evolution_time.hpp"
 #include "function/function.hpp"
@@ -317,7 +318,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_create(
     this->_sys_ptr = std::shared_ptr<SystemType>(system.clone());
     this->_function_factory_ptr = factory.managed_pointer();
     this->_solver_ptr = std::shared_ptr<EquationSolverInterface>(new IntervalNewtonSolver(1e-8, 12));
-    this->_backend_factory_ptr = std::make_shared<FlatHybridEvolutionBackendFactory>();
+    this->_backend_factory_ptr = std::make_shared<TreeHybridEvolutionBackendFactory>();
     this->ALLOW_CREEP = true;
     this->ALLOW_UNWIND = false;
 }

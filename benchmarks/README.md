@@ -475,3 +475,11 @@ The executable rejects an unsupported mode and a run without a final
 contribution; it does not report failed scenarios as successful.
 No performance result or default switch follows from adding this
 benchmark. Keep benchmark runs separate from CTest.
+
+### Migration baseline
+
+Default ordinary Orbit generation now retains the genealogy. The benchmark
+explicitly selects orbit_flat() for ordinary Flat reference generation,
+and uses orbit() for the retained path. Hybrid continuous comparison
+continues to explicitly select both factories. Keep this independent
+baseline until the default migration has passed regression testing.

@@ -9,3 +9,8 @@ add_executable(benchmark_recombination benchmark_recombination.cpp)
 target_link_libraries(benchmark_recombination PRIVATE
     ariadne-evolution evolution ariadne-benchmarking)
 add_dependencies(benchmarks benchmark_recombination)
+
+add_executable(benchmark_spre22 benchmark_spre22.cpp)
+target_link_libraries(benchmark_spre22 PRIVATE
+    ariadne-evolution evolution ariadne-benchmarking)
+add_dependencies(benchmarks benchmark_spre22)

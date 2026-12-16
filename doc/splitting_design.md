@@ -3,7 +3,7 @@
 - Repository: `ariadne-cps/evolution`
 - Working branch: `splitting`
 - Baseline: `2951ce8a41d7aaa3f371dd2a4f954d40380b8207` (main)
-- Status: S0 audit in progress; production refactoring and benchmark execution not started.
+- Status: S0 audit and reference benchmark implementation in progress; production refactoring and benchmark execution not started.
 - Last update: 2026-12-16
 - Canonical path: `doc/splitting_design.md`
 
@@ -91,7 +91,7 @@ The external step is one transaction: produce the swept reach and endpoint repre
 
 ## 6. Incremental implementation plan
 
-S0 is in progress; S1–S7 are pending. Each stage must preserve existing supported numerical and semantic behavior unless an explicitly documented contract change is accepted.
+S0 is in progress; S1–S7 are pending. SPRE22 is the primary end-to-end hybrid reference benchmark; retain its original numerical and safety configuration across the campaign. Each stage must preserve existing supported numerical and semantic behavior unless an explicitly documented contract change is accepted.
 
 | Stage | Deliverable and gate |
 | --- | --- |
@@ -172,3 +172,17 @@ Use the commit subject or parent SHA to identify the entry (the commit cannot co
 - Added `splitting` to the push branch filters of Ubuntu, macOS, Windows, Coverage and Sanitizers. Existing main and pull-request triggers are unchanged. Format is deliberately unchanged, as requested.
 - No production code, tests or dependency gitlinks changed. CI outcomes are not yet available; this commit enables qualification of subsequent branch commits.
 - Next: introduce the read-only patch-list interface for the single-patch representation and verify it using the functional workflows.
+
+### 2026-12-16 — S0: port ARCH SPRE22 as reference benchmark
+
+- Parent: f35b043368132ea0bdda6b0caa154224048e279e.
+- Maintainer requested SPRE as the campaign reference. Inspected ARCH main 0b6fcf333ef4018bbca0092dea8e3a6abe0263f1, suite/nln/SPRE22.hpp. Its input is one initial box; UPPER numerical splitting produces independent checkpoints, followed by periodic proximity-based frontier recombination. Preserve its model, initial bounds, guards, resets, invariants, safety predicates, integrator settings and full 200/3 horizon.
+- Added benchmarks/benchmark_spre22.cpp, standalone CMake target and reproducible commands in benchmarks/README.md. No dependency on ARCH, Reasoning or plotting. Default backend/policies match ARCH; optional no-recombination control uses the same tree and admission with only grouping disabled. Timing separates orbit creation, lazy projection, safety and genealogy, with CSV per measured run. Optional safety and recombination gates prevent vacuous reference runs. Existing genealogy is only diagnostic; add direct internal split/merge and composition/integration counters when the new representation is introduced.
+- No production code, existing tests, workflows, dependency gitlinks or other repositories changed. Static comparison against ARCH and current Evolution APIs performed; compilation, smoke run and full benchmark timings are not yet verified. Branch CI builds the benchmark target but does not execute it.
+- Next: qualify build, run smoke and full multithreaded reference (optional short-horizon control), retain CSV with build/hardware/concurrency metadata, then implement the patch-list interface. Full-horizon SPRE with recombination enabled and multithreading is the required comparison. No-recombination is only an optional bounded-horizon diagnostic. Default to hardware concurrency in the executable and use the same worker count for controlled comparisons. Check that the full reference actually performs recombination and certifies the original safety predicates; report any incomplete/failed runs rather than changing tolerances or model.
+
+#### Empirical reference and timing boundary
+
+- Maintainer-reported original ARCH SPRE22 run: 136 s with recombination enabled and maximum concurrency (24 threads), including property verification. Plotting is outside the ARCH timer. This is a preliminary external observation, not an execution of the new benchmark; build details and per-phase measurements have not been independently recorded.
+- Preserve the original property checks. The new primary metric is `verification_total_ns`, covering orbit computation, lazy projection and safety checking, excluding genealogy diagnostics and plotting. Retain separate phase timings to attribute performance changes. Establish the exact new-executable baseline before claiming speedups against 136 s.
+- Enable maximum hardware concurrency by default. Keep recombination enabled in the full-horizon baseline and subsequent comparisons; no full run without recombination is required.

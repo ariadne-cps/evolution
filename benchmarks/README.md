@@ -382,3 +382,23 @@ Projection containment and guard-width metrics in the benchmark are
 unsound recombination, nor do positive projection checks independently
 establish whole constrained-set inclusion. The proof instead relies on
 validated model arithmetic and feasible-point-preserving contractors.
+
+## SPRE22 splitting/recombination reference
+
+Model and safety predicates from [ARCH SPRE22](https://github.com/ariadne-cps/arch/blob/0b6fcf333ef4018bbca0092dea8e3a6abe0263f1/suite/nln/SPRE22.hpp), with no dependency on ARCH or Reasoning and no plotting. The source supplies a single initial box (x in [-925,-875], y in [-425,-375], vx/vy in [0,5]); the existing UPPER evolver performs numerical subdivisions. The full run retains approaching, rendezvous and aborting dynamics, urgent x >= -100 transition, permissive timeout at t >= 120, invariants t <= 150, horizon 200 and event limit 3.
+
+```sh
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DBUILD_PYTHON_BINDINGS=OFF
+cmake --build build-release --parallel --target benchmark_spre22
+# Short build/run smoke check; not the reference measurement.
+./build-release/benchmarks/benchmark_spre22 --duration 1 --concurrency max --samples 1 --warmups 0 --csv spre-smoke.csv
+# Original ARCH settings, with an explicit non-vacuous recombination and safety gate.
+./build-release/benchmarks/benchmark_spre22 --concurrency max --samples 1 --warmups 0 --recombine 1 --require-safe 1 --require-recombination 1 --csv spre-recombine.csv
+# Optional short-horizon diagnostic pair, not a full-reference requirement.
+./build-release/benchmarks/benchmark_spre22 --duration 10 --concurrency max --samples 1 --warmups 0 --recombine 1 --csv spre-short-recombine.csv
+./build-release/benchmarks/benchmark_spre22 --duration 10 --concurrency max --samples 1 --warmups 0 --recombine 0 --csv spre-short-independent.csv
+```
+
+SPRE defaults to maximum hardware concurrency (the generic threading CLI defaults to zero). Use --concurrency max or a fixed positive worker count. Full-horizon SPRE with recombination enabled is the primary before/after comparison. No-recombination is an optional bounded-horizon diagnostic only; a full run is not required. Use identical hardware, build/compiler, worker count, duration and event limit across revisions. Repeat samples as resources permit. All output paths are overwritten. Default settings match ARCH: graded Taylor series, error 8e-5, symbolic remainder 32, QR preconditioning 8e-5, dynamic directional continuation disabled, max step 1, radius 12, spatial error 1e-2; location admission, proximity distance 12, group cap 512, time distance 12, x/y scaling 12, trigger period 512, reference recombiner context 12. No-recombination mode changes only the grouping policy.
+
+CSV rows are measured samples (warmups excluded). Evolution, lazy orbit projection and safety checking are timed separately. The primary metric is verification_total_ns, measured from the start of orbit computation through completion of the original ARCH property check. Genealogy traversal, reporting and plotting are excluded. The maintainer reported 136 seconds for the original ARCH run with recombination and --concurrency max (24 threads), including property checking; this is a preliminary external reference, not a measured result of this executable. ARCH logging and timing overhead may differ, so establish a fresh baseline with this executable before measuring speedups. Reach counts per location, final and intermediate counts, possible safety violations, checkpoint counts, subdivision and transition edge counts, recombination source edges and replacement checkpoint counts are recorded. Split edges are not split-operation counts, and will not expose future purely internal splitting; add direct numeric counters during S2. Counts and absence of detected safety violations are diagnostics, not proofs of complete coverage or equality between runs. The safety checks use the ARCH predicates: rendezvous cone and velocity bound, and disjointness of at least one abort coordinate from [-1,1]. Optional gates return exit status 2 after writing measurements if a measured run fails certification or records no recombination as requested; unexpected errors return 1. No-recombination mode also rejects any recorded replacement. Benchmark is built by Release CI but not executed by CTest.

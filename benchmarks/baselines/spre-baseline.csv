@@ -1,0 +1,2 @@
+sample,recombine,duration,events,concurrency,evolution_ns,projection_ns,safety_ns,verification_total_ns,genealogy_ns,reach,intermediate,final,approaching_reach,rendezvous_reach,aborting_reach,possible_violations,checkpoints,committed,retired,pending,split_edges,transition_edges,recombination_sources,recombinations
+1,1,200,3,24,121145755125,792046375,13994759292,135932560875,13499250,43527,43435,60,10768,26793,5966,0,63708,44058,19650,0,66,19666,19650,42

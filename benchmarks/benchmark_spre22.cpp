@@ -277,7 +277,7 @@ void configure(HybridContinuousTimeEvolver<ValidatedTag>& evolver, bool recombin
 }
 
 struct Measurement {
-    double evolution_ns = 0.0, projection_ns = 0.0, safety_ns = 0.0, verification_total_ns = 0.0, genealogy_ns = 0.0;
+    double evolution_ms = 0.0, projection_ms = 0.0, safety_ms = 0.0, verification_total_ms = 0.0, genealogy_ms = 0.0;
     SizeType reach = 0u, intermediate = 0u, final = 0u;
     SizeType approaching = 0u, rendezvous = 0u, aborting = 0u;
     SizeType possible_violations = 0u;
@@ -296,16 +296,16 @@ Measurement measure(const HybridContinuousTimeEvolver<ValidatedTag>& evolver,
     m.intermediate = orbit.intermediate().size();
     m.final = orbit.final().size();
     const auto projected = Bench::Clock::now();
-    m.evolution_ns = Bench::elapsed_ns(start, evolved);
-    m.projection_ns = Bench::elapsed_ns(evolved, projected);
+    m.evolution_ms = Bench::elapsed_ns(start, evolved) / 1e6;
+    m.projection_ms = Bench::elapsed_ns(evolved, projected) / 1e6;
     if (m.reach == 0u || m.final == 0u)
         throw std::runtime_error("SPRE produced an empty reach or final collection");
 
     const auto safety_start = Bench::Clock::now();
     m.possible_violations = check_space_rendezvous_properties(orbit, safe_set);
     const auto checked = Bench::Clock::now();
-    m.safety_ns = Bench::elapsed_ns(safety_start, checked);
-    m.verification_total_ns = Bench::elapsed_ns(start, checked);
+    m.safety_ms = Bench::elapsed_ns(safety_start, checked) / 1e6;
+    m.verification_total_ms = Bench::elapsed_ns(start, checked) / 1e6;
 
     const StringVariable spacecraft("spacecraft");
     const DiscreteLocation approaching(spacecraft | "approaching");
@@ -341,7 +341,7 @@ Measurement measure(const HybridContinuousTimeEvolver<ValidatedTag>& evolver,
         }
         if (replacement) ++m.recombinations;
     });
-    m.genealogy_ns = Bench::elapsed_ns(history_start, Bench::Clock::now());
+    m.genealogy_ms = Bench::elapsed_ns(history_start, Bench::Clock::now()) / 1e6;
     if (m.pending != 0u)
         throw std::runtime_error("SPRE genealogy contains pending checkpoints");
     return m;
@@ -375,8 +375,8 @@ int main(int argc, const char* argv[]) {
         std::ofstream csv(options.csv, std::ios::out | std::ios::trunc);
         if (!csv) throw std::runtime_error("Cannot open SPRE CSV output");
         csv << std::setprecision(17);
-        csv << "sample,recombine,duration,events,concurrency,evolution_ns,projection_ns,"
-               "safety_ns,verification_total_ns,genealogy_ns,reach,intermediate,final,approaching_reach,rendezvous_reach,"
+        csv << "sample,recombine,duration,events,concurrency,evolution_ms,projection_ms,"
+               "safety_ms,verification_total_ms,genealogy_ms,reach,intermediate,final,approaching_reach,rendezvous_reach,"
                "aborting_reach,possible_violations,checkpoints,committed,retired,pending,"
                "split_edges,transition_edges,recombination_sources,recombinations\n";
 
@@ -391,11 +391,11 @@ int main(int argc, const char* argv[]) {
             if (!last) throw std::runtime_error("missing SPRE measurement");
             if (round >= cli.warmups()) {
                 const auto& m = *last;
-                durations.add(m.verification_total_ns);
+                durations.add(m.verification_total_ms);
                 csv << round - cli.warmups() + 1u << ',' << options.recombine << ','
                     << options.duration << ',' << options.events << ','
-                    << ThreadManager::instance().concurrency() << ',' << m.evolution_ns << ','
-                    << m.projection_ns << ',' << m.safety_ns << ',' << m.verification_total_ns << ',' << m.genealogy_ns << ','
+                    << ThreadManager::instance().concurrency() << ',' << std::llround(m.evolution_ms) << ','
+                    << std::llround(m.projection_ms) << ',' << std::llround(m.safety_ms) << ',' << std::llround(m.verification_total_ms) << ',' << std::llround(m.genealogy_ms) << ','
                     << m.reach << ',' << m.intermediate << ',' << m.final << ',' << m.approaching << ','
                     << m.rendezvous << ',' << m.aborting << ',' << m.possible_violations << ','
                     << m.checkpoints << ',' << m.committed << ',' << m.retired << ',' << m.pending << ','
@@ -415,7 +415,7 @@ int main(int argc, const char* argv[]) {
         });
         if (completed.size() != options.samples || durations.size() != options.samples)
             throw std::runtime_error("incorrect SPRE sample count");
-        Bench::Report report("SPRE22 evolution and property verification duration (nanoseconds)", cli.summary_fields());
+        Bench::Report report("SPRE22 evolution and property verification duration (milliseconds)", cli.summary_fields());
         report.set_parameter_header("Original ARCH numerical configuration; includes orbit projection and safety verification, excludes genealogy and plotting.");
         report.set_dimension_columns({{"Mode"}, {"Duration"}, {"Events"}, {"Samples"}});
         report.set_table_options(Bench::TableOptions::ruled());

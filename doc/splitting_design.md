@@ -128,7 +128,10 @@ Open questions: measured similarity of sibling step sizes; restriction and compo
 
 ## 9. Development workflow
 
-Work on `splitting`, not main. Before each change, read this journal and inspect the current branch head. Keep commits scoped, with source, targeted tests and journal changes in the same commit. For every activity commit append a dated entry with:
+Work on `splitting`, not main.
+
+**GitHub publication protocol (maintainer's playbook, 2026-12-13).** Snapshot the current branch HEAD and its tree, and record the intended changes. Prepare and verify the new tree against the base; create the commit in a separate call, record its full SHA, then publish in another call with `expected_sha` equal to the parent and `force: false`. Re-read the remote branch, verify its HEAD, tree and scoped diff before declaring publication complete. Persist the full parent, base tree, changed blob SHAs, new tree and commit SHA as checkpoints. After an ambiguous response, inspect the remote state before retrying; resume from the last confirmed object rather than repeating the entire publication. If the branch has advanced unexpectedly, preserve concurrent changes and re-plan from its new HEAD. Report build/test evidence separately from Git publication. For multiple repositories, parallelize independent reads/tree preparation in groups of at most eight, and publish one repository at a time in dependency order. This protocol improves recoverability; it does not guarantee fewer connector interruptions.
+ Before each change, read this journal and inspect the current branch head. Keep commits scoped, with source, targeted tests and journal changes in the same commit. For every activity commit append a dated entry with:
 
 - Purpose, baseline parent and implementation scope.
 - Decisions, invariants and any deviation from the plan.
@@ -184,7 +187,7 @@ Use the commit subject or parent SHA to identify the entry (the commit cannot co
 #### Empirical reference and timing boundary
 
 - Maintainer-reported original ARCH SPRE22 run: 136 s with recombination enabled and maximum concurrency (24 threads), including property verification. Plotting is outside the ARCH timer. This is a preliminary external observation, not an execution of the new benchmark; build details and per-phase measurements have not been independently recorded.
-- Preserve the original property checks. The new primary metric is `verification_total_ns`, covering orbit computation, lazy projection and safety checking, excluding genealogy diagnostics and plotting. Retain separate phase timings to attribute performance changes. Establish the exact new-executable baseline before claiming speedups against 136 s.
+- Preserve the original property checks. The original benchmark primary metric was `verification_total_ns` (now `verification_total_ms`), covering orbit computation, lazy projection and safety checking, excluding genealogy diagnostics and plotting. Retain separate phase timings to attribute performance changes. Establish the exact new-executable baseline before claiming speedups against 136 s.
 - Enable maximum hardware concurrency by default. Keep recombination enabled in the full-horizon baseline and subsequent comparisons; no full run without recombination is required.
 
 ### 2026-12-16 — Fix SPRE22 GCC warning-as-error
@@ -193,3 +196,14 @@ Use the commit subject or parent SHA to identify the entry (the commit cannot co
 - Ubuntu GCC 13 Release build failed at benchmark_spre22.cpp:326 because -Wswitch-default is promoted to an error. The genealogy checkpoint status switch already handled all currently declared enumerators, but lacked an explicit default.
 - Added a default that throws std::logic_error for an unknown checkpoint status, preserving all valid-status counters and failing explicitly for unexpected values. No changes to the numerical model, timing, verification, workflow flags or dependencies.
 - Validation: inspected the switch and confirmed the reported missing default is addressed. Build and runtime verification of this commit remain pending; no local compilation performed.
+
+### 2026-12-16 — Record SPRE baseline and report milliseconds
+
+- Parent: bbfe5a4b15d031df94b518410b4ef37f2afbd960.
+- Maintainer supplied spre-baseline.csv: one full run, duration 200, event limit 3, 24 threads, recombination enabled. Original CSV preserved unchanged in benchmarks/baselines/spre-baseline.csv (nanosecond schema). Total verification 135932560875 ns (135933 ms rounded); evolution 121146 ms, projection 792 ms, safety 13995 ms, genealogy 13 ms (outside the verification total). Zero possible violations, 43527 reach enclosures, 43435 intermediate, 60 final, 66 subdivision edges, 42 recombinations, 19650 recombination source edges, zero pending checkpoints. Exact executable build revision and hardware/compiler details were not supplied; one sample does not establish variance.
+- Changed the SPRE benchmark timing fields and primary report to milliseconds. CSV durations are rounded independently to whole milliseconds; the summary retains unrounded millisecond samples for statistics. Original timing boundaries and property checks are unchanged. Other benchmarks retain their existing formats.
+- No production code, dependency or workflow changes. New unit conversion reviewed statically; compilation of this commit remains pending.
+
+#### Publication strategy
+
+- Adopted the maintainer's GitHub publication playbook (2026-12-13), including separate tree creation, commit creation and ref update, SHA checkpoints, remote verification, and recovery after ambiguous responses. Applied it to recover the already prepared millisecond conversion and baseline blobs instead of recreating them.

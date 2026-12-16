@@ -35,6 +35,7 @@
 #include "drawing/labelled_point.hpp"
 #include "evolution/configuration_interface.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/discrete_dynamics.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
@@ -116,6 +117,12 @@ class DiscreteTimeEvolver<ApproximateTag>
         FloatDP time;
         ApproximatePointType point;
         Vector<FloatDPApproximation> inputs;
+
+        /** @brief Read-only native state and clock, without conversion. */
+        GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+            return GenealogyObservation::make(owner, GenealogyStateKind::ORDINARY_SAMPLE, point,
+                                              GenealogyClockKind::INTEGER_TICK, index);
+        }
     };
 
     /** @brief Local sampled progression; an empty successor list terminates at the horizon. */

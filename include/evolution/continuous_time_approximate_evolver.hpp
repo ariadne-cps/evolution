@@ -34,6 +34,7 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
@@ -88,6 +89,12 @@ class ContinuousTimeEvolver<ApproximateTag>
         SizeType index;
         FloatDP time;
         ApproximatePointType point;
+
+        /** @brief Read-only native state and clock, without conversion. */
+        GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+            return GenealogyObservation::make(owner, GenealogyStateKind::ORDINARY_SAMPLE, point,
+                                              GenealogyClockKind::SAMPLED_TIME, time);
+        }
     };
 
     /** @brief Actual integration duration and held input of an outgoing step.

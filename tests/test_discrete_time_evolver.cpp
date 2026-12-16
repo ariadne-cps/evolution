@@ -108,6 +108,16 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto native = handle.get<DiscreteEvolutionRun>();
         ARIADNE_TESTING_REQUIRE(native != nullptr);
         ARIADNE_TESTING_PROVE(handle.get<int>() == nullptr);
+        const auto view = handle.genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        ARIADNE_TESTING_REQUIRE(!view->roots().empty());
+        const auto observed_root = view->roots().front();
+        const auto observation = view->observation(observed_root);
+        const auto& observed_work = native->history.object(observed_root.native.trajectory).entries.front().work;
+        ARIADNE_TESTING_PROVE(observation.state_kind == GenealogyStateKind::ORDINARY_ENCLOSURE);
+        ARIADNE_TESTING_PROVE(observation.clock_kind == GenealogyClockKind::INTEGER_TICK);
+        ARIADNE_TESTING_PROVE(observation.state.get<decltype(observed_work.enclosure)>().get() == &observed_work.enclosure);
+        ARIADNE_TESTING_PROVE(observation.clock.get<Integer>().get() == &observed_work.tick);
         const auto native_root = native->history.root().value();
         ARIADNE_TESTING_EXPECT_EQUAL(native->history.object(native_root).entries.size(), 3u);
         const auto copy = owned;

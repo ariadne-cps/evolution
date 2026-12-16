@@ -34,6 +34,7 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/evolution_history.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/hybrid_orbit.hpp"
@@ -86,6 +87,12 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
         HybridTime time;
         SizeType continuous_step;
         HybridApproximatePointType point;
+
+        /** @brief Read-only native state and clock, without conversion. */
+        GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+            return GenealogyObservation::make(owner, GenealogyStateKind::HYBRID_SAMPLE, point,
+                                              GenealogyClockKind::HYBRID_TIME, time);
+        }
     };
 
     /** @brief Actual sampled operation or reason for stopping. */

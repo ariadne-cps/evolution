@@ -153,6 +153,16 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(zero.has_history());
         const auto retained = zero.history().get<HybridDiscreteEvolutionRun>();
         ARIADNE_TESTING_REQUIRE(retained != nullptr);
+        const auto view = zero.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        ARIADNE_TESTING_REQUIRE(!view->roots().empty());
+        const auto observed_root = view->roots().front();
+        const auto observation = view->observation(observed_root);
+        const auto& observed_work = retained->history.object(observed_root.native.trajectory).entries.front().work;
+        ARIADNE_TESTING_PROVE(observation.state_kind == GenealogyStateKind::HYBRID_ENCLOSURE);
+        ARIADNE_TESTING_PROVE(observation.clock_kind == GenealogyClockKind::INTEGER_TICK);
+        ARIADNE_TESTING_PROVE(observation.state.get<decltype(observed_work.enclosure)>().get() == &observed_work.enclosure);
+        ARIADNE_TESTING_PROVE(observation.clock.get<Integer>().get() == &observed_work.index);
         const auto copy = zero;
         ARIADNE_TESTING_PROVE(copy.history().get<HybridDiscreteEvolutionRun>() == retained);
         ARIADNE_TESTING_PROVE(&copy.final() == &zero.final());

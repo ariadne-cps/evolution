@@ -37,6 +37,7 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
 #include "evolution/evolution_history.hpp"
@@ -179,6 +180,12 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
         Point<FloatDPApproximation> state;
         Vector<FloatDPApproximation> inputs;
         std::optional<HybridDiscreteTimePlannedBranch> incoming_branch;
+
+        /** @brief Read-only native state and clock, without conversion. */
+        GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+            return GenealogyObservation::make(owner, GenealogyStateKind::HYBRID_SAMPLE, point,
+                                              GenealogyClockKind::INTEGER_TICK, index);
+        }
     };
 
     /** @brief A local sampled decision, including stopped paths. */

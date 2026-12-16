@@ -37,6 +37,7 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/evolution_history.hpp"
@@ -110,6 +111,12 @@ class ContinuousTimeEvolver<ValidatedTag>
             : first(time), second(enclosure),
               previous_carried_step(std::move(state)), step_history(std::move(history)),
               controller(std::move(accepted_controller)) {}
+
+        /** @brief Read-only native state and clock, without conversion. */
+        GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+            return GenealogyObservation::make(owner, GenealogyStateKind::ORDINARY_ENCLOSURE, second,
+                                              GenealogyClockKind::DYADIC_EVOLUTION_TIME, first);
+        }
     };
     typedef Orbit<EnclosureType> OrbitType;
     typedef ValidatedFunctionPatchFactory FunctionFactoryType;

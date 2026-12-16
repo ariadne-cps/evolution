@@ -36,6 +36,7 @@
 
 #include "evolution/evolution_history.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/hybrid_discrete_time_step_executor.hpp"
 #include "evolution/hybrid_orbit.hpp"
 
@@ -68,6 +69,12 @@ struct HybridDiscreteEvolutionCheckpoint {
     Integer index;
     HybridEnclosure enclosure;
     std::optional<HybridDiscreteTimePlannedBranch> incoming_branch;
+
+    /** @brief Read-only native state and clock, without conversion. */
+    GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+        return GenealogyObservation::make(owner, GenealogyStateKind::HYBRID_ENCLOSURE, enclosure,
+                                          GenealogyClockKind::INTEGER_TICK, index);
+    }
 };
 
 /** @brief A computation's local result, independent of global coverage. */

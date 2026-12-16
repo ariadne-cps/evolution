@@ -136,6 +136,28 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(view.has_value());
         const auto roots = view->roots();
         ARIADNE_TESTING_REQUIRE(roots.size() == 1u);
+        ARIADNE_TESTING_REQUIRE(!view->roots().empty());
+        const auto observed_root = view->roots().front();
+        const auto observation = view->observation(observed_root);
+        const auto& observed_work = native->history.object(observed_root.native.trajectory).entries.front().work;
+        ARIADNE_TESTING_PROVE(observation.state_kind == GenealogyStateKind::ORDINARY_ENCLOSURE);
+        ARIADNE_TESTING_PROVE(observation.clock_kind == GenealogyClockKind::DYADIC_EVOLUTION_TIME);
+        ARIADNE_TESTING_PROVE(observation.state.get<decltype(observed_work.second)>().get() == &observed_work.second);
+        ARIADNE_TESTING_PROVE(observation.clock.get<Dyadic>().get() == &observed_work.first);
+        view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+            const auto local = view->local_result(entry.id);
+            const auto& expected = (native->history).object(entry.id.native.trajectory).entries.at(entry.id.native.entry).result;
+            ARIADNE_TESTING_PROVE(local.has_value() == expected.has_value());
+            if (local) {
+                ARIADNE_TESTING_EXPECT_EQUAL(local->contributions.size(), expected->contributions.size());
+                for (std::size_t i = 0u; i != local->contributions.size(); ++i) {
+                    const auto& output = local->contributions[i];
+                    ARIADNE_TESTING_PROVE(output.kind == expected->contributions[i].kind);
+                    ARIADNE_TESTING_PROVE(output.enclosure.get<LabelledEnclosure>().get() == &expected->contributions[i].enclosure);
+                    ARIADNE_TESTING_PROVE(output.continuous_time_function.get<ValidatedScalarMultivariateFunctionPatch>().get() == &expected->contributions[i].enclosure.time_function());
+                }
+            }
+        });
         const auto splits = view->successors(roots.front());
         ARIADNE_TESTING_REQUIRE(splits.size() == 2u);
         for (const auto& edge: splits) {

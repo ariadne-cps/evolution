@@ -37,6 +37,7 @@
 
 #include "evolution/evolver_interface.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/evolution_contribution.hpp"
 #include "evolution/hybrid_crossing.hpp"
 #include "evolution/hybrid_orbit.hpp"
@@ -62,6 +63,12 @@ struct HybridEvolutionWorkItem {
     std::optional<AdaptiveStepProposal> step_history = std::nullopt;            //!< Value-owned numerical proposal history, absent on fresh/reset work.
     std::shared_ptr<const ValidatedIntegrationStep> previous_carried_step = {}; //!< Native accepted endpoint on an unchanged full-step continuation.
     std::shared_ptr<const CoordinatedIntegrationController> controller = {};    //!< Immutable accepted history, forked before an attempt.
+
+    /** @brief Read-only native state and clock, without conversion. */
+    GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+        return GenealogyObservation::make(owner, GenealogyStateKind::HYBRID_ENCLOSURE, enclosure,
+                                          GenealogyClockKind::PARAMETRIC_TIME, enclosure.time_function());
+    }
 };
 
 /** @brief Meaning of a successor, independent of the backend's storage topology. */

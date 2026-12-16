@@ -1315,3 +1315,42 @@ constraints and genealogy intact. No fixed STL grid is introduced.
 Do not modify current Enclosure, evolver or LOWER behaviour until the
 representation invariants, integration interfaces and tradeoffs have
 been established. This refinement is a future design investigation.
+
+## Native numerical and temporal observation access
+
+EvolutionGenealogyView::observation(id) exposes owning, read-only state
+and clock references independently of the concrete evolver, for all
+eight family/paradigm combinations. It distinguishes ordinary/hybrid
+enclosures and ordinary/hybrid samples. Native clock types are Integer
+tick, Dyadic relative evolution clock, FloatDP sampled time, HybridTime
+(sampled physical time and jump count), or the hybrid validated
+parametric absolute-time function. A relative evolution clock need not
+equal the enclosure's absolute time map. The original enclosure retains
+its parameter domain, state/time correlation, dwell clock, constraints
+and hybrid event history. No clock is rounded to double and no set-valued
+time is replaced by a single timestamp.
+
+local_result(id) exposes a committed result, native successor count
+when available, and explicitly recorded reach/intermediate/final
+contributions in local order. Continuous contributions expose their
+correlated time functions alongside the enclosure. Discrete contribution
+ticks are not guessed from their roles or enclosure clocks; checkpoint
+ticks and the full native result remain available. Approximate results
+expose sampled observations and native step data, not fabricated
+validated reach tubes. Pending and retired entries have no committed
+result. Custom work/result types without adapters remain inspectable
+through exact native references, with unknown state/clock classifications.
+
+All numerical references alias shared ownership of the immutable run
+(or its retained tree), not copies. They can outlive the Orbit, handle
+and view. The transient contribution list contains roles and references,
+not a new global Orbit collection. Numerical observations are requested
+separately from structural traversal. Neither an observation nor a local
+contribution constitutes a coverage, existence or witness certificate.
+
+Regressions inspect native addresses and clock types, distinguish
+absent results and sampled outputs, and exercise reference lifetime.
+No integration, scheduling, default selection or lazy projection policy
+changes. This is the data-access layer, not yet rigorous flowtube
+restriction or STL monitoring; those contracts and CI verification
+remain subsequent work.

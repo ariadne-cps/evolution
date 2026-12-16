@@ -133,6 +133,8 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(view->checkpoint(merged_id).status == GenealogyCheckpointStatus::COMMITTED);
         ARIADNE_TESTING_PROVE(view->checkpoint(left_id).status == GenealogyCheckpointStatus::RETIRED);
         ARIADNE_TESTING_PROVE(view->checkpoint(pending_id).status == GenealogyCheckpointStatus::PENDING);
+        ARIADNE_TESTING_PROVE(!view->local_result(left_id).has_value());
+        ARIADNE_TESTING_PROVE(!view->local_result(pending_id).has_value());
         std::size_t checkpoints = 0u, edges = 0u;
         view->visit_checkpoints([&](const GenealogyCheckpoint& checkpoint) {
             ARIADNE_TESTING_PROVE(view->contains(checkpoint.id));
@@ -148,6 +150,45 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!view->contains(invalid));
         ARIADNE_TESTING_EXPECT_EXCEPTION(view->checkpoint(invalid));
         ARIADNE_TESTING_EXPECT_EXCEPTION(view->successors(invalid));
+    }
+
+    void test_native_observation_lifetime() {
+        TreeRun run;
+        auto initial = seed(7);
+        initial.entries.front().result = 42;
+        const auto root = run.history.create_root(std::move(initial), EvolutionTrajectoryMetadata{});
+        const GenealogyCheckpointId id{0u, {root, 0u}};
+        GenealogyNativeRef work, result;
+        std::weak_ptr<const TreeRun> owner;
+        {
+            const auto handle = OrbitHistoryHandle::take(std::move(run));
+            const auto native = handle.get<TreeRun>();
+            owner = native;
+            const auto view = handle.genealogy();
+            ARIADNE_TESTING_REQUIRE(view.has_value());
+            const auto observation = view->observation(id);
+            ARIADNE_TESTING_PROVE(observation.state_kind == GenealogyStateKind::UNKNOWN);
+            ARIADNE_TESTING_PROVE(!observation.state && !observation.clock);
+            work = observation.native_checkpoint;
+            ARIADNE_TESTING_PROVE(work.get<int>().get() == &native->history.object(root).entries.front().work);
+            const auto local = view->local_result(id);
+            ARIADNE_TESTING_REQUIRE(local.has_value());
+            ARIADNE_TESTING_PROVE(!local->successor_count.has_value());
+            ARIADNE_TESTING_PROVE(local->contributions.empty());
+            result = local->native;
+            ARIADNE_TESTING_PROVE(result.get<int>().get() == &*native->history.object(root).entries.front().result);
+            ARIADNE_TESTING_PROVE(!result.get<double>());
+            const GenealogyCheckpointId invalid{0u, {root, 999u}};
+            ARIADNE_TESTING_EXPECT_EXCEPTION(view->observation(invalid));
+            ARIADNE_TESTING_EXPECT_EXCEPTION(view->local_result(invalid));
+        }
+        ARIADNE_TESTING_PROVE(!owner.expired());
+        ARIADNE_TESTING_EXPECT_EQUAL(*work.get<int>(), 7);
+        ARIADNE_TESTING_EXPECT_EQUAL(*result.get<int>(), 42);
+        work = GenealogyNativeRef{};
+        ARIADNE_TESTING_PROVE(!owner.expired());
+        result = GenealogyNativeRef{};
+        ARIADNE_TESTING_PROVE(owner.expired());
     }
 
     void test_independent_roots_and_shared_lifetime() {
@@ -186,5 +227,6 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_orbit_history");
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_branching_and_replacement);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_independent_roots_and_shared_lifetime);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_native_observation_lifetime);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

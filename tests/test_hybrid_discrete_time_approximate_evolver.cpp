@@ -147,6 +147,18 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_PROVE(retained.history().get<int>() == nullptr);
         const auto view = retained.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
+        ARIADNE_TESTING_REQUIRE(!view->roots().empty());
+        const auto observed_root = view->roots().front();
+        const auto observation = view->observation(observed_root);
+        const auto& observed_work = native->forest.roots.at(observed_root.root_index).history.object(observed_root.native.trajectory).entries.front().work;
+        ARIADNE_TESTING_PROVE(observation.state_kind == GenealogyStateKind::HYBRID_SAMPLE);
+        ARIADNE_TESTING_PROVE(observation.clock_kind == GenealogyClockKind::INTEGER_TICK);
+        ARIADNE_TESTING_PROVE(observation.state.get<decltype(observed_work.point)>().get() == &observed_work.point);
+        ARIADNE_TESTING_PROVE(observation.clock.get<Integer>().get() == &observed_work.index);
+        const auto observed_local = view->local_result(observed_root);
+        ARIADNE_TESTING_REQUIRE(observed_local.has_value());
+        ARIADNE_TESTING_PROVE(observed_local->successor_count.has_value());
+        ARIADNE_TESTING_PROVE(observed_local->contributions.empty());
         std::size_t transitions = 0u, progressions = 0u;
         view->visit_edges([&](const GenealogyEdge& edge) {
             const auto& tree = native->forest.roots.at(edge.target.root_index).history;

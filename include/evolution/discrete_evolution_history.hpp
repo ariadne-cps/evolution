@@ -34,6 +34,7 @@
 
 #include "evolution/evolution_history.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/orbit.hpp"
 #include "numeric/integer.hpp"
 
@@ -43,6 +44,12 @@ namespace Ariadne {
 struct DiscreteEvolutionCheckpoint {
     Integer tick;
     LabelledEnclosure enclosure;
+
+    /** @brief Read-only native state and clock, without conversion. */
+    GenealogyObservation genealogy_observation(const std::shared_ptr<const void>& owner) const {
+        return GenealogyObservation::make(owner, GenealogyStateKind::ORDINARY_ENCLOSURE, enclosure,
+                                          GenealogyClockKind::INTEGER_TICK, tick);
+    }
 };
 
 /** @brief Local computation kind, not a coverage claim. */

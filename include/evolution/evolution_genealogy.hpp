@@ -41,6 +41,7 @@
 
 #include "evolution/evolution_history.hpp"
 #include "evolution/genealogy_operation.hpp"
+#include "evolution/genealogy_observation.hpp"
 #include "evolution/time_domain_type.hpp"
 
 namespace Ariadne {
@@ -117,6 +118,20 @@ class EvolutionGenealogyView {
     GenealogyCheckpoint checkpoint(GenealogyCheckpointId id) const {
         const auto& tree = _trees.at(id.root_index);
         return tree.describe(tree.address, id);
+    }
+
+    /** @brief Read native state and clock, without projecting the Orbit.
+     *  @details Custom work without an adapter still exposes its native object.
+     */
+    GenealogyObservation observation(GenealogyCheckpointId id) const {
+        const auto& tree = _trees.at(id.root_index);
+        return tree.observe(tree.address, id.native, _owner);
+    }
+
+    /** @brief Inspect a committed local result; pending/retired entries have none. */
+    std::optional<GenealogyLocalResult> local_result(GenealogyCheckpointId id) const {
+        const auto& tree = _trees.at(id.root_index);
+        return tree.local_result(tree.address, id.native, _owner, _time_domain);
     }
 
     /** @brief Incoming derivations or exact replacement provenance. */
@@ -201,6 +216,9 @@ class EvolutionGenealogyView {
         std::optional<DerivationTreeNodeId> (*root)(const void*);
         bool (*contains)(const void*, EvolutionCheckpointId);
         GenealogyCheckpoint (*describe)(const void*, GenealogyCheckpointId);
+        GenealogyObservation (*observe)(const void*, EvolutionCheckpointId, const std::shared_ptr<const void>&);
+        std::optional<GenealogyLocalResult> (*local_result)(const void*, EvolutionCheckpointId,
+                                                            const std::shared_ptr<const void>&, TimeDomainType);
         void (*visit)(const void*, std::size_t, const Visitor&);
     };
 
@@ -267,6 +285,43 @@ class EvolutionGenealogyView {
             },
             [](const void* address, GenealogyCheckpointId id) {
                 return describe(*static_cast<const Tree*>(address), id);
+            },
+            [](const void* address, EvolutionCheckpointId id, const std::shared_ptr<const void>& owner) {
+                const auto& native = *static_cast<const Tree*>(address);
+                const auto& work = native.object(id.trajectory).entries.at(id.entry).work;
+                GenealogyObservation observation;
+                if constexpr (requires { work.genealogy_observation(owner); })
+                    observation = work.genealogy_observation(owner);
+                observation.native_checkpoint = GenealogyNativeRef::alias(owner, work);
+                return observation;
+            },
+            [](const void* address, EvolutionCheckpointId id, const std::shared_ptr<const void>& owner,
+               TimeDomainType domain) -> std::optional<GenealogyLocalResult> {
+                const auto& native = *static_cast<const Tree*>(address);
+                const auto& local = native.object(id.trajectory).entries.at(id.entry).result;
+                if (!local)
+                    return std::nullopt;
+                GenealogyLocalResult result{GenealogyNativeRef::alias(owner, *local), std::nullopt, {}};
+                if constexpr (requires { local->successors.size(); })
+                    result.successor_count = local->successors.size();
+                if constexpr (requires {
+                    local->contributions.size();
+                    static_cast<EvolutionSetKind>(local->contributions.at(std::size_t{}).kind);
+                    local->contributions.at(std::size_t{}).enclosure;
+                }) {
+                    result.contributions.reserve(local->contributions.size());
+                    for (const auto& contribution: local->contributions) {
+                        GenealogyContribution output{static_cast<EvolutionSetKind>(contribution.kind),
+                                                     GenealogyNativeRef::alias(owner, contribution.enclosure), {}};
+                        if constexpr (requires { GenealogyNativeRef::alias(owner, contribution.enclosure.time_function()); }) {
+                            if (domain == TimeDomainType::CONTINUOUS)
+                                output.continuous_time_function =
+                                    GenealogyNativeRef::alias(owner, contribution.enclosure.time_function());
+                        }
+                        result.contributions.push_back(std::move(output));
+                    }
+                }
+                return result;
             },
             [](const void* address, std::size_t index, const Visitor& visitor) {
                 const auto& native = *static_cast<const Tree*>(address);

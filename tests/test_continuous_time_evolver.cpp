@@ -38,6 +38,7 @@
 #include "drawing/labelled_figure.hpp"
 #include "evolution/continuous_time_evolver.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/genealogy_time_slice.hpp"
 #include "evolution/orbit.hpp"
 #include "function/constraint.hpp"
 #include "function/function.hpp"
@@ -144,6 +145,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(observation.clock_kind == GenealogyClockKind::DYADIC_EVOLUTION_TIME);
         ARIADNE_TESTING_PROVE(observation.state.get<decltype(observed_work.second)>().get() == &observed_work.second);
         ARIADNE_TESTING_PROVE(observation.clock.get<Dyadic>().get() == &observed_work.first);
+        bool checked_reach_section = false;
         view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
             const auto local = view->local_result(entry.id);
             const auto& expected = (native->history).object(entry.id.native.trajectory).entries.at(entry.id.native.entry).result;
@@ -156,9 +158,21 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_PROVE(!output.discrete_tick);
                     ARIADNE_TESTING_PROVE(output.enclosure.get<LabelledEnclosure>().get() == &expected->contributions[i].enclosure);
                     ARIADNE_TESTING_PROVE(output.continuous_time_function.get<ValidatedScalarMultivariateFunctionPatch>().get() == &expected->contributions[i].enclosure.time_function());
+                    if (output.kind == EvolutionSetKind::REACH && !checked_reach_section) {
+                        const auto& original = expected->contributions[i].enclosure;
+                        const auto constraint_count = original.number_of_constraints();
+                        const auto section = outer_time_slice(output, 1 / 32_q, 3 / 32_q);
+                        const auto* labelled = std::get_if<LabelledEnclosure>(&section);
+                        ARIADNE_TESTING_REQUIRE(labelled != nullptr);
+                        ARIADNE_TESTING_EXPECT_EQUAL(labelled->state_space(), original.state_space());
+                        ARIADNE_TESTING_EXPECT_EQUAL(labelled->number_of_constraints(), constraint_count + 2u);
+                        ARIADNE_TESTING_EXPECT_EQUAL(original.number_of_constraints(), constraint_count);
+                        checked_reach_section = true;
+                    }
                 }
             }
         });
+        ARIADNE_TESTING_PROVE(checked_reach_section);
         const auto splits = view->successors(roots.front());
         ARIADNE_TESTING_REQUIRE(splits.size() == 2u);
         for (const auto& edge: splits) {

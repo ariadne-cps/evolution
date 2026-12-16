@@ -311,6 +311,12 @@ class HybridEnclosure
     ValidatedLowerKleenean inside(const HybridExactBox& hbx) const;
     //! \brief Restricts to a subdomain of the \em parameter domain.
     Void restrict(const ExactBoxType& subdomain);
+
+    /** @brief Outer restriction to a closed absolute-time interval.
+     *  @details Preserves location, event history and the continuous parametric
+     *  representation. Does not certify a reachable witness in the section.
+     */
+    Void restrict_time_outer(const Rational& lower, const Rational& upper);
     //! \brief Adjoins an outer approximation of the set to the grid-based set \a paving, with accuracy given by
     //! \a fineness subdivisions in each component.
 

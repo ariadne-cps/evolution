@@ -142,6 +142,56 @@ class TestEnclosureOperations : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(initial().apply_finishing_parameter_evolve_step(wrong_result, zero));
         ARIADNE_TESTING_EXPECT_EXCEPTION(initial().apply_finishing_parameter_evolve_step(flow, EffectiveScalarMultivariateFunction::zero(2u)));
     }
+    void test_outer_time_restriction() {
+        // Absolute time is correlated with the state, not an independent
+        // scalar interval. t = 2+x on the original parameter domain.
+        auto original = initial();
+        original.set_time_function(factory().create(domain, coordinate + Real(2)));
+        original.new_positive_state_constraint(coordinate + Real(1));
+        const auto count = original.number_of_constraints();
+
+        auto section = original;
+        section.restrict_time_outer(7 / 4_q, 9 / 4_q);
+        ARIADNE_TESTING_EXPECT_EQUAL(section.number_of_constraints(), count + 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(section.number_of_parameters(), 1u);
+        ARIADNE_TESTING_PROVE(!definitely(section.is_empty()));
+        const auto bounds = section.range_of(coordinate);
+        ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= -0.25);
+        ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 0.25);
+        ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() >= -0.26);
+        ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() <= 0.26);
+        ARIADNE_TESTING_EXPECT_EQUAL(original.number_of_constraints(), count);
+        ARIADNE_TESTING_EXPECT_EQUAL(original.reduced_domain(), domain);
+
+        // A non-dyadic query must not require binary64 rounding or a new step.
+        auto rational_section = original;
+        rational_section.restrict_time_outer(7 / 3_q, 8 / 3_q);
+        ARIADNE_TESTING_PROVE(!definitely(rational_section.is_empty()));
+        const auto rational_bounds = rational_section.range_of(coordinate);
+        ARIADNE_TESTING_PROVE(rational_bounds.lower_bound().raw().get_d() >= 0.32);
+        ARIADNE_TESTING_PROVE(rational_bounds.upper_bound().raw().get_d() <= 0.68);
+        ARIADNE_TESTING_PROVE(rational_bounds.lower_bound().raw().get_d() <= 0.5);
+        ARIADNE_TESTING_PROVE(rational_bounds.upper_bound().raw().get_d() >= 0.5);
+
+        auto instant = original;
+        instant.restrict_time_outer(Rational(2), Rational(2));
+        ARIADNE_TESTING_EXPECT_EQUAL(instant.number_of_constraints(), count + 1u);
+        ARIADNE_TESTING_PROVE(!definitely(instant.is_empty()));
+        const auto instant_bounds = instant.range_of(coordinate);
+        ARIADNE_TESTING_PROVE(instant_bounds.lower_bound().raw().get_d() >= -0.01);
+        ARIADNE_TESTING_PROVE(instant_bounds.upper_bound().raw().get_d() <= 0.01);
+
+        auto disjoint_section = original;
+        disjoint_section.restrict_time_outer(Rational(4), Rational(5));
+        ARIADNE_TESTING_PROVE(definitely(disjoint_section.is_empty()));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(original.restrict_time_outer(Rational(3), Rational(1)));
+        ARIADNE_TESTING_EXPECT_EQUAL(original.number_of_constraints(), count);
+
+        Enclosure zero_dimensional(ExactBoxType(0u), config);
+        zero_dimensional.restrict_time_outer(Rational(1), Rational(2));
+        ARIADNE_TESTING_PROVE(definitely(zero_dimensional.is_empty()));
+    }
+
     void test_map_and_constraint_contracts() {
         EffectiveVectorMultivariateFunction map = {2 * coordinate};
         auto mapped = apply(map, initial());
@@ -360,6 +410,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_enclosure_operations");
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_constructors_and_configuration);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_evolve_and_reach_steps);
+    ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_outer_time_restriction);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_map_and_constraint_contracts);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_labelled_adapters_and_parameter_names);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_constrained_reconditioning_and_products);

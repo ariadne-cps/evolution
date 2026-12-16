@@ -1678,6 +1678,20 @@ Void Enclosure::restrict(const ExactBoxType& subdomain) {
     this->reduce();
 }
 
+Void Enclosure::restrict_time_outer(const Rational& lower, const Rational& upper) {
+    if (!is_finite(lower) || !is_finite(upper) || lower > upper)
+        throw std::invalid_argument("Invalid closed absolute-time interval");
+    if (lower == upper) {
+        this->new_zero_parameter_constraint(this->time_function() - Real(lower));
+    } else {
+        this->new_negative_parameter_constraint(-(this->time_function() - Real(lower)));
+        this->new_negative_parameter_constraint(this->time_function() - Real(upper));
+    }
+    // is_empty contracts the existing reduced domain and safely handles
+    // empty and zero-dimensional domains without changing the state map.
+    (void)this->is_empty();
+}
+
 Enclosure restriction(const Enclosure& encl, const ExactBoxType& subdomain) {
     Enclosure result(encl);
     result.restrict(subdomain);

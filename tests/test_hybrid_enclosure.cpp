@@ -35,6 +35,7 @@
 #include "drawing/drawer.hpp"
 #include "drawing/drawer_manager.hpp"
 #include "drawing/labelled_figure.hpp"
+#include "evolution/genealogy_time_slice.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "evolution/hybrid_expression_set.hpp"
 #include "evolution/hybrid_set.hpp"
@@ -151,6 +152,23 @@ class TestHybridEnclosure : public Ariadne::Testing::ContextFixture {
         auto reset = initial;
         reset.apply_reset(event, other, space, coordinate, RealSpace(), EffectiveVectorMultivariateFunction::zeros(0u, 2u));
         ARIADNE_TESTING_EXPECT_EQUAL(reset.previous_events().size(), 1u);
+        // Preserve the reset provenance and the correlated clock in a native
+        // contribution section; the retained enclosure is not mutated.
+        reset.set_time_function(config.function_factory().create_coordinate(reset.parameter_domain(), 0u) + Real(2));
+        const auto owner = std::make_shared<const HybridEnclosure>(reset);
+        const GenealogyContribution contribution{
+            EvolutionSetKind::REACH, GenealogyNativeRef::alias(owner, *owner),
+            GenealogyNativeRef::alias(owner, owner->time_function())};
+        const auto section = outer_time_slice(contribution, 7 / 4_q, 9 / 4_q);
+        const auto* hybrid = std::get_if<HybridEnclosure>(&section);
+        ARIADNE_TESTING_REQUIRE(hybrid != nullptr);
+        ARIADNE_TESTING_EXPECT_EQUAL(hybrid->location(), reset.location());
+        ARIADNE_TESTING_EXPECT_EQUAL(hybrid->state_space(), reset.state_space());
+        ARIADNE_TESTING_EXPECT_EQUAL(hybrid->previous_events(), reset.previous_events());
+        ARIADNE_TESTING_EXPECT_EQUAL(hybrid->number_of_constraints(), reset.number_of_constraints() + 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(owner->number_of_constraints(), reset.number_of_constraints());
+        ARIADNE_TESTING_PROVE(hybrid->time_range().lower_bound().raw().get_d() >= 1.74);
+        ARIADNE_TESTING_PROVE(hybrid->time_range().upper_bound().raw().get_d() <= 2.26);
         reset.clear_events();
         ARIADNE_TESTING_EXPECT_EQUAL(reset.previous_events().size(), 0u);
         HybridExactBox enclosing(q, space, ExactBoxType({

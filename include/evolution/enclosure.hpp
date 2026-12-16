@@ -437,6 +437,16 @@ class Enclosure
     //! \details May also restrict the domain of the defining function models,
     //! resulting in more accurate computations.
     Void restrict(const ExactBoxType& subdomain);
+
+    /** @brief Conservatively restrict the represented state-time set to a closed absolute-time interval.
+     *  @details Append necessary constraints on the existing parametric clock and contract
+     *  the reduced domain. The rational endpoints are finite and ordered. The original
+     *  state, time, dwell and parameter maps are retained. Because the clock is validated
+     *  with error, the resulting outer enclosure may contain spurious points; it is not
+     *  a certificate of a reachable witness or of LOWER continuation. Check is_empty()
+     *  before querying a possibly empty section. No integration or interpolation occurs.
+     */
+    Void restrict_time_outer(const Rational& lower, const Rational& upper);
     //! \brief The set obtained by restricting to the \a subdomain.
     friend Enclosure restriction(const Enclosure&, const ExactBoxType& subdomain);
 

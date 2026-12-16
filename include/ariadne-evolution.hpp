@@ -46,6 +46,7 @@
 #include "evolution/evolver_interface.hpp"
 #include "evolution/first_order_pde.hpp"
 #include "evolution/flowtube.hpp"
+#include "evolution/genealogy_time_slice.hpp"
 #include "evolution/hybrid_continuous_time_approximate_evolver.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_continuous_time_evolver_interface.hpp"

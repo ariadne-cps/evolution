@@ -1406,3 +1406,45 @@ retaining every existing assertion and compiler warning policy. The
 reported test-build diagnostic is independent of the MSVC unused-domain
 warning. Successful CI is still required to establish the corrected
 baseline before continuing the temporal query contract.
+
+## Outer restriction of continuous contributions to absolute-time intervals
+
+Enclosure::restrict_time_outer(lower, upper) adds the two necessary
+inequalities on the existing parametric absolute clock (one equality for
+a singleton) and conservatively contracts the reduced domain. Bounds are
+finite exact Rational values, including non-dyadic endpoints; reversed
+or non-finite bounds are rejected. No integration, interpolation, clock
+replacement or forced time grid is involved. HybridEnclosure delegates
+to its continuous representation, retaining location, event history,
+labels, parameter layout, existing constraints and dwell clock.
+
+The operation is an outer section: validated clock error and relaxed
+constraints can retain spurious points. It does not imply a reachable
+point in the selected interval or an independent LOWER certificate;
+the caller must preserve the evidence of the original genealogy and
+handle possible emptiness and witness compatibility. Check emptiness
+before evaluating a potentially empty section (notably zero-dimensional
+domains). Existing whole-map codomain/bounding-box queries are not
+changed: use reduced-domain-aware or constrained queries, e.g. range_of,
+for section-local numerical bounds.
+
+The separate genealogy_time_slice.hpp helper outer_time_slice consumes
+a continuous GenealogyContribution and returns an owning copy of its
+native LabelledEnclosure or HybridEnclosure in a variant. The retained
+run is unchanged. The helper checks that the original correlated clock
+belongs to the enclosure and rejects discrete and unsupported
+contributions. It does not infer a dense segment from an output role,
+and the absolute-time bounds do not refer to an ordinary relative
+checkpoint clock. Sampled histories have no validated contribution to
+restrict. This permits branch-local interval queries without synchronizing
+any evolver. For relative STL windows the consumer must use the correct
+clock origin and preserve hybrid ordering at coincident physical times.
+
+Regressions cover correlated state/time, non-dyadic bounds, singleton
+and disjoint sections, invalid ordering, zero-dimensional emptiness,
+hybrid reset provenance, actual retained ordinary reach contributions
+and rejection of discrete contributions. No scheduler, numerical
+integration, splitting policy or Orbit projection changes. CI remains
+necessary. This is the outer temporal query primitive; full validated
+continuous-time STL robustness, coverage and collective/existential
+witness reasoning remain subsequent work.

@@ -441,6 +441,10 @@ Void
     this->_set.restrict(subdomain);
 }
 
+Void HybridEnclosure::restrict_time_outer(const Rational& lower, const Rational& upper) {
+    this->_set.restrict_time_outer(lower, upper);
+}
+
 Void HybridEnclosure::reduce() {
     this->_set.reduce();
 }

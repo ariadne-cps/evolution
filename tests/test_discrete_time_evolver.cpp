@@ -37,6 +37,7 @@
 #include "algebra/vector.hpp"
 #include "drawing/labelled_figure.hpp"
 #include "evolution/discrete_time_evolver.hpp"
+#include "evolution/genealogy_time_slice.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
 #include "function/constraint.hpp"
@@ -134,6 +135,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_PROVE(tick.get() == &*native_entry.result->contribution_tick);
                 ARIADNE_TESTING_EXPECT_EQUAL(*tick, expected_tick);
                 ARIADNE_TESTING_PROVE(!contribution.continuous_time_function);
+                ARIADNE_TESTING_EXPECT_EXCEPTION(outer_time_slice(contribution, Rational(0), Rational(1)));
             }
         });
         const auto copy = owned;

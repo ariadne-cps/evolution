@@ -113,12 +113,14 @@ struct GenealogyObservation {
 
 /** @brief Explicit local output, not a new checkpoint.
  *  @details Continuous contributions expose the actual correlated time map.
- *  No discrete contribution tick is inferred from its role or enclosure clock.
+ *  The discrete tick aliases an explicitly recorded native index, never an
+ *  inference from the output role or enclosure clock.
  */
 struct GenealogyContribution {
     EvolutionSetKind kind;
     GenealogyNativeRef enclosure;
     GenealogyNativeRef continuous_time_function;
+    GenealogyNativeRef discrete_tick = {}; //!< Integer, when explicitly recorded.
 };
 
 /** @brief Committed native result and local outputs in recorded order. */

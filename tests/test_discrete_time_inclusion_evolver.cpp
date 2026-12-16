@@ -62,6 +62,9 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
                     ARIADNE_TESTING_PROVE(entries[i].work.enclosure.variable_kinds()[j] == EnclosureVariableKind::INPUT);
                 }
                 ARIADNE_TESTING_REQUIRE(entries[i].result.has_value());
+                ARIADNE_TESTING_REQUIRE(entries[i].result->contribution_tick.has_value());
+                const Integer expected_tick(static_cast<int>(i == 2u ? i : i + 1u));
+                ARIADNE_TESTING_EXPECT_EQUAL(*entries[i].result->contribution_tick, expected_tick);
                 if (i != 0u) {
                     ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
                     ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
@@ -86,6 +89,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         const auto wide = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
         const auto split = evolver.evolution_history(wide, Integer(1), Semantics::UPPER);
         const auto root = split.history.root().value();
+        ARIADNE_TESTING_PROVE(!split.history.object(root).entries.front().result->contribution_tick.has_value());
         const auto children = split.history.children(root);
         ARIADNE_TESTING_REQUIRE(children.size() == 2u);
         for (const auto child: children) {

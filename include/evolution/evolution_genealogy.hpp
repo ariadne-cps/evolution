@@ -318,6 +318,11 @@ class EvolutionGenealogyView {
                                 output.continuous_time_function =
                                     GenealogyNativeRef::alias(owner, contribution.enclosure.time_function());
                         }
+                        if constexpr (requires { GenealogyNativeRef::alias(owner, *local->contribution_tick);
+                                                 local->contribution_tick.has_value(); }) {
+                            if (domain == TimeDomainType::DISCRETE && local->contribution_tick.has_value())
+                                output.discrete_tick = GenealogyNativeRef::alias(owner, *local->contribution_tick);
+                        }
                         result.contributions.push_back(std::move(output));
                     }
                 }

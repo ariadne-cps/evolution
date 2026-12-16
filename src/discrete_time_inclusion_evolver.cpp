@@ -129,7 +129,7 @@ DiscreteEvolutionStepResult DiscreteTimeInclusionEvolver::_local_step(
     const auto& tick = work.tick;
     const auto& source = work.enclosure;
     if (tick >= stop)
-        return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}};
+        return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}, tick};
     const FloatDPUpperBound radius = source.euclidean_set().bounding_box().radius();
     if (semantics == Semantics::UPPER && _configuration->enable_subdivisions() &&
         decide(radius > _configuration->maximum_enclosure_radius())) {
@@ -163,7 +163,7 @@ DiscreteEvolutionStepResult DiscreteTimeInclusionEvolver::_local_step(
     const EnclosureType successor(evolved, model.state_space(), model.auxiliary_space());
     return {DiscreteEvolutionStepKind::ADVANCE,
             {{successor, EvolutionSetKind::REACH}, {successor, EvolutionSetKind::INTERMEDIATE}},
-            {{tick + TimeType(1), successor}}};
+            {{tick + TimeType(1), successor}}, tick + TimeType(1)};
 }
 
 } // namespace Ariadne

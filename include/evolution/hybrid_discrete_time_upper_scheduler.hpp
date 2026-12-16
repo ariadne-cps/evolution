@@ -90,6 +90,7 @@ struct HybridDiscreteEvolutionStepResult {
     HybridDiscreteEvolutionStepKind kind;
     std::vector<EvolutionContribution<HybridEnclosure>> contributions;
     std::vector<HybridDiscreteEvolutionCheckpoint> successors;
+    std::optional<Integer> contribution_tick = std::nullopt; //!< Common absolute index of all local outputs, if any.
 
     /** @brief Numerical meaning of this particular next-index branch. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const {

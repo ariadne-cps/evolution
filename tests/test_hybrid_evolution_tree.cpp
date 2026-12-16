@@ -432,6 +432,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 for (std::size_t i = 0u; i != local->contributions.size(); ++i) {
                     const auto& output = local->contributions[i];
                     ARIADNE_TESTING_PROVE(output.kind == expected->contributions[i].kind);
+                    ARIADNE_TESTING_PROVE(!output.discrete_tick);
                     ARIADNE_TESTING_PROVE(output.enclosure.get<HybridEnclosure>().get() == &expected->contributions[i].enclosure);
                     ARIADNE_TESTING_PROVE(output.continuous_time_function.get<ValidatedScalarMultivariateFunctionPatch>().get() == &expected->contributions[i].enclosure.time_function());
                 }

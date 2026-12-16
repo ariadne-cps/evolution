@@ -134,6 +134,9 @@ Exploration traverse_discrete_hybrid(
                                             std::move(successor.branch)});
             }
         }
+        // Hybrid discrete outputs describe the already reached source checkpoint.
+        if (!local.contributions.empty())
+            local.contribution_tick = index;
         // A sole ordinary progression continues its trajectory. Alternatives
         // and transitions derive children; predicate certainty alone is not
         // a whole-trajectory continuation or coverage certificate.

@@ -208,6 +208,24 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto resumed = copy->orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(resumed.final().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(resumed.final().front().time_range().lower_bound().raw().get_d(), 4.0);
+        const auto view = resumed.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        std::size_t outputs = 0u;
+        view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+            const auto observation = view->observation(entry.id);
+            const auto source_tick = observation.clock.get<Integer>();
+            ARIADNE_TESTING_REQUIRE(source_tick != nullptr);
+            const auto local = view->local_result(entry.id);
+            ARIADNE_TESTING_REQUIRE(local.has_value());
+            for (const auto& contribution: local->contributions) {
+                const auto tick = contribution.discrete_tick.get<Integer>();
+                ARIADNE_TESTING_REQUIRE(tick != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(*tick, *source_tick);
+                ARIADNE_TESTING_PROVE(!contribution.continuous_time_function);
+                ++outputs;
+            }
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(outputs, 4u);
         // The shared traversal must retain the same absolute indices,
         // horizon projection and node accounting under both semantics.
         const auto lower = evolver.explore_lower(shifted, Termination(Integer(2), Integer(4)));

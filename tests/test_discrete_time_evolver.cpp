@@ -120,6 +120,22 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(observation.clock.get<Integer>().get() == &observed_work.tick);
         const auto native_root = native->history.root().value();
         ARIADNE_TESTING_EXPECT_EQUAL(native->history.object(native_root).entries.size(), 3u);
+        view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+            const auto& native_entry = native->history.object(entry.id.native.trajectory).entries.at(entry.id.native.entry);
+            const auto local = view->local_result(entry.id);
+            ARIADNE_TESTING_REQUIRE(local.has_value());
+            ARIADNE_TESTING_REQUIRE(native_entry.result->contribution_tick.has_value());
+            const Integer expected_tick = native_entry.result->kind == DiscreteEvolutionStepKind::HORIZON
+                ? native_entry.work.tick : native_entry.work.tick + Integer(1);
+            ARIADNE_TESTING_REQUIRE(!local->contributions.empty());
+            for (const auto& contribution: local->contributions) {
+                const auto tick = contribution.discrete_tick.get<Integer>();
+                ARIADNE_TESTING_REQUIRE(tick != nullptr);
+                ARIADNE_TESTING_PROVE(tick.get() == &*native_entry.result->contribution_tick);
+                ARIADNE_TESTING_EXPECT_EQUAL(*tick, expected_tick);
+                ARIADNE_TESTING_PROVE(!contribution.continuous_time_function);
+            }
+        });
         const auto copy = owned;
         ARIADNE_TESTING_PROVE(copy.history().get<DiscreteEvolutionRun>() == native);
         ARIADNE_TESTING_PROVE(&copy.reach() == &owned.reach());

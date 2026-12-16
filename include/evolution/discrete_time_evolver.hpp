@@ -115,6 +115,9 @@ class DiscreteTimeEvolver<ValidatedTag>
                             const EnclosureType& initial, const TerminationType& termination,
                             Semantics semantics) const;
 
+    /** @brief Perform one tick; all emitted outputs and successors belong to the next relative tick.
+     *  @details Current-tick horizon and subdivision outputs are handled by the local runner.
+     */
     virtual Void _evolution_step(List<TimedEnclosureType>& working_sets,
                                  EnclosureListType& final, EnclosureListType& reachable, EnclosureListType& intermediate,
                                  const TimedEnclosureType& current_set, const TerminationType& termination,

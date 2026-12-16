@@ -29,6 +29,7 @@
 #ifndef ARIADNE_DISCRETE_EVOLUTION_HISTORY_HPP
 #define ARIADNE_DISCRETE_EVOLUTION_HISTORY_HPP
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -65,6 +66,7 @@ struct DiscreteEvolutionStepResult {
     DiscreteEvolutionStepKind kind;
     std::vector<EvolutionContribution<LabelledEnclosure>> contributions;
     std::vector<DiscreteEvolutionCheckpoint> successors;
+    std::optional<Integer> contribution_tick = std::nullopt; //!< Common native index of all local outputs, if any.
 
     /** @brief Numerical meaning of a recorded successor. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const {

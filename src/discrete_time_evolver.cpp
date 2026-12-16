@@ -143,7 +143,7 @@ DiscreteEvolutionStepResult DiscreteTimeEvolver<ValidatedTag>::_local_step(
     const auto& tick = work.tick;
     const FloatDPUpperBound radius = source.euclidean_set().bounding_box().radius();
     if (tick >= maximum_time)
-        return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}};
+        return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}, tick};
     if (semantics == Semantics::UPPER && _configuration->enable_subdivisions() &&
         decide(radius > _configuration->maximum_enclosure_radius())) {
         DiscreteEvolutionStepResult result{DiscreteEvolutionStepKind::SUBDIVISION, {}, {}};
@@ -170,6 +170,9 @@ DiscreteEvolutionStepResult DiscreteTimeEvolver<ValidatedTag>::_local_step(
         result.contributions.push_back({enclosure, EvolutionSetKind::FINAL});
     for (const auto& successor: working)
         result.successors.push_back({successor.first, successor.second});
+    // The virtual one-tick computation emits its outputs at the next relative tick.
+    if (!result.contributions.empty())
+        result.contribution_tick = tick + TimeType(1);
     return result;
 }
 

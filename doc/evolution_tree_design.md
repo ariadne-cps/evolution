@@ -1354,3 +1354,27 @@ No integration, scheduling, default selection or lazy projection policy
 changes. This is the data-access layer, not yet rigorous flowtube
 restriction or STL monitoring; those contracts and CI verification
 remain subsequent work.
+
+## Exact discrete contribution clocks
+
+Every output of a native validated discrete local result has an explicit
+Integer tick, exposed through GenealogyContribution::discrete_tick as an
+owning native reference. A result shares one tick for its outputs: all
+are at the same native index. No timestamp is inferred from the
+REACH/INTERMEDIATE/FINAL role, enclosure clock, or tree depth. Ordinary
+discrete equation and inclusion advancement produces outputs at the
+next relative tick; a horizon result produces them at the current tick.
+The legacy virtual equation one-step callback's next-tick output
+contract is documented. Subdivision and premature LOWER stops emit no
+outputs. Hybrid discrete traversal emits outputs at the already reached
+absolute index, including resumed runs starting at a nonzero index.
+The latter convention holds under both UPPER and LOWER.
+
+Continuous outputs have no discrete tick; their correlated time map is
+unchanged. Sampled results continue to have no fabricated validated
+contributions. No numerical kernel, scheduler, projection order, or
+default backend changes. Tests check ordinary tick advancement and
+horizon, inclusion and subdivision, absolute resumed hybrid clocks,
+and separation from continuous output clocks. CI verification of this
+change remains required. Rigorous continuous time restriction is a
+separate subsequent contract.

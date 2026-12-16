@@ -296,7 +296,7 @@ class EvolutionGenealogyView {
                 return observation;
             },
             [](const void* address, EvolutionCheckpointId id, const std::shared_ptr<const void>& owner,
-               TimeDomainType domain) -> std::optional<GenealogyLocalResult> {
+               [[maybe_unused]] TimeDomainType domain) -> std::optional<GenealogyLocalResult> {
                 const auto& native = *static_cast<const Tree*>(address);
                 const auto& local = native.object(id.trajectory).entries.at(id.entry).result;
                 if (!local)

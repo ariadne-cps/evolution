@@ -1378,3 +1378,20 @@ horizon, inclusion and subdivision, absolute resumed hybrid clocks,
 and separation from continuous output clocks. CI verification of this
 change remains required. Rigorous continuous time restriction is a
 separate subsequent contract.
+
+## Genealogy observation compiler portability
+
+MSVC /W4 /WX diagnoses C4100 for the local-result dispatch lambda's
+time-domain parameter in approximate instantiations: their native step
+results have no validated contribution collection, so the if-constexpr
+branch that consumes the parameter is discarded. The parameter is also
+conditionally unused for custom result types. Mark it [[maybe_unused]]
+at the declaration, preserving its use for validated contribution clock
+dispatch and retaining the existing compiler warning policy. No runtime
+or numerical behaviour, tests or public API contracts change.
+
+The reported Windows build failure is addressed at its source.
+The parent revision also has GCC Debug test-build failures and a
+coverage failure; their diagnostic logs were not accessible through
+the publication connector. Do not treat those failures as resolved
+without obtaining diagnostics or a successful CI run.

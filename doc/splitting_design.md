@@ -165,3 +165,10 @@ Use the commit subject or parent SHA to identify the entry (the commit cannot co
 - Targeted downstream audit at Reasoning 9dcb19cc6f191f6faa2742def732da4236b9a31d: src/enclosure_augmented_paving.cpp:52,70,78 passes state_set() to the Paver; src/stl_orbit.cpp:182,327 reads time_function().range(), and :253 reads state_auxiliary_set().bounding_box(). The patch-list API enables a narrow migration for consumers needing exact patch-wise projections; set-level range/geometry queries should remain transparent. Full caller/binding audit remains pending.
 - DiscreteTimeInclusionEvolver also emits separate UPPER subdivision successors; include it in family migration. No production code, test, workflow or dependency changes in this commit. No benchmark or new test execution. A previous diagnostic draft was not committed; S0 measurements remain pending.
 - Next: finish audit and establish sibling-duration baseline; implement the patch-list interface first in the existing single-patch case, then move toward shared multipatch storage without altering set-level semantics.
+
+### 2026-12-16 — Enable functional CI on the splitting branch
+
+- Parent: 29dee0c2894026bb644f38630de845bbde6f46ce.
+- Added `splitting` to the push branch filters of Ubuntu, macOS, Windows, Coverage and Sanitizers. Existing main and pull-request triggers are unchanged. Format is deliberately unchanged, as requested.
+- No production code, tests or dependency gitlinks changed. CI outcomes are not yet available; this commit enables qualification of subsequent branch commits.
+- Next: introduce the read-only patch-list interface for the single-patch representation and verify it using the functional workflows.

@@ -1114,7 +1114,9 @@ to initial-admission evidence solely because the clock is zero.
   but does not certify that any particular child contains a reachable
   state, even if its numerical set is nonempty. Initial subdivision can
   carry individual existence evidence only where nonempty admissible
-  initial subsets are established. LOWER splitting remains prohibited.
+  initial subsets are established. Independent LOWER splitting remains
+  prohibited by the current implementation; bundled splitting is a future
+  research direction described below.
 - A known existing trajectory covered by all split descendants and a
   universally satisfied property over those descendants suffice for an
   existential conclusion, provided the same trajectory continues over
@@ -1133,7 +1135,9 @@ Evolution and Reasoning have separate numerical responsibilities.
 Continuous branches evolve independently with their native adaptive step
 choices, clocks, resets and numerical charts. Do not impose lock-step,
 a shared integration grid or artificial synchronized checkpoints after
-splitting or physical branching. Preserve native validated reach
+splitting or physical branching as a requirement of STL monitoring. A
+voluntary common step within a numerical subdivision bundle is a separate
+future optimization, described below. Preserve native validated reach
 contributions and the state/time dependence needed to restrict them to
 requested time intervals. In particular hybrid absolute time can be
 set-valued and event ordering at coincident physical times matters.
@@ -1161,3 +1165,153 @@ continuous-time STL monitor or certificates already exist.
 This commit only exposes derivation meanings and adds C++ regressions.
 It does not change scheduling, splitting policies, integration, lazy
 projection, or default backend selection.
+
+## Future work: bundled splitting and collective LOWER evolution
+
+Currently splitting separates a set into independently evolved numerical
+pieces. Independent adaptive step selection is valuable for flexibility,
+but sibling pieces may in practice admit similar integration steps; this
+is a hypothesis to measure, not an established performance result.
+
+Investigate an alternative representation in which subdivision restricts
+the parameter domain into a collection of pieces of the same original
+parametric set, while retaining the collection as one logical evolution
+bundle. The pieces would evolve in local lockstep, using a common accepted
+integration step within the bundle. This could permit shared numerical
+operations, representation and continuation data wherever they remain
+valid across the parameter subdomains, avoiding redundant work and
+potentially reducing storage. Compare this against independent evolution,
+which can exploit different local step sizes, charts and refinements.
+Do not require unrelated bundles or physical branches to synchronize.
+This is a numerical evolution strategy, not an STL verification grid.
+
+The principal additional motivation is validated LOWER semantics. An
+individual split piece of a reachable-witness enclosure need not contain
+any reachable state. However, the union of a conservative partition of
+the original parameter domain retains the original witness, collectively.
+A bundle may therefore replace the unsplit LOWER enclosure if the
+partition and subsequent bundle evolution preserve that collective
+witness guarantee. No individual member acquires LOWER witness semantics
+merely by belonging to the bundle. No splitting policy is enabled by
+this proposal.
+
+### Work plan and acceptance conditions
+
+- Investigate the bundle abstraction at the parametric enclosure and
+  numerical continuation levels, with shared data only where the
+  representation and error bounds remain valid for every piece.
+- Specify conservative subdivision of the parameter domain, including
+  constraints, state/time correlation and trajectory-constant parameters.
+  Prove preservation of the collectively represented witness under each
+  accepted bundled evolution step. A common time step alone is not a
+  certificate; local failures, premature stops, filtering, hybrid resets,
+  reconditioning and recombination must not silently lose the witness.
+- Expose the bundle as one logical LOWER object while preserving its
+  constituent domains and genuine provenance for downstream monitoring.
+  Avoid promoting individual pieces to independently certified LOWER
+  orbits. Preserve compatibility of a witness across the required horizon.
+- Benchmark independent and bundled subdivision on representative
+  validated equations and inclusions, and later hybrid systems where
+  the event-handling contract permits. Measure accepted step-size
+  distributions, rejected steps, runtime, memory, sharing opportunities,
+  enclosure quality and the cost of the limiting piece on the bundle.
+  Compare against an unsplit LOWER baseline and test collective witness
+  preservation; do not assume speedup or an existence proof.
+- Evaluate the design alongside the planned Flat/Tree benchmarks,
+  before deciding whether to adopt a bundle implementation. Keep the
+  current independent splitting policy and LOWER restriction unchanged
+  until the numerical and semantic contracts have been established.
+  The independent-branch genealogy and grid-free continuous-time STL
+  requirements remain in force.
+
+This is a documented future research and implementation task, not a
+change to the current architecture or a claim that bundled LOWER
+evolution is already supported.
+
+### Generalized enclosure: shared functional chart with domain selections
+
+A bundle of fully materialized Enclosures is not necessarily the most
+effective representation. Investigate separating the common parametric
+chart from the active domain selections. A single chart may carry the
+state map, absolute and dwell time maps, constant physical parameter map,
+auxiliary mapping, common constraints, variable layout and applicable
+certificates. Each selection denotes a parameter subdomain with its own
+conservative reduced domain, optional additional constraints and local
+certification data. The represented set is the union of the constrained
+images of these selections, not the image of their interval hull.
+Selection identity and provenance must survive further refinement.
+
+The present implementation already selects split axes from the Jacobian
+range and parameter radii. However, Enclosure::split and
+Enclosure::restrict restrict the defining function patches themselves;
+HybridEnclosure::split constructs copies and restricts each copy.
+Separating selections from the common chart can avoid eager materialization
+of these restrictions, although the actual allocation and copy savings
+depend on the existing function-patch ownership implementation and must
+be measured. Common immutable maps and constraints may be shared, with
+local reductions and evaluation caches kept selection-specific.
+
+For a common accepted discrete map or flow map, compose the shared state
+map and common auxiliary/clock/constraint transformations once where
+the validation contract allows. Extend each selection consistently for
+fresh input, uncertainty and temporal coordinates. Local range evaluation,
+constraint contraction, predicate robustness and directional bounds
+remain selection-sensitive. A validated flow map constructed over a
+larger chart is not necessarily as accurate or as easy to validate as
+separate restricted maps. In particular a common uniform remainder is
+not reduced just by selecting a smaller parameter box. Different local
+expansions, remainder certificates or reconditioning may still be needed.
+Permit lazy restriction or specialization into separate charts rather
+than forcing an unsuitable common map. A common time step alone does not
+imply a common flow certificate.
+
+Audit the existing Enclosure contract before changing its representation:
+bounding_box() and codomain() currently use whole-map bounds; range_of()
+uses the reduced domain; apply_parameterised_full_reach_step() currently
+requires equality between the flowpipe domain and the enclosure domain
+extended by time. Distinguish the validity domain of the shared chart,
+the union of active selections, and each selection's reduced domain.
+Do not replace the union by its hull for selection-local radius, guard,
+range or feasibility decisions. The global hull radius may not decrease
+at all under splitting, so the existing radius-driven subdivision and
+LOWER stopping rules need an explicit selection-local accuracy contract.
+Maintain conservative coverage when contracting or discarding selections.
+
+Consider three progressively more ambitious designs:
+
+1. Immutable shared chart and lazy selected-domain views, with no numerical
+   kernel change; materialize existing Enclosures only when required.
+2. Native collection of selections on one shared chart, with per-selection
+   range/reduction/constraint operations and a common validated evolution
+   operation when available.
+3. Adaptive groups of compatible charts, allowing selective specialization
+   or independent evolution for numerical benefit without treating
+   individual pieces as independent LOWER witnesses. Physical branching
+   and hybrid resets require their own provenance and semantic evidence.
+
+For LOWER, keep one collectively certified logical object across
+selection refinement and any permitted chart specialization. A common
+chart can preserve parameter/state/time correlations more directly than
+an arbitrary collection of unrelated images, but cannot by itself prove
+existence, continued evolution or temporal witness compatibility.
+Do not infer a witness from numerical nonemptiness or remove a selection
+unless the collective guarantee is preserved. If the required guarantee
+cannot be established, stop or report insufficient evidence rather than
+publishing unsupported LOWER results.
+
+Prototype the shared representation first at the Enclosure level, with
+regressions for constrained selections, disconnected unions, nested splits,
+constant parameters, time restrictions and selection-wise bounds. Compare
+eager independent restrictions, shared selection evaluation and native
+bundled integration under the same correctness requirements. Measure
+memory, map construction/restriction/composition counts, validation cost,
+accepted steps, remainder quality and the overhead of any chart
+specialization. Include discrete and ordinary continuous validated cases
+before hybrid integration. For STL, a shared chart can also allow one
+symbolic predicate composition followed by selection-wise rigorous
+temporal range evaluation; keep the selection's joint parameter/time
+constraints and genealogy intact. No fixed STL grid is introduced.
+
+Do not modify current Enclosure, evolver or LOWER behaviour until the
+representation invariants, integration interfaces and tradeoffs have
+been established. This refinement is a future design investigation.

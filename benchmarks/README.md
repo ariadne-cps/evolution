@@ -382,3 +382,96 @@ Projection containment and guard-width metrics in the benchmark are
 unsound recombination, nor do positive projection checks independently
 establish whole constrained-set inclusion. The proof instead relies on
 validated model arithmetic and feasible-point-preserving contractors.
+
+## Genealogy storage and lazy projection benchmark
+
+The first Flat/Tree campaign executable is `benchmark_genealogy`. It
+compares the real existing execution paths, not a reconstruction of Flat
+from a completed Tree. The ordinary equation and inclusion cases use
+the same evolver/configuration and initial enclosure for both paths.
+Hybrid continuous cases use equal settings and parent admission with
+recombination disabled. Hybrid scheduling order can still differ; no
+numerical equivalence is assumed solely from the backend names.
+
+Scenarios: `discrete-equation`, `discrete-inclusion`,
+`continuous-equation`, `continuous-inclusion`, `hybrid-urgent` and
+`hybrid-permissive`. The two ordinary equation cases are translations;
+the ordinary inclusions have small bounded inputs; the hybrid cases
+cross a guard into a stationary target mode. Vary horizon/step,
+subdivision and concurrency while holding all other settings fixed.
+The approximate families and native discrete hybrid traversal need
+separate experiments: they do not all have an independent Flat baseline.
+
+```bash
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DBUILD_PYTHON_BINDINGS=OFF
+cmake --build build-release --parallel --target benchmark_genealogy
+./build-release/benchmarks/benchmark_genealogy --help
+```
+
+**Always verify the selected scenario and settings first**. Verify mode
+compares actual native output counts and sorted descriptions of the
+Flat and Tree-projected enclosure collections, outside all measurements.
+A difference is an experimental blocker to investigate, not an
+instruction to weaken the checks. The descriptions are a numerical
+regression diagnostic, not a proof of constrained-set equivalence.
+
+```bash
+./build-release/benchmarks/benchmark_genealogy --scenario continuous-equation \
+  --mode verify --duration 4 --step 0.0625 --concurrency 0
+for mode in flat tree-native tree-projected; do
+  ./build-release/benchmarks/benchmark_genealogy --scenario continuous-equation \
+    --mode "$mode" --duration 4 --step 0.0625 --concurrency 0 \
+    --samples 5 --warmups 1 --csv "genealogy-$mode.csv"
+done
+```
+
+Modes:
+
+- Flat: generation of a detached Orbit, then first and repeated collection
+  reads.
+- Tree-native: generation and retention of actual history, followed by
+  one genealogy traversal counting checkpoints, edges and native
+  contributions. **No aggregate Orbit accessor is called**.
+- Tree-projected: generation and retention of actual history, followed
+  by first (all three lazy collections materialized) and repeated
+  collection reads. No native traversal precedes the first read.
+- Verify: separate untimed comparison; does not write timing or memory rows.
+
+CSV times are nanoseconds. Generation includes the actual execution
+and the construction/ownership of its returned Orbit. Native traversal
+includes local-result access and temporary references. First/repeated
+reads include collection size access; a repeated read is deliberately
+only a cache-access measurement. Setup, memory sampling and CSV
+reporting are outside the phase timers. The counts are contributions,
+not accepted integrator steps; native counts are blank in the other modes.
+
+For memory comparisons use **one sample per fresh process and zero
+warmups**; repeat with distinct CSV paths. The current resident bytes
+are available on Linux, and process lifetime peak RSS is available on
+Linux/macOS (normalized to bytes); unsupported metrics are blank.
+Snapshots are taken before generation, after generation, and after the
+selected access while the Orbit is alive. Peak RSS is cumulative;
+allocator retention and process-wide solver/runtime memory are included.
+Do not interpret the differences as exact heap ownership or the peak
+as a phase-local maximum. On platforms without these metrics use an
+external process memory profiler. Multiple samples in one process
+are useful for timing, not independent peak-memory measurements.
+
+```bash
+for mode in flat tree-native tree-projected; do
+  for sample in 1 2 3; do
+    ./build-release/benchmarks/benchmark_genealogy --scenario continuous-equation \
+      --mode "$mode" --duration 4 --step 0.0625 --concurrency 0 \
+      --samples 1 --warmups 0 --csv "memory-$mode-$sample.csv"
+  done
+done
+```
+
+For UPPER initial subdivision compare, for example,
+`--split 1 --radius 0.75` with the unsplit case for the ordinary
+equation scenarios, verifying each configuration separately.
+Use `--semantics lower` without independent splitting for LOWER.
+The executable rejects an unsupported mode and a run without a final
+contribution; it does not report failed scenarios as successful.
+No performance result or default switch follows from adding this
+benchmark. Keep benchmark runs separate from CTest.

@@ -1448,3 +1448,43 @@ integration, splitting policy or Orbit projection changes. CI remains
 necessary. This is the outer temporal query primitive; full validated
 continuous-time STL robustness, coverage and collective/existential
 witness reasoning remain subsequent work.
+
+## Flat/Tree benchmark campaign: first validated cases
+
+Introduce benchmark_genealogy, separate from CTest and from the existing
+watertank and numerical recombination benchmarks. Compare actual flat
+generation, native retained tree generation plus local-result traversal
+without projection, and tree generation plus cold and warm collection
+access. All samples report native/aggregate output counts as appropriate;
+the native-only mode never materializes the aggregate Orbit. Verify
+counts and sorted numerical enclosure descriptions in a separate untimed
+mode before measuring. A mismatch requires investigation; it is not a
+general proof of constrained-set inclusion/equivalence.
+
+The first cases cover ordinary discrete and continuous equations and
+inclusions, and continuous hybrid urgent/permissive crossing with
+recombination disabled. Use identical input, solver and configuration
+within each comparison. Parent admission may change scheduling relative
+to Flat; retain this limitation in interpreting any measured differences.
+Study unbranched cases before subdivision, then vary horizon, step,
+radius and concurrency independently. Independent LOWER splitting stays
+disabled. Discrete hybrid and approximate cases need separate baselines:
+do not mislabel a projection of the retained computation as an
+independent historical flat execution.
+
+Measure generation, one native traversal or first and repeated
+aggregate reads as distinct phases. Record process RSS snapshots
+(Linux) and process lifetime peak RSS (Linux/macOS), normalized to
+bytes, before generation, after generation and after access while
+the Orbit is live. Blank fields denote unavailable or inapplicable
+metrics. Fresh process, one sample and zero warmups are required for
+independent peak-memory comparisons; warm repeated measurements are
+for timing. RSS includes allocator/solver/runtime memory and does not
+measure exact ownership of the tree. External heap profiling remains a
+possible follow-up. Document CSV fields and reproducible commands.
+
+No numerical kernel, backend default, or projection semantics change.
+The harness is the first step of phase 3, not measured evidence for
+adopting Tree. Build and verify each case and collect actual data before
+drawing performance conclusions; the broader family matrix and
+decision on defaults remain open.

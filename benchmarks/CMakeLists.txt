@@ -9,3 +9,8 @@ add_executable(benchmark_recombination benchmark_recombination.cpp)
 target_link_libraries(benchmark_recombination PRIVATE
     ariadne-evolution evolution ariadne-benchmarking)
 add_dependencies(benchmarks benchmark_recombination)
+
+add_executable(benchmark_genealogy benchmark_genealogy.cpp)
+target_link_libraries(benchmark_genealogy PRIVATE
+    ariadne-evolution evolution ariadne-benchmarking)
+add_dependencies(benchmarks benchmark_genealogy)

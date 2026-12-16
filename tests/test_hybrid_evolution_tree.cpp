@@ -425,16 +425,16 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(observation.clock.get<ValidatedScalarMultivariateFunctionPatch>().get() == &observed_work.enclosure.time_function());
         view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
             const auto local = view->local_result(entry.id);
-            const auto& expected = (*retained->history).object(entry.id.native.trajectory).entries.at(entry.id.native.entry).result;
-            ARIADNE_TESTING_PROVE(local.has_value() == expected.has_value());
+            const auto& native_result = (*retained->history).object(entry.id.native.trajectory).entries.at(entry.id.native.entry).result;
+            ARIADNE_TESTING_PROVE(local.has_value() == native_result.has_value());
             if (local) {
-                ARIADNE_TESTING_EXPECT_EQUAL(local->contributions.size(), expected->contributions.size());
+                ARIADNE_TESTING_EXPECT_EQUAL(local->contributions.size(), native_result->contributions.size());
                 for (std::size_t i = 0u; i != local->contributions.size(); ++i) {
                     const auto& output = local->contributions[i];
-                    ARIADNE_TESTING_PROVE(output.kind == expected->contributions[i].kind);
+                    ARIADNE_TESTING_PROVE(output.kind == native_result->contributions[i].kind);
                     ARIADNE_TESTING_PROVE(!output.discrete_tick);
-                    ARIADNE_TESTING_PROVE(output.enclosure.get<HybridEnclosure>().get() == &expected->contributions[i].enclosure);
-                    ARIADNE_TESTING_PROVE(output.continuous_time_function.get<ValidatedScalarMultivariateFunctionPatch>().get() == &expected->contributions[i].enclosure.time_function());
+                    ARIADNE_TESTING_PROVE(output.enclosure.get<HybridEnclosure>().get() == &native_result->contributions[i].enclosure);
+                    ARIADNE_TESTING_PROVE(output.continuous_time_function.get<ValidatedScalarMultivariateFunctionPatch>().get() == &native_result->contributions[i].enclosure.time_function());
                 }
             }
         });

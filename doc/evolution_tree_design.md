@@ -1395,3 +1395,14 @@ The parent revision also has GCC Debug test-build failures and a
 coverage failure; their diagnostic logs were not accessible through
 the publication connector. Do not treat those failures as resolved
 without obtaining diagnostics or a successful CI run.
+
+## Genealogy observation regression compiler portability
+
+GCC 13 Debug and Coverage compile the hybrid evolution tree regression
+with -Wshadow and -Werror. In the native contribution inspection lambda
+the local expected result shadows the enclosing flat reference Orbit
+named expected. Rename only the lambda-local variable to native_result,
+retaining every existing assertion and compiler warning policy. The
+reported test-build diagnostic is independent of the MSVC unused-domain
+warning. Successful CI is still required to establish the corrected
+baseline before continuing the temporal query contract.

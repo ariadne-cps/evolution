@@ -186,3 +186,10 @@ Use the commit subject or parent SHA to identify the entry (the commit cannot co
 - Maintainer-reported original ARCH SPRE22 run: 136 s with recombination enabled and maximum concurrency (24 threads), including property verification. Plotting is outside the ARCH timer. This is a preliminary external observation, not an execution of the new benchmark; build details and per-phase measurements have not been independently recorded.
 - Preserve the original property checks. The new primary metric is `verification_total_ns`, covering orbit computation, lazy projection and safety checking, excluding genealogy diagnostics and plotting. Retain separate phase timings to attribute performance changes. Establish the exact new-executable baseline before claiming speedups against 136 s.
 - Enable maximum hardware concurrency by default. Keep recombination enabled in the full-horizon baseline and subsequent comparisons; no full run without recombination is required.
+
+### 2026-12-16 — Fix SPRE22 GCC warning-as-error
+
+- Parent: 7b549eab0cbf2c33d7600e89253d4f56bdc3bc2f.
+- Ubuntu GCC 13 Release build failed at benchmark_spre22.cpp:326 because -Wswitch-default is promoted to an error. The genealogy checkpoint status switch already handled all currently declared enumerators, but lacked an explicit default.
+- Added a default that throws std::logic_error for an unknown checkpoint status, preserving all valid-status counters and failing explicitly for unexpected values. No changes to the numerical model, timing, verification, workflow flags or dependencies.
+- Validation: inspected the switch and confirmed the reported missing default is addressed. Build and runtime verification of this commit remain pending; no local compilation performed.

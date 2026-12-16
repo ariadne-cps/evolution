@@ -327,6 +327,7 @@ Measurement measure(const HybridContinuousTimeEvolver<ValidatedTag>& evolver,
             case GenealogyCheckpointStatus::COMMITTED: ++m.committed; break;
             case GenealogyCheckpointStatus::RETIRED: ++m.retired; break;
             case GenealogyCheckpointStatus::PENDING: ++m.pending; break;
+            default: throw std::logic_error("Unknown genealogy checkpoint status");
         }
         bool replacement = false;
         for (const auto& edge: checkpoint.incoming) {

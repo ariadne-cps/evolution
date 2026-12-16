@@ -192,22 +192,25 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         expect_endpoint(copy.curves()[0], 0.5, 0.5, 2.0, 4.5);
         expect_endpoint(copy.curves()[1], 0.5, 0.0, 2.0, 4.0);
         ARIADNE_TESTING_EXPECT_EXCEPTION(retained.insert(HybridTime(0.75_x, 1), point()));
-        retained = evolver.orbit_flat(point(), stop);
+        retained = run.project_orbit(0u);
         ARIADNE_TESTING_PROVE(!retained.has_history());
         ARIADNE_TESTING_EXPECT_EQUAL(copy.size(), 2u);
 
         const auto multiple = evolver.evolution_history(PointList{point(), point()}, HybridTime(0.875_x, 3));
         ARIADNE_TESTING_REQUIRE(multiple.forest.roots.size() == 2u);
         auto projected = multiple.project_orbit();
-        auto flat = evolver.orbit_flat(PointList{point(), point()}, HybridTime(0.875_x, 3));
         for (SizeType i = 0u; i != 2u; ++i) {
             const auto& path = multiple.forest.roots[i];
             const auto& last_id = path.publication_order.back();
             const auto& last = path.history.object(last_id.trajectory).entries.at(last_id.entry);
             ARIADNE_TESTING_REQUIRE(last.result.has_value());
             ARIADNE_TESTING_PROVE(last.result->kind == Kind::TIME_HORIZON);
-            ARIADNE_TESTING_EXPECT_EQUAL(projected.size(i), flat.size(i));
-            expect_endpoint(projected.curves(static_cast<Nat>(i))[1], 0.875, 0.0, 2.0, 4.0);
+            ARIADNE_TESTING_REQUIRE(projected.size(i) == 2u);
+            const auto& curves = projected.curves(static_cast<Nat>(i));
+            ARIADNE_TESTING_PROVE(curves[0u].location() == q);
+            ARIADNE_TESTING_PROVE(curves[1u].location() == target);
+            expect_endpoint(curves[0u], 0.5, 0.5, 2.0, 4.5);
+            expect_endpoint(curves[1u], 0.875, 0.0, 2.0, 4.0);
             const auto& prev_id = path.publication_order[path.publication_order.size() - 2u];
             const auto& prev = path.history.object(prev_id.trajectory).entries.at(prev_id.entry);
             ARIADNE_TESTING_REQUIRE(prev.result.has_value() && prev.result->numerical_duration.has_value());

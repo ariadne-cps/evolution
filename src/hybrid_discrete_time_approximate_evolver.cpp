@@ -175,11 +175,6 @@ State apply_reset(const DiscreteTimeHybridAutomatonInterface& system,
     return State(evaluate(map, arguments(state, inputs)));
 }
 
-struct Frontier {
-    ApproximateHybridPath path;
-    Evolver::Checkpoint checkpoint;
-};
-
 } // namespace
 
 HybridDiscreteTimeEvolver<ApproximateTag>::HybridDiscreteTimeEvolver(const SystemType& system)
@@ -256,43 +251,6 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::_advance(
 auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit(
     const InitialListType& initial, const TerminationType& horizon) const -> OrbitType {
     return evolution_history(initial, horizon).into_orbit();
-}
-
-auto HybridDiscreteTimeEvolver<ApproximateTag>::orbit_flat(
-    const InitialListType& initial, const TerminationType& horizon) const -> OrbitType {
-    auto prepared = _prepare_initial(initial, horizon);
-    std::vector<Frontier> pending;
-    for (SizeType i = 0u; i != prepared.size(); ++i) {
-        pending.push_back({ApproximateHybridPath{i, {prepared[i].point}, {}, false}, std::move(prepared[i])});
-    }
-    OrbitType result;
-    SizeType tick = 0u;
-    for (Integer index = 0; index < horizon; ++index) {
-        std::vector<Frontier> successors;
-        for (const Frontier& entry: pending) {
-            const auto plan = _plan(entry.checkpoint);
-            if (plan.branches.empty()) {
-                ApproximateHybridPath stopped = entry.path;
-                stopped.blocked = true;
-                result._paths.push_back(std::move(stopped));
-                continue;
-            }
-            for (const auto& branch: plan.branches) {
-                if (successors.size() + result._paths.size() >= configuration().maximum_paths())
-                    throw std::overflow_error("Hybrid approximate branch budget exceeded");
-                auto next = _advance(entry.checkpoint, branch, successors.size(), tick + 1u);
-                ApproximateHybridPath path = entry.path;
-                path.points.push_back(next.point);
-                path.events.push_back(branch.event);
-                successors.push_back({std::move(path), std::move(next)});
-            }
-        }
-        pending = std::move(successors);
-        ++tick;
-    }
-    for (auto& survivor: pending)
-        result._paths.push_back(std::move(survivor.path));
-    return result;
 }
 
 auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(

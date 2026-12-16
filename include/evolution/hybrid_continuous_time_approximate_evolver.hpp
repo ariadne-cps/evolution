@@ -168,16 +168,12 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
     //! \name Evolution using abstract sets.
     //! \brief Compute an approximation to the orbit set using upper semantics.
     Orbit<HybridApproximatePointType> orbit(const HybridApproximatePointType& initial_point, const TerminationType& termination) const override;
-    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
-    OrbitType orbit_flat(const HybridApproximatePointType&, const TerminationType&) const;
     /** @brief Compute or update evolution information. */
     Orbit<HybridApproximatePointType> orbit(const HybridRealPoint& initial_point, const TerminationType& termination) const;
     //! \brief Currently simulates from the midpoint of the set in the first location only.
     // Orbit<HybridApproximatePointType> orbit(const HybridBoundedConstraintSet& initial_set, const TerminationType& termination) const;
 
     OrbitListType orbit(const HybridApproximateListPointType& initial_list, const TerminationType& termination) const; // TO DO
-    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
-    OrbitListType orbit_flat(const HybridApproximateListPointType&, const TerminationType&) const;
     OrbitListType orbit(const HybridBoundedConstraintSet& initial_set, const TerminationType& termination) const;      // TO DO
     /** @brief Compute or update evolution information. */
     OrbitListType orbit(const HybridUpperBox& initial_box, DiscreteLocation loc, HybridSpace spc, const TerminationType& termination) const;
@@ -190,8 +186,10 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
     EvolutionRun evolution_history(const HybridUpperBox&, DiscreteLocation, HybridSpace, const TerminationType&) const;
 
   private:
-    std::optional<OrbitType> _simulate_single(const HybridApproximatePointType&, const TerminationType&, EvolutionRun*) const;
-    std::optional<OrbitListType> _simulate_list(const HybridApproximateListPointType&, const TerminationType&, EvolutionRun*) const;
+    /** @brief Record one sampled hybrid path. */
+    void _simulate_single(const HybridApproximatePointType&, const TerminationType&, EvolutionRun&) const;
+    /** @brief Record sampled hybrid paths in the original root order. */
+    void _simulate_list(const HybridApproximateListPointType&, const TerminationType&, EvolutionRun&) const;
     /** @brief Perform the specified evolution operation. */
     Map<DiscreteEvent, EffectiveScalarMultivariateFunction> _guard_functions(const DiscreteLocation& location) const;
     /** @brief Perform the specified evolution operation. */

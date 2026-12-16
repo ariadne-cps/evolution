@@ -1589,3 +1589,26 @@ state-variable label ordering and validation for sampled trajectories.
 The existing reordered-input regression remains unchanged. No Flat
 execution path is reintroduced. Verify CI before retiring hybrid
 sampled paths.
+
+## Retiring redundant hybrid APPROXIMATE execution paths
+
+Keep the native hybrid discrete breadth-first traversal as the sole
+execution path. Remove the detached path-copying Frontier and orbit_flat
+loop; retain the shared preparation, planning, reset/advance, input
+sampling, path-budget and projection logic. The deterministic two-root
+regression now has an independent explicit five-path oracle, checking
+initial indices, states, modes, both event slots, terminal status and
+the global input-sampling order, including equality at the progression
+invariant. Projection must not sample inputs again.
+
+Remove the optional Flat result sinks from both hybrid continuous sampled
+simulation forms. The private helpers now require an EvolutionRun
+reference, always record held inputs and reset/flow/terminal results,
+and return void. Single and list scheduling, numerical methods, event
+selection, initial-label preparation and physical clocks are unchanged.
+The list regression checks the two mode segments and their analytic
+endpoints, including the reset and truncated last flow step; the
+detached ownership check uses the existing explicit projection, not a
+second simulation. The other existing native-history and numerical
+tests are preserved. No validated Flat benchmark path is removed here.
+Verify the previous fix and this change in CI before proceeding.

@@ -247,15 +247,8 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateP
     return evolution_history(init_pt, termination).into_single_orbit();
 }
 
-auto HybridContinuousTimeEvolver<ApproximateTag>::orbit_flat(const HybridApproximatePointType& init_pt,
-                                                        const TerminationType& termination) const
-    -> Orbit<HybridApproximatePointType> {
-    return _simulate_single(init_pt, termination, nullptr).value();
-}
-
-auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
-    const HybridApproximatePointType& init_pt, const TerminationType& termination, EvolutionRun* history) const
-    -> std::optional<OrbitType> {
+void HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
+    const HybridApproximatePointType& init_pt, const TerminationType& termination, EvolutionRun& history) const {
     LOGGING_SCOPE_CREATE;
 
     const ContinuousTimeHybridAutomatonInterface& system = *_sys_ptr;
@@ -277,14 +270,8 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
     const auto initial = make_hybrid_state_auxiliary_point(location, point, continuous_state_space,
                                                             continuous_auxiliary_space, continuous_state_auxiliary_space,
                                                             auxiliary_function, system.time_variable(location).has_value());
-    std::optional<OrbitType> orbit;
-    std::optional<EvolutionCheckpointId> id;
-    if (history != nullptr) {
-        history->forest.roots.resize(1u);
-        id = initialize_history(history->forest.roots[0u], initial);
-    } else {
-        orbit.emplace(initial, this->time_domain_type());
-    }
+    history.forest.roots.resize(1u);
+    auto id = initialize_history(history.forest.roots[0u], initial);
 
     EffectiveVectorMultivariateFunction dynamic = prepare_simulation_dynamic(system, location, _constant_parameters);
     Map<DiscreteEvent, EffectiveScalarMultivariateFunction> guards = _guard_functions(location);
@@ -349,7 +336,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
             local.numerical_duration = dt;
             const auto step_field = EvolutionDetail::sample_simulation_field(dynamic, system.inclusion(location), _input_sampling.get(),
                                                                              InputSamplingContext{0u, continuous_step, FloatDPApproximation(t.continuous_time(), dp), dt},
-                                                                             history != nullptr ? &local.inputs : nullptr);
+                                                                             &local.inputs);
             next_point = system.time_variable(location)
                            ? integrator.step(step_field, point, FloatDPApproximation(t.continuous_time(), dp), dt)
                            : integrator.step(step_field, point, dt);
@@ -360,15 +347,9 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
         const auto sample = make_hybrid_state_auxiliary_point(location, point,
                                                               continuous_state_space, continuous_auxiliary_space, continuous_state_auxiliary_space,
                                                               auxiliary_function, system.time_variable(location).has_value(), FloatDPApproximation(t.continuous_time(), dp));
-        if (history != nullptr)
-            id = record_step(history->forest.roots[0u], id.value(), std::move(local), {t, continuous_step, sample});
-        else
-            orbit->insert(t, sample);
+        id = record_step(history.forest.roots[0u], id, std::move(local), {t, continuous_step, sample});
     }
-    if (history != nullptr)
-        finish_history(history->forest.roots[0u], id.value(), termination_kind(t, tmax, event_trace, termination, reached_time_horizon, blocked));
-
-    return orbit;
+    finish_history(history.forest.roots[0u], id, termination_kind(t, tmax, event_trace, termination, reached_time_horizon, blocked));
 }
 
 auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridBoundedConstraintSet& initial_set, const TerminationType& termination) const
@@ -406,15 +387,8 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::orbit(const HybridApproximateL
     return evolution_history(init_list, termination).into_orbit();
 }
 
-auto HybridContinuousTimeEvolver<ApproximateTag>::orbit_flat(const HybridApproximateListPointType& init_list,
-                                                        const TerminationType& termination) const
-    -> Orbit<HybridApproximateListPointType> {
-    return _simulate_list(init_list, termination, nullptr).value();
-}
-
-auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_list(
-    const HybridApproximateListPointType& init_list, const TerminationType& termination, EvolutionRun* history) const
-    -> std::optional<OrbitListType> {
+void HybridContinuousTimeEvolver<ApproximateTag>::_simulate_list(
+    const HybridApproximateListPointType& init_list, const TerminationType& termination, EvolutionRun& history) const {
     LOGGING_SCOPE_CREATE;
 
     const ContinuousTimeHybridAutomatonInterface& system = *_sys_ptr;
@@ -447,15 +421,10 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_list(
 
     const auto initial = make_hybrid_state_auxiliary_point_list(location, point_list, continuous_state_space,
                                                                    continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system);
-    std::optional<OrbitListType> orbitList;
     std::vector<EvolutionCheckpointId> ids;
-    if (history != nullptr) {
-        history->forest.roots.resize(initial.size());
-        for (SizeType i = 0u; i != initial.size(); ++i)
-            ids.push_back(initialize_history(history->forest.roots[i], initial[i]));
-    } else {
-        orbitList.emplace(initial, this->time_domain_type());
-    }
+    history.forest.roots.resize(initial.size());
+    for (SizeType i = 0u; i != initial.size(); ++i)
+        ids.push_back(initialize_history(history.forest.roots[i], initial[i]));
 
     for (SizeType i = 0; i < init_list.size(); i++) {
         bool reached_time_horizon = false;
@@ -521,7 +490,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_list(
                 local.numerical_duration = dt;
                 const auto step_field = EvolutionDetail::sample_simulation_field(dynamic, system.inclusion(location[i]), _input_sampling.get(),
                                                                                  InputSamplingContext{i, continuous_steps[i], FloatDPApproximation(t[i].continuous_time(), dp), dt},
-                                                                                 history != nullptr ? &local.inputs : nullptr);
+                                                                                 &local.inputs);
                 next_point[i] = system.time_variable(location[i])
                                   ? integrator.step(step_field, point_list[i], FloatDPApproximation(t[i].continuous_time(), dp), dt)
                                   : integrator.step(step_field, point_list[i], dt);
@@ -532,21 +501,15 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::_simulate_list(
             point_list[i] = next_point[i];
 
             const auto sample = make_hybrid_state_auxiliary_point(location[i], point_list[i], continuous_state_space[i], continuous_auxiliary_space[i], continuous_state_auxiliary_space[i], auxiliary_function[i], system.time_variable(location[i]).has_value(), FloatDPApproximation(t[i].continuous_time(), dp));
-            if (history != nullptr)
-                ids[i] = record_step(history->forest.roots[i], ids[i], std::move(local), {t[i], continuous_steps[i], sample});
-            else
-                orbitList->insert(t[i], sample, i);
+            ids[i] = record_step(history.forest.roots[i], ids[i], std::move(local), {t[i], continuous_steps[i], sample});
         }
-        if (history != nullptr)
-            finish_history(history->forest.roots[i], ids[i], termination_kind(t[i], tmax, event_trace[i], termination, reached_time_horizon, blocked));
+        finish_history(history.forest.roots[i], ids[i], termination_kind(t[i], tmax, event_trace[i], termination, reached_time_horizon, blocked));
     }
-
-    return orbitList;
 }
 
 auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridApproximatePointType& initial, const TerminationType& termination) const -> EvolutionRun {
     EvolutionRun run;
-    _simulate_single(initial, termination, &run);
+    _simulate_single(initial, termination, run);
     return run;
 }
 
@@ -556,7 +519,7 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const Hybrid
 
 auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridApproximateListPointType& initial, const TerminationType& termination) const -> EvolutionRun {
     EvolutionRun run;
-    _simulate_list(initial, termination, &run);
+    _simulate_list(initial, termination, run);
     return run;
 }
 

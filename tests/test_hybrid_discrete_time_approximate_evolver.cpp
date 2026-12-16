@@ -118,9 +118,23 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         RecordedFrontierSampling policy;
         Evolver evolver(system, policy);
         const Evolver::InitialListType initial(2u, point(source, 1.0));
-        const auto flat = evolver.orbit_flat(initial, Integer(2));
-        const auto calls = *policy.calls;
-        policy.calls->clear();
+        // Transition successors precede progression successors. Only the
+        // source inclusion samples inputs, using global frontier indices.
+        const std::vector<RecordedFrontierSampling::Call> calls{
+            {0u, 0u}, {1u, 0u}, {1u, 1u}, {3u, 1u}, {1u, 2u}, {4u, 2u}};
+        struct ExpectedPath {
+            SizeType initial_index;
+            double middle;
+            double terminal;
+            bool first_jump;
+            bool second_jump;
+        };
+        const std::vector<ExpectedPath> expected_paths{
+            {0u, 11.0, 11.0, true, false},
+            {0u, 2.0, 1.0, false, false},
+            {1u, 11.0, 11.0, true, false},
+            {1u, 0.0, 10.0, false, true},
+            {1u, 0.0, -1.0, false, false}};
         const auto run = evolver.evolution_history(initial, Integer(2));
         ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::DISCRETE);
@@ -132,9 +146,8 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         }
         const auto projected = run.project_orbit();
         ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), calls.size());
-        ARIADNE_TESTING_REQUIRE(projected.number_of_trajectories() == flat.number_of_trajectories());
+        ARIADNE_TESTING_REQUIRE(projected.number_of_trajectories() == expected_paths.size());
         ARIADNE_TESTING_EXPECT_EQUAL(projected.number_of_trajectories(), run.terminals.size());
-        ARIADNE_TESTING_PROVE(!flat.has_history());
         ARIADNE_TESTING_PROVE(!projected.has_history());
         policy.calls->clear();
         auto retained = evolver.orbit(initial, Integer(2));
@@ -195,26 +208,32 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
                     ARIADNE_TESTING_PROVE(*actual.events[j] == *expected.events[j]);
             }
         }
-        ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), calls.size());
+        ARIADNE_TESTING_REQUIRE(policy.calls->size() == calls.size());
+        for (SizeType i = 0u; i != calls.size(); ++i) {
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).first, calls[i].first);
+            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).second, calls[i].second);
+        }
         retained = Evolver::OrbitType{};
         ARIADNE_TESTING_PROVE(!retained.has_history());
         ARIADNE_TESTING_EXPECT_EQUAL(copy.number_of_trajectories(), projected.number_of_trajectories());
         for (SizeType i = 0u; i != projected.number_of_trajectories(); ++i) {
             const auto& actual = projected.trajectory(i);
-            const auto& expected = flat.trajectory(i);
+            const auto& expected = expected_paths.at(i);
             ARIADNE_TESTING_EXPECT_EQUAL(actual.initial_index, expected.initial_index);
-            ARIADNE_TESTING_PROVE(actual.blocked == expected.blocked);
-            ARIADNE_TESTING_REQUIRE(actual.points.size() == expected.points.size());
-            ARIADNE_TESTING_REQUIRE(actual.events.size() == expected.events.size());
-            for (SizeType j = 0u; j != actual.points.size(); ++j) {
-                ARIADNE_TESTING_PROVE(actual.points[j].location() == expected.points[j].location());
-                ARIADNE_TESTING_EXPECT_EQUAL(actual.points[j].point()[0u].raw().get_d(), expected.points[j].point()[0u].raw().get_d());
-            }
-            for (SizeType j = 0u; j != actual.events.size(); ++j) {
-                ARIADNE_TESTING_PROVE(actual.events[j].has_value() == expected.events[j].has_value());
-                if (actual.events[j] && expected.events[j])
-                    ARIADNE_TESTING_PROVE(*actual.events[j] == *expected.events[j]);
-            }
+            ARIADNE_TESTING_PROVE(!actual.blocked);
+            ARIADNE_TESTING_REQUIRE(actual.points.size() == 3u && actual.events.size() == 2u);
+            ARIADNE_TESTING_PROVE(actual.points[0u].location() == source);
+            ARIADNE_TESTING_PROVE(actual.points[1u].location() == (expected.first_jump ? first_target : source));
+            ARIADNE_TESTING_PROVE(actual.points[2u].location() == (expected.first_jump || expected.second_jump ? first_target : source));
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.points[0u].point()[0u].raw().get_d(), 1.0);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.points[1u].point()[0u].raw().get_d(), expected.middle);
+            ARIADNE_TESTING_EXPECT_EQUAL(actual.points[2u].point()[0u].raw().get_d(), expected.terminal);
+            ARIADNE_TESTING_PROVE(actual.events[0u].has_value() == expected.first_jump);
+            ARIADNE_TESTING_PROVE(actual.events[1u].has_value() == expected.second_jump);
+            if (actual.events[0u])
+                ARIADNE_TESTING_PROVE(*actual.events[0u] == first);
+            if (actual.events[1u])
+                ARIADNE_TESTING_PROVE(*actual.events[1u] == first);
         }
         for (SizeType i = 0u; i != run.forest.roots.size(); ++i) {
             const auto& tree = run.forest.roots[i];

@@ -150,6 +150,21 @@ auto ContinuousTimeEvolver<ApproximateTag>::orbit(const ApproximateListPointType
     return evolution_history(initial_points, termination).into_orbit();
 }
 
+auto ContinuousTimeEvolver<ApproximateTag>::_canonical_initial(const ApproximateListPointType& initial_points) const -> ApproximateListPointType {
+    const auto state_space = _system->state_space();
+    // Labelled input points may list the state variables in a different order.
+    auto canonical_points = initial_points;
+    for (auto& point: canonical_points) {
+        Point<FloatDPApproximation> ordered(state_space.dimension(), point.zero_element());
+        for (SizeType i = 0; i < state_space.dimension(); ++i) {
+            ARIADNE_PRECONDITION(point.space().contains(state_space[i]));
+            ordered[i] = point[point.space()[state_space[i]]];
+        }
+        point = ApproximatePointType(state_space, ordered);
+    }
+    return canonical_points;
+}
+
 auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const ApproximateListPointType& initial_points, const TerminationType& termination) const -> EvolutionRun {
     const auto canonical = _canonical_initial(initial_points);
     const auto labelled = make_state_auxiliary_point(canonical, _system->state_space(), _system->auxiliary_space(),

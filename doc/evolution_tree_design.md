@@ -1573,3 +1573,19 @@ ownership, and the previous numerical tolerances. The validated
 benchmark paths and hybrid sampled reference paths remain independent
 until their respective cleanup steps. No new Python or Reasoning API
 is needed for this change. CI verification of the retirement is required.
+
+### Restore shared sampled initial-point canonicalization
+
+The ordinary APPROXIMATE Flat retirement accidentally removed the
+definition of ContinuousTimeEvolver<ApproximateTag>::_canonical_initial
+along with the adjacent Flat function. The declaration and the retained
+evolution_history call remained, leaving an unresolved symbol when
+linking consumers of the continuous sampled evolver. The reported Clang
+16 Release linker diagnostic for benchmark_watertank and
+benchmark_recombination confirms this defect. Restore the exact previous
+definition from the default-migration revision (8bd15b9).
+This is shared initialization, not a Flat-only helper: it preserves
+state-variable label ordering and validation for sampled trajectories.
+The existing reordered-input regression remains unchanged. No Flat
+execution path is reintroduced. Verify CI before retiring hybrid
+sampled paths.

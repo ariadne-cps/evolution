@@ -1088,3 +1088,76 @@ A standalone regression exercises continuation, branching, multiple-source
 replacement, retirement, pending work, foreign identities, empty/independent
 roots and view lifetime. No numerical scheduling or Orbit projection
 behaviour changes. Full build and regressions are to be verified by CI.
+
+## Native derivation meaning and continuous-time STL contract
+
+The uniform genealogy edge now exposes the native numerical operation
+separately from its structural relation. PROGRESSION, TRANSITION,
+INITIAL_SUBDIVISION, SUBDIVISION, RECONDITIONING and RECOMBINATION are
+distinct. Each supported producer resolves the operation through its local
+result and successor ordinal; custom results without that contract return
+UNKNOWN. A hybrid continuous progression may be local event processing
+without physical time advance; a transition can be a same-trajectory
+continuation structurally or a child branch. Neither topology nor an
+operation label is evidence of physical coverage or existence. Explicit
+initial admission is classified separately where already recorded (ordinary
+continuous validated); other subdivision operations must not be promoted
+to initial-admission evidence solely because the clock is zero.
+
+### Quantified monitoring and splitting
+
+- Universal and existential quantifiers retain their physical trajectory
+  meaning independently of the numerical paradigm and set semantics.
+  UPPER coverage and LOWER witness evidence support different directions
+  of proof. A computation branch is not itself a physical witness.
+- Conservative splitting during evolution preserves collective coverage
+  but does not certify that any particular child contains a reachable
+  state, even if its numerical set is nonempty. Initial subdivision can
+  carry individual existence evidence only where nonempty admissible
+  initial subsets are established. LOWER splitting remains prohibited.
+- A known existing trajectory covered by all split descendants and a
+  universally satisfied property over those descendants suffice for an
+  existential conclusion, provided the same trajectory continues over
+  the required horizon. A single satisfactory outer child is insufficient.
+  Collective existence can be inferred from native split provenance and
+  coverage, not stored as redundant groups or per-child witness flags.
+- Whole-trajectory compatibility, including across temporal operators,
+  resets and recombination, is essential. Distinct local witnesses must
+  not be composed into a fictitious global witness. Incomplete coverage,
+  premature stops and unresolved compatibility require UNKNOWN whenever
+  neither truth nor falsity can be certified.
+
+### No mandatory STL time step
+
+Evolution and Reasoning have separate numerical responsibilities.
+Continuous branches evolve independently with their native adaptive step
+choices, clocks, resets and numerical charts. Do not impose lock-step,
+a shared integration grid or artificial synchronized checkpoints after
+splitting or physical branching. Preserve native validated reach
+contributions and the state/time dependence needed to restrict them to
+requested time intervals. In particular hybrid absolute time can be
+set-valued and event ordering at coincident physical times matters.
+
+Continuous-time STL should use the actual interval semantics (infima and
+suprema of robustness, and the corresponding temporal operator contracts)
+over native flowtube pieces, with rigorous temporal restriction and
+adaptive refinement as needed. Do not require a fixed STL verification
+step or replace rigorous restrictions by interpolation between endpoints.
+A temporal refinement tolerance, robustness tolerance and computational
+budget may be optional verification controls; exhausted refinement can
+return UNKNOWN. Refinement of a tube is distinct from reintegration or
+spatial subdivision. Discrete-time systems use their native integer ticks.
+Approximate sampled paths have no validated dense-flow certificate and
+must not acquire one from numerical interpolation.
+
+Temporal indexing is a possible downstream optimization, not an invariant
+of the native genealogy. Consumers may query different accepted segments
+on different branches at the same physical time without changing the
+integrator. Preserve genealogy rather than flattening time slices for
+temporal formulas. These are design requirements for the subsequent
+numerical observation and Reasoning implementation, not a claim that the
+continuous-time STL monitor or certificates already exist.
+
+This commit only exposes derivation meanings and adds C++ regressions.
+It does not change scheduling, splitting policies, integration, lazy
+projection, or default backend selection.

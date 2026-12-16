@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "evolution/evolver_interface.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/evolution_contribution.hpp"
 #include "evolution/hybrid_crossing.hpp"
 #include "evolution/hybrid_orbit.hpp"
@@ -116,6 +117,17 @@ struct HybridEvolutionStepResult {
     HybridEvolutionStopReason stop_reason = HybridEvolutionStopReason::NONE; //!< Local stopping information.
 
     double continuous_evolution_time = 0.0; //!< Estimated continuous time processed once by this computation; structural steps contribute zero.
+
+    /** @brief Numerical meaning of this particular successor, including mixed alternatives. */
+    GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+        switch (successors.at(ordinal).kind) {
+            case HybridEvolutionSuccessorKind::CONTINUATION: return GenealogyOperation::PROGRESSION;
+            case HybridEvolutionSuccessorKind::TRANSITION: return GenealogyOperation::TRANSITION;
+            case HybridEvolutionSuccessorKind::SUBDIVISION: return GenealogyOperation::SUBDIVISION;
+            case HybridEvolutionSuccessorKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
+            default: return GenealogyOperation::UNKNOWN;
+        }
+    }
 
     /** @brief Record a swept reachable set. */
     Void record_reach(const HybridEnclosure& set);

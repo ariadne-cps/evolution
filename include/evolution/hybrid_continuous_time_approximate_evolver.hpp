@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/evolution_history.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/hybrid_orbit.hpp"
@@ -101,6 +102,16 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
         std::optional<DiscreteEvent> event;
         Vector<FloatDPApproximation> inputs;
         std::vector<Checkpoint> successors;
+
+        /** @brief Distinguish sampled flows from instantaneous resets. */
+        GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+            (void)successors.at(ordinal);
+            switch (kind) {
+                case StepKind::FLOW: return GenealogyOperation::PROGRESSION;
+                case StepKind::RESET: return GenealogyOperation::TRANSITION;
+                default: return GenealogyOperation::UNKNOWN;
+            }
+        }
     };
 
     using Forest = EvolutionForest<Checkpoint, StepResult>;

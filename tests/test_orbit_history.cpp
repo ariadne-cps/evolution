@@ -111,6 +111,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(continuation.size() == 1u);
         ARIADNE_TESTING_PROVE(continuation.front().source == root_id);
         ARIADNE_TESTING_PROVE(continuation.front().kind == GenealogyEdgeKind::CONTINUATION);
+        ARIADNE_TESTING_PROVE(continuation.front().operation == GenealogyOperation::UNKNOWN);
         ARIADNE_TESTING_PROVE(continuation.front().successor_ordinal == 2u);
         const auto branches = view->successors(continuation_id);
         ARIADNE_TESTING_REQUIRE(branches.size() == 2u);
@@ -121,6 +122,8 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(sources.size() == 2u);
         ARIADNE_TESTING_PROVE(sources[0u].source == left_id && sources[1u].source == right_id);
         ARIADNE_TESTING_PROVE(sources[0u].kind == GenealogyEdgeKind::RECOMBINATION);
+        ARIADNE_TESTING_PROVE(sources[0u].operation == GenealogyOperation::RECOMBINATION);
+        ARIADNE_TESTING_PROVE(sources[1u].operation == GenealogyOperation::RECOMBINATION);
         ARIADNE_TESTING_PROVE(!sources[0u].successor_ordinal.has_value());
         ARIADNE_TESTING_PROVE(view->successors(left_id) == std::vector<GenealogyEdge>{sources[0u]});
         ARIADNE_TESTING_PROVE(view->successors(right_id) == std::vector<GenealogyEdge>{sources[1u]});

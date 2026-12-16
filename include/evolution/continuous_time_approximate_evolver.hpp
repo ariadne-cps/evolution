@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
@@ -96,6 +97,12 @@ class ContinuousTimeEvolver<ApproximateTag>
         std::optional<ApproximateTimeType> duration;
         Vector<FloatDPApproximation> inputs;
         std::vector<Checkpoint> successors;
+
+        /** @brief A recorded ordinary sampled progression. */
+        GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+            (void)successors.at(ordinal);
+            return GenealogyOperation::PROGRESSION;
+        }
     };
 
     /** @brief Independent initial samples share the common tree representation. */

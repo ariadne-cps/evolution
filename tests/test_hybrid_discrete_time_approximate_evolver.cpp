@@ -145,6 +145,23 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_REQUIRE(native != nullptr);
         ARIADNE_TESTING_EXPECT_EQUAL(native->forest.roots.size(), 2u);
         ARIADNE_TESTING_PROVE(retained.history().get<int>() == nullptr);
+        const auto view = retained.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        std::size_t transitions = 0u, progressions = 0u;
+        view->visit_edges([&](const GenealogyEdge& edge) {
+            const auto& tree = native->forest.roots.at(edge.target.root_index).history;
+            const auto& target = tree.object(edge.target.native.trajectory).entries.at(edge.target.native.entry).work;
+            ARIADNE_TESTING_REQUIRE(target.incoming_branch.has_value());
+            if (target.incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION) {
+                ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION);
+                ++transitions;
+            } else {
+                ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION);
+                ++progressions;
+            }
+        });
+        ARIADNE_TESTING_PROVE(transitions > 0u);
+        ARIADNE_TESTING_PROVE(progressions > 0u);
         const auto copy = retained;
         ARIADNE_TESTING_PROVE(copy.history().get<Evolver::EvolutionRun>() == native);
         ARIADNE_TESTING_PROVE(&copy.trajectories() == &retained.trajectories());

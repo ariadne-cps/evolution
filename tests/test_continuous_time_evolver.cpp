@@ -132,6 +132,16 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(&copy.final() == &retained.final());
         ARIADNE_TESTING_EXPECT_EQUAL(retained.final().size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(native->history.children(native->history.root().value()).size(), 2u);
+        const auto view = retained.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        const auto roots = view->roots();
+        ARIADNE_TESTING_REQUIRE(roots.size() == 1u);
+        const auto splits = view->successors(roots.front());
+        ARIADNE_TESTING_REQUIRE(splits.size() == 2u);
+        for (const auto& edge: splits) {
+            ARIADNE_TESTING_PROVE(edge.kind == GenealogyEdgeKind::BRANCH);
+            ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::INITIAL_SUBDIVISION);
+        }
     }
 
     Void test_adaptive_history_does_not_inherit_subthreshold_steps() {

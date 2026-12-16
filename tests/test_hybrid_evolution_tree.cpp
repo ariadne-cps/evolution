@@ -413,6 +413,30 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(retained != nullptr);
         ARIADNE_TESTING_PROVE(retained->semantics == semantics);
         ARIADNE_TESTING_PROVE(retained->history->root().has_value());
+        const auto view = actual.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->visit_edges([&](const GenealogyEdge& edge) {
+            ARIADNE_TESTING_PROVE(edge.operation != GenealogyOperation::UNKNOWN);
+            if (edge.kind == GenealogyEdgeKind::RECOMBINATION) {
+                ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::RECOMBINATION);
+            } else {
+                ARIADNE_TESTING_REQUIRE(edge.successor_ordinal.has_value());
+                const auto& source = retained->history->object(edge.source.native.trajectory)
+                                         .entries.at(edge.source.native.entry).result.value();
+                switch (source.successors.at(*edge.successor_ordinal).kind) {
+                    case HybridEvolutionSuccessorKind::CONTINUATION:
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION); break;
+                    case HybridEvolutionSuccessorKind::TRANSITION:
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION); break;
+                    case HybridEvolutionSuccessorKind::SUBDIVISION:
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::SUBDIVISION); break;
+                    case HybridEvolutionSuccessorKind::RECONDITIONING:
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::RECONDITIONING); break;
+                    default:
+                        ARIADNE_TESTING_PROVE(false); break;
+                }
+            }
+        });
         const auto copy = actual;
         ARIADNE_TESTING_PROVE(copy.history().get<HybridContinuousEvolutionRun>() == retained);
         ARIADNE_TESTING_PROVE(&copy.reach() == &actual.reach());

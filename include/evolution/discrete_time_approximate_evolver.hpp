@@ -34,6 +34,7 @@
 
 #include "drawing/labelled_point.hpp"
 #include "evolution/configuration_interface.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/discrete_dynamics.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
@@ -120,6 +121,12 @@ class DiscreteTimeEvolver<ApproximateTag>
     /** @brief Local sampled progression; an empty successor list terminates at the horizon. */
     struct StepResult {
         std::vector<Checkpoint> successors;
+
+        /** @brief A recorded ordinary sampled progression. */
+        GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+            (void)successors.at(ordinal);
+            return GenealogyOperation::PROGRESSION;
+        }
     };
 
     /** @brief Independent sampled roots, using the common genealogy storage. */

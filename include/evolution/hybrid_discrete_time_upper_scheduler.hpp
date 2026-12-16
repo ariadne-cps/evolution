@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "evolution/evolution_history.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/hybrid_discrete_time_step_executor.hpp"
 #include "evolution/hybrid_orbit.hpp"
 
@@ -82,6 +83,18 @@ struct HybridDiscreteEvolutionStepResult {
     HybridDiscreteEvolutionStepKind kind;
     std::vector<EvolutionContribution<HybridEnclosure>> contributions;
     std::vector<HybridDiscreteEvolutionCheckpoint> successors;
+
+    /** @brief Numerical meaning of this particular next-index branch. */
+    GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+        const auto& branch = successors.at(ordinal).incoming_branch;
+        if (!branch)
+            return GenealogyOperation::UNKNOWN;
+        switch (branch->kind) {
+            case HybridDiscreteTimeBranchKind::PROGRESSION: return GenealogyOperation::PROGRESSION;
+            case HybridDiscreteTimeBranchKind::TRANSITION: return GenealogyOperation::TRANSITION;
+            default: return GenealogyOperation::UNKNOWN;
+        }
+    }
 };
 
 /** @brief Shared genealogy instantiated for native discrete hybrid evolution. */

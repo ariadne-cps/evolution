@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "evolution/evolution_history.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/orbit.hpp"
 #include "numeric/integer.hpp"
 
@@ -57,6 +58,16 @@ struct DiscreteEvolutionStepResult {
     DiscreteEvolutionStepKind kind;
     std::vector<EvolutionContribution<LabelledEnclosure>> contributions;
     std::vector<DiscreteEvolutionCheckpoint> successors;
+
+    /** @brief Numerical meaning of a recorded successor. */
+    GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+        (void)successors.at(ordinal);
+        switch (kind) {
+            case DiscreteEvolutionStepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
+            case DiscreteEvolutionStepKind::SUBDIVISION: return GenealogyOperation::SUBDIVISION;
+            default: return GenealogyOperation::UNKNOWN;
+        }
+    }
 };
 
 /** @brief Shared tree instantiated for ordinary validated discrete work. */

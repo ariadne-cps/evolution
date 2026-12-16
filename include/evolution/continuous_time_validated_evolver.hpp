@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/evolution_history.hpp"
@@ -123,6 +124,18 @@ class ContinuousTimeEvolver<ValidatedTag>
         StepKind kind;
         std::vector<EvolutionContribution<EnclosureType>> contributions;
         std::vector<TimedEnclosureType> successors;
+
+        /** @brief Numerical meaning of a recorded successor. */
+        GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+            (void)successors.at(ordinal);
+            switch (kind) {
+                case StepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
+                case StepKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
+                case StepKind::SUBDIVISION: return GenealogyOperation::SUBDIVISION;
+                case StepKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
+                default: return GenealogyOperation::UNKNOWN;
+            }
+        }
     };
 
     /** @brief Common genealogy specialized with native continuous checkpoints. */

@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
 #include "evolution/evolution_history.hpp"
@@ -186,6 +187,18 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
     struct StepResult {
         StepKind kind;
         std::vector<Checkpoint> successors;
+
+        /** @brief Numerical meaning of this particular sampled next-index branch. */
+        GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+            const auto& branch = successors.at(ordinal).incoming_branch;
+            if (!branch)
+                return GenealogyOperation::UNKNOWN;
+            switch (branch->kind) {
+                case HybridDiscreteTimeBranchKind::PROGRESSION: return GenealogyOperation::PROGRESSION;
+                case HybridDiscreteTimeBranchKind::TRANSITION: return GenealogyOperation::TRANSITION;
+                default: return GenealogyOperation::UNKNOWN;
+            }
+        }
     };
 
     using Forest = EvolutionForest<Checkpoint, StepResult>;

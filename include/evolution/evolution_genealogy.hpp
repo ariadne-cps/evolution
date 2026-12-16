@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "evolution/evolution_history.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/time_domain_type.hpp"
 
 namespace Ariadne {
@@ -68,6 +69,7 @@ struct GenealogyEdge {
     GenealogyCheckpointId target;
     GenealogyEdgeKind kind;
     std::optional<std::size_t> successor_ordinal;
+    GenealogyOperation operation = GenealogyOperation::UNKNOWN; //!< Native meaning; independent of structural kind.
     friend bool operator==(const GenealogyEdge&, const GenealogyEdge&) = default;
 };
 
@@ -210,6 +212,17 @@ class EvolutionGenealogyView {
     EvolutionGenealogyView(std::shared_ptr<const void> owner, Semantics semantics, TimeDomainType domain)
         : _owner(std::move(owner)), _semantics(semantics), _time_domain(domain) {}
 
+    /** @brief Resolve native meaning through the producing result, not edge topology. */
+    template<class Tree>
+    static GenealogyOperation operation(const Tree& tree, EvolutionCheckpointId source, std::size_t ordinal) {
+        const auto& result = tree.object(source.trajectory).entries.at(source.entry).result;
+        if constexpr (requires { static_cast<GenealogyOperation>(result->genealogy_operation(ordinal)); }) {
+            if (result)
+                return result->genealogy_operation(ordinal);
+        }
+        return GenealogyOperation::UNKNOWN;
+    }
+
     template<class Tree>
     static GenealogyCheckpoint describe(const Tree& tree, GenealogyCheckpointId id) {
         const auto& trajectory = tree.object(id.native.trajectory);
@@ -219,19 +232,24 @@ class EvolutionGenealogyView {
         GenealogyCheckpoint result{id, entry.result ? GenealogyCheckpointStatus::COMMITTED :
                                     retired ? GenealogyCheckpointStatus::RETIRED : GenealogyCheckpointStatus::PENDING, {}};
         if (entry.origin) {
-            result.incoming.push_back({{id.root_index, {id.native.trajectory, entry.origin->entry}}, id,
-                                       GenealogyEdgeKind::CONTINUATION, entry.origin->successor});
+            const EvolutionCheckpointId source{id.native.trajectory, entry.origin->entry};
+            result.incoming.push_back({{id.root_index, source}, id,
+                                       GenealogyEdgeKind::CONTINUATION, entry.origin->successor,
+                                       operation(tree, source, entry.origin->successor)});
         } else if (id.native.entry == 0u) {
             const auto& metadata = tree.metadata(id.native.trajectory);
             if (!metadata.recombined_checkpoints.empty()) {
                 for (const auto& source: metadata.recombined_checkpoints)
-                    result.incoming.push_back({{id.root_index, source}, id, GenealogyEdgeKind::RECOMBINATION, std::nullopt});
+                    result.incoming.push_back({{id.root_index, source}, id, GenealogyEdgeKind::RECOMBINATION,
+                                               std::nullopt, GenealogyOperation::RECOMBINATION});
             } else if (metadata.origin) {
                 const auto parent = tree.parent(id.native.trajectory);
                 if (!parent)
                     throw std::logic_error("Genealogy branch has no parent trajectory");
-                result.incoming.push_back({{id.root_index, {*parent, metadata.origin->entry}}, id,
-                                           GenealogyEdgeKind::BRANCH, metadata.origin->successor});
+                const EvolutionCheckpointId source{*parent, metadata.origin->entry};
+                result.incoming.push_back({{id.root_index, source}, id,
+                                           GenealogyEdgeKind::BRANCH, metadata.origin->successor,
+                                           operation(tree, source, metadata.origin->successor)});
             }
         }
         return result;

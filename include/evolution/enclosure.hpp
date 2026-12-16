@@ -182,8 +182,8 @@ class Enclosure
      */
     enum class ReachabilityEvidence : std::uint8_t { UNKNOWN, EXISTENTIAL, PARAMETRIC };
 
-    /** @brief Borrowed, read-only view of one representation patch. */
-    class PatchView;
+    /** @brief Borrowed, read-only restriction of a shared representation chart. */
+    class RestrictedPatchView;
 
     /** @brief Inspect the patches of one enclosure, without cloning their models.
      *  @details The current representation supplies a singleton list, even for
@@ -191,8 +191,8 @@ class Enclosure
      *  Views and references obtained from them borrow this enclosure's storage;
      *  do not retain them across mutation, move or destruction of the owner.
      */
-    std::vector<PatchView> patches() const &;
-    std::vector<PatchView> patches() const && = delete;
+    std::vector<RestrictedPatchView> patches() const &;
+    std::vector<RestrictedPatchView> patches() const && = delete;
 
     /** @brief Aggregate reachable-witness evidence, independently of Semantics.
      *  @details This initial API does not yet track reachability provenance.
@@ -521,19 +521,42 @@ class Enclosure
     friend class ReferenceEnclosureRecombiner;
 };
 
-/** @brief Read-only access to the compatible maps and evidence of one chart.
+/** @brief Read-only restriction of the compatible maps and evidence of a shared chart.
  *  @details Non-owning; see Enclosure::patches() for lifetime restrictions.
  *  Numerical certificates alone do not establish a separate LOWER witness.
  */
-class Enclosure::PatchView {
+class Enclosure::RestrictedPatchView {
     const Enclosure* _owner;
     const PatchData* _patch;
-    explicit PatchView(const Enclosure& owner, const PatchData& patch) noexcept : _owner(&owner), _patch(&patch) {}
+    std::optional<ExactBoxType> _active_domain;
+    std::optional<ExactBoxType> _active_reduced_domain;
+    explicit RestrictedPatchView(const Enclosure& owner, const PatchData& patch) noexcept : _owner(&owner), _patch(&patch) {}
     friend class Enclosure;
 
   public:
-    const ExactBoxType& parameter_domain() const { return _patch->_domain; }
-    const ExactBoxType& reduced_domain() const { return _patch->_reduced_domain; }
+    /** @brief The active domain, expressed in the backing chart's coordinates. */
+    const ExactBoxType& parameter_domain() const { return _active_domain ? *_active_domain : _patch->_domain; }
+    /** @brief The inherited reduced domain intersected with the active domain. */
+    const ExactBoxType& reduced_domain() const { return _active_reduced_domain ? *_active_reduced_domain : _patch->_reduced_domain; }
+    /** @brief Create a lazy subdomain view without restricting any functional model.
+     *  @details The new domain must be nonempty and contained in this view.
+     *  Repeated restrictions are flattened in the original chart coordinates.
+     *  This does not mutate or subdivide the owning enclosure.
+     */
+    RestrictedPatchView restricted(const ExactBoxType& domain) const;
+    /** @brief Bisect the active domain along a nondegenerate parameter axis. */
+    Pair<RestrictedPatchView, RestrictedPatchView> split(SizeType axis) const;
+    /** @brief Bound the state model over the nonempty active domain.
+     *  @details Uses the shared model directly; ignores constraints and directional
+     *  slabs, and does not claim a tighter uniform model remainder.
+     */
+    UpperBoxType state_range() const;
+    /** @brief Explicitly materialize a state model on the active domain. */
+    ValidatedVectorMultivariateFunctionPatch materialized_state_function() const;
+    /** @brief The backing state model, valid on a superset of the active domain.
+     *  @details The time, dwell, constraint and physical-parameter maps below
+     *  likewise remain on the backing chart. Evaluate only on the active domain.
+     */
     const ValidatedVectorMultivariateFunctionPatch& state_function() const { return _patch->_state_function; }
     const ValidatedScalarMultivariateFunctionPatch& time_function() const { return _patch->_time_function; }
     const ValidatedScalarMultivariateFunctionPatch& dwell_time_function() const { return _patch->_dwell_time_function; }
@@ -555,7 +578,10 @@ class Enclosure::PatchView {
     SizeType number_of_certified_state_directions() const { return _patch->_state_direction_slabs.size(); }
     const Vector<FloatDPBounds>& certified_state_direction(SizeType i) const { return _patch->_state_direction_slabs.at(i).direction; }
     const UpperIntervalType& certified_state_direction_bounds(SizeType i) const { return _patch->_state_direction_slabs.at(i).bounds; }
-    ReachabilityEvidence reachability_evidence() const noexcept { return _owner->reachability_evidence(); }
+    ReachabilityEvidence reachability_evidence() const noexcept {
+        // Restriction alone does not localize an existential witness.
+        return _active_domain ? ReachabilityEvidence::UNKNOWN : _owner->reachability_evidence();
+    }
     /** @brief Project this patch as a constrained image. */
     ValidatedConstrainedImageSet state_set() const;
     ValidatedConstrainedImageSet state_auxiliary_set() const;

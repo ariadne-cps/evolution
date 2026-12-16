@@ -34,6 +34,7 @@
 #include "function/taylor_function.decl.hpp"
 #include "function/taylor_model.hpp"
 #include "logging/test_runner.hpp"
+#include "set/function_set.hpp"
 #include "set/list_set.hpp"
 
 #include "ariadne-testing.hpp"
@@ -73,7 +74,7 @@ class TestEnclosureOperations : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(Enclosure(domain, identity, EffectiveScalarMultivariateFunction::zero(2u), List<ValidatedConstraint>{}, config));
         ARIADNE_TESTING_EXPECT_EXCEPTION(Enclosure(domain, identity, List<ValidatedConstraint>{ValidatedConstraint(-1, EffectiveScalarMultivariateFunction::zero(2u), 1)}, config));
     }
-    void test_singleton_patch_view() {
+    void test_singleton_restricted_patch_view() {
         Enclosure constrained(domain, identity, List<ValidatedConstraint>{ValidatedConstraint(-1, coordinate, 1)}, config);
         constrained.set_time_function(factory().create_constant(domain, Real(1)));
         const auto patches = constrained.patches();
@@ -109,6 +110,63 @@ class TestEnclosureOperations : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(definitely(right.at(0u).parameter_domain() == split.second.parameter_domain()));
         ARIADNE_TESTING_EXPECT_EQUAL(left.at(0u).constraint_models().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(right.at(0u).constraint_models().size(), 1u);
+    }
+    void test_lazy_patch_restriction() {
+        Enclosure source(domain, identity, List<ValidatedConstraint>{ValidatedConstraint(-1, coordinate, 1)}, config);
+        source.set_time_function(factory().create_constant(domain, Real(1)));
+        const auto parent = source.patches().at(0u);
+        const auto children = parent.split(0u);
+        const auto& left = children.first;
+        const auto& right = children.second;
+        const ExactBoxType left_domain{{-1, 0}};
+        const ExactBoxType right_domain{{0, 1}};
+        ARIADNE_TESTING_PROVE(definitely(left.parameter_domain() == left_domain));
+        ARIADNE_TESTING_PROVE(definitely(right.parameter_domain() == right_domain));
+        ARIADNE_TESTING_PROVE(definitely(left.reduced_domain() == left_domain));
+        ARIADNE_TESTING_PROVE(definitely(right.reduced_domain() == right_domain));
+
+        // All chart models remain on the parent domain, without cloning.
+        ARIADNE_TESTING_PROVE(&left.state_function() == &parent.state_function());
+        ARIADNE_TESTING_PROVE(&right.state_function() == &parent.state_function());
+        ARIADNE_TESTING_PROVE(&left.time_function() == &right.time_function());
+        ARIADNE_TESTING_PROVE(&left.dwell_time_function() == &right.dwell_time_function());
+        ARIADNE_TESTING_PROVE(&left.constraint_models() == &right.constraint_models());
+        ARIADNE_TESTING_PROVE(definitely(left.state_function().domain() == domain));
+        ARIADNE_TESTING_PROVE(left.reachability_evidence() == Enclosure::ReachabilityEvidence::UNKNOWN);
+
+        const auto left_range = left.state_range();
+        const auto right_range = right.state_range();
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(left_range, left_domain)));
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(right_range, right_domain)));
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(left_domain, left_range)));
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(right_domain, right_range)));
+
+        // The constrained-image projections must use the active domain,
+        // not silently project the entire owning enclosure.
+        const auto state_projection = left.state_set();
+        const auto auxiliary_projection = left.state_auxiliary_set();
+        const auto timed_projection = left.state_time_auxiliary_set();
+        ARIADNE_TESTING_PROVE(definitely(state_projection.domain() == left_domain));
+        ARIADNE_TESTING_PROVE(definitely(auxiliary_projection.domain() == left_domain));
+        ARIADNE_TESTING_PROVE(definitely(timed_projection.domain() == left_domain));
+        ARIADNE_TESTING_EXPECT_EQUAL(state_projection.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(auxiliary_projection.number_of_constraints(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(timed_projection.number_of_constraints(), 1u);
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(state_projection.bounding_box(), left_domain)));
+
+        const auto nested = left.split(0u).second;
+        const ExactBoxType nested_domain{{-0.5_x, 0}};
+        ARIADNE_TESTING_PROVE(definitely(nested.parameter_domain() == nested_domain));
+        ARIADNE_TESTING_PROVE(&nested.state_function() == &parent.state_function());
+        const auto materialized = nested.materialized_state_function();
+        ARIADNE_TESTING_PROVE(definitely(materialized.domain() == nested_domain));
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(UpperBoxType(materialized.range()), nested_domain)));
+        ARIADNE_TESTING_PROVE(definitely(source.parameter_domain() == domain));
+        ARIADNE_TESTING_EXPECT_EQUAL(source.patches().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(left.restricted(right_domain));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(left.split(1u));
+        const auto singleton = left.restricted(ExactBoxType{{0, 0}});
+        ARIADNE_TESTING_EXPECT_EXCEPTION(singleton.split(0u));
     }
     void test_evolve_and_reach_steps() {
         auto coordinates = EffectiveVectorMultivariateFunction::identity(2u);
@@ -396,7 +454,8 @@ class TestEnclosureOperations : public Ariadne::Testing::ContextFixture {
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_enclosure_operations");
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_constructors_and_configuration);
-    ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_singleton_patch_view);
+    ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_singleton_restricted_patch_view);
+    ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_lazy_patch_restriction);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_evolve_and_reach_steps);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_map_and_constraint_contracts);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureOperations, test_labelled_adapters_and_parameter_names);

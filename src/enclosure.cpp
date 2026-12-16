@@ -239,8 +239,8 @@ Enclosure* Enclosure::clone() const {
     return new Enclosure(*this);
 }
 
-std::vector<Enclosure::PatchView> Enclosure::patches() const & {
-    return {PatchView(*this, _patch)};
+std::vector<Enclosure::RestrictedPatchView> Enclosure::patches() const & {
+    return {RestrictedPatchView(*this, _patch)};
 }
 
 Enclosure::ReachabilityEvidence Enclosure::reachability_evidence() const noexcept {
@@ -250,28 +250,61 @@ Enclosure::ReachabilityEvidence Enclosure::reachability_evidence() const noexcep
     return ReachabilityEvidence::UNKNOWN;
 }
 
-const ExactBoxType& Enclosure::PatchView::constant_parameter_domain() const {
+const ExactBoxType& Enclosure::RestrictedPatchView::constant_parameter_domain() const {
     if (!_patch->_constant_parameters)
         throw std::logic_error("Enclosure patch has no named physical parameter binding");
     return _patch->_constant_parameters->domain;
 }
 
-const ValidatedVectorMultivariateFunctionPatch& Enclosure::PatchView::constant_parameter_function() const {
+const ValidatedVectorMultivariateFunctionPatch& Enclosure::RestrictedPatchView::constant_parameter_function() const {
     if (!_patch->_constant_parameters)
         throw std::logic_error("Enclosure patch has no named physical parameter binding");
     return _patch->_constant_parameters->function;
 }
 
-ValidatedConstrainedImageSet Enclosure::PatchView::state_set() const {
-    return _owner->state_set();
+Enclosure::RestrictedPatchView Enclosure::RestrictedPatchView::restricted(const ExactBoxType& domain) const {
+    if (domain.dimension() != parameter_domain().dimension() ||
+        definitely(domain.is_empty()) || !definitely(Ariadne::subset(domain, parameter_domain())))
+        throw std::invalid_argument("Restricted patch requires a nonempty subdomain of its active chart");
+    RestrictedPatchView result(*_owner, *_patch);
+    result._active_domain = domain;
+    result._active_reduced_domain = Ariadne::intersection(reduced_domain(), domain);
+    return result;
 }
 
-ValidatedConstrainedImageSet Enclosure::PatchView::state_auxiliary_set() const {
-    return _owner->state_auxiliary_set();
+Pair<Enclosure::RestrictedPatchView, Enclosure::RestrictedPatchView> Enclosure::RestrictedPatchView::split(SizeType axis) const {
+    const auto& domain = parameter_domain();
+    if (axis >= domain.dimension() || definitely(domain.is_empty()) ||
+        !definitely(domain[axis].lower_bound() < domain[axis].upper_bound()))
+        throw std::invalid_argument("Restricted patch requires a nondegenerate splitting axis");
+    auto domains = Ariadne::split(domain, axis);
+    return make_pair(restricted(domains.first), restricted(domains.second));
 }
 
-ValidatedConstrainedImageSet Enclosure::PatchView::state_time_auxiliary_set() const {
-    return _owner->state_time_auxiliary_set();
+UpperBoxType Enclosure::RestrictedPatchView::state_range() const {
+    if (definitely(parameter_domain().is_empty()))
+        throw std::invalid_argument("Cannot evaluate a restricted patch on an empty active domain");
+    return UpperBoxType(Ariadne::apply(state_function(), parameter_domain()));
+}
+
+ValidatedVectorMultivariateFunctionPatch Enclosure::RestrictedPatchView::materialized_state_function() const {
+    return _active_domain ? restriction(state_function(), parameter_domain()) : state_function();
+}
+
+ValidatedConstrainedImageSet Enclosure::RestrictedPatchView::state_set() const {
+    // ConstrainedImageSet takes an explicit parameter domain. Its function and
+    // constraints can remain valid on the larger backing chart.
+    return ValidatedConstrainedImageSet(parameter_domain(), state_function(), _owner->constraints());
+}
+
+ValidatedConstrainedImageSet Enclosure::RestrictedPatchView::state_auxiliary_set() const {
+    return ValidatedConstrainedImageSet(parameter_domain(),
+        _owner->state_auxiliary_function(), _owner->constraints());
+}
+
+ValidatedConstrainedImageSet Enclosure::RestrictedPatchView::state_time_auxiliary_set() const {
+    return ValidatedConstrainedImageSet(parameter_domain(),
+        _owner->state_time_auxiliary_function(), _owner->constraints());
 }
 
 Enclosure::Enclosure(const RealBox& box, const EnclosureConfiguration& configuration)

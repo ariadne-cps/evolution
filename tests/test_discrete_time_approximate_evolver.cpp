@@ -114,13 +114,6 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
         const Evolver::InitialType initial{point, point};
         const auto expected_calls = std::vector<RecordingInputSampling::Call>{
             {0u, 0u}, {1u, 0u}, {0u, 1u}, {0u, 2u}, {1u, 1u}, {1u, 2u}};
-        auto flat = evolver.orbit_flat(initial, Integer(2));
-        ARIADNE_TESTING_REQUIRE(policy.calls->size() == expected_calls.size());
-        for (SizeType i = 0u; i != expected_calls.size(); ++i) {
-            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).first, expected_calls[i].first);
-            ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->at(i).second, expected_calls[i].second);
-        }
-        policy.calls->clear();
         const auto run = evolver.evolution_history(initial, Integer(2));
         ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::DISCRETE);
@@ -134,7 +127,6 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(policy.calls->size(), expected_calls.size());
         ARIADNE_TESTING_PROVE(projected.semantics() == Semantics::NONE);
         ARIADNE_TESTING_REQUIRE(projected.curves().size() == 2u);
-        ARIADNE_TESTING_PROVE(!flat.has_history());
         ARIADNE_TESTING_PROVE(!projected.has_history());
         policy.calls->clear();
         auto retained = evolver.orbit(initial, Integer(2));
@@ -178,9 +170,9 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(tree.history.metadata(root).pending_entries, 0u);
             ARIADNE_TESTING_REQUIRE(entries.size() == 3u && tree.publication_order.size() == 3u);
             ARIADNE_TESTING_PROVE(!entries[0u].origin.has_value());
-            ARIADNE_TESTING_REQUIRE(flat.curve(j).size() == 3u && projected.curve(j).size() == 3u);
-            auto actual = projected.curve(j).begin();
-            auto reference = flat.curve(j).begin();
+            ARIADNE_TESTING_REQUIRE(projected.curve(j).size() == 3u);
+            const auto& curve = projected.curve(j);
+            auto actual = curve.begin();
             for (SizeType i = 0u; i != entries.size(); ++i) {
                 const auto& entry = entries[i];
                 ARIADNE_TESTING_EXPECT_EQUAL(entry.work.index, Integer(i));
@@ -198,15 +190,17 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
                     ARIADNE_TESTING_EXPECT_EQUAL(entry.origin->entry, i - 1u);
                     ARIADNE_TESTING_EXPECT_EQUAL(entry.origin->successor, 0u);
                 }
-                ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), reference->first.get_d());
-                for (SizeType k = 0u; k != entry.work.point.space().dimension(); ++k) {
-                    ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), reference->second[k].raw().get_d());
+                // The independent analytic path alternates +1/-1 input.
+                // a[i] = x[i] + u[i], with the newly sampled input at i.
+                const double initial_sign = j == 0u ? 1.0 : -1.0;
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), static_cast<double>(i));
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->second[curve.space()[x]].raw().get_d(), i == 1u ? initial_sign : 0.0);
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->second[curve.space()[a]].raw().get_d(), i == 1u ? 0.0 : initial_sign);
+                ARIADNE_TESTING_EXPECT_EQUAL(curve.space().dimension(), 2u);
+                for (SizeType k = 0u; k != entry.work.point.space().dimension(); ++k)
                     ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), entry.work.point[k].raw().get_d());
-                }
-                if (i + 1u != entries.size()) {
+                if (i + 1u != entries.size())
                     ++actual;
-                    ++reference;
-                }
             }
         }
 

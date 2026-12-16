@@ -159,8 +159,6 @@ class DiscreteTimeEvolver<ApproximateTag>
 
     /** @brief Iterate canonicalized, labelled initial points for the given ticks. */
     OrbitType orbit(const InitialType&, const TerminationType&) const override;
-    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
-    OrbitType orbit_flat(const InitialType&, const TerminationType&) const;
     /** @brief Sample a box once using the named initial sampling counts. */
     OrbitType orbit(const UpperBoxType&, const TerminationType&) const;
     OrbitType orbit(const ExactBoxType&, const TerminationType&) const;

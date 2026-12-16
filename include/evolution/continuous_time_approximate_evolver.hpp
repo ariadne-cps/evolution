@@ -126,21 +126,6 @@ class ContinuousTimeEvolver<ApproximateTag>
         }
     };
 
-    //! \brief Synchronised wrapping of orbit to allow concurrent adjoining
-    struct SynchronisedOrbit : public OrbitType {
-        SynchronisedOrbit(const ApproximateListPointType& initial_points)
-            : OrbitType(initial_points, ContinuousTimeEvolver::time_domain_type()) {}
-        /** @brief Perform the specified evolution operation. */
-        void insert(const FloatDP& t, const ApproximatePointType& pt, const SizeType& curve_number) {
-            std::lock_guard<std::mutex> lock(_mux);
-            OrbitType::insert(t, pt, curve_number);
-        }
-
-      private:
-        std::mutex _mux;
-    };
-    typedef StaticWorkload<Pair<SizeType, ApproximatePointType>, const TerminationType&, SharedPointer<SynchronisedOrbit>> WorkloadType;
-
   public:
     //! \brief Construct with an empty constant-parameter selection.
     ContinuousTimeEvolver(const OrdinaryDifferentialAlgebraicEquation& system);
@@ -167,8 +152,6 @@ class ContinuousTimeEvolver<ApproximateTag>
     OrbitType orbit(const RealExpressionBoundedConstraintSet& initial_set, const TerminationType& termination) const;
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(const ApproximateListPointType& initial_list, const TerminationType& termination) const override;
-    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
-    OrbitType orbit_flat(const ApproximateListPointType&, const TerminationType&) const;
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(UpperBoxType& initial_box, const TerminationType& termination) const;
 
@@ -181,9 +164,8 @@ class ContinuousTimeEvolver<ApproximateTag>
   private:
     ApproximateListPointType _canonical_initial(const ApproximateListPointType&) const;
     using SampleObserver = std::function<void(const Checkpoint&, const ApproximateTimeType&, const Vector<FloatDPApproximation>&)>;
-    void _simulate_path(Pair<SizeType, ApproximatePointType>, const TerminationType&, const SampleObserver&, bool retain_inputs) const;
-    /** @brief Perform the specified evolution operation. */
-    void _simulate_from_point(Pair<SizeType, ApproximatePointType> indexed_initial, const TerminationType& termination, SharedPointer<SynchronisedOrbit> orbit) const;
+    /** @brief Integrate one sampled path, recording every accepted step and its held inputs. */
+    void _simulate_path(Pair<SizeType, ApproximatePointType>, const TerminationType&, const SampleObserver&) const;
 
   private:
     SharedPointer<SystemType> _system;

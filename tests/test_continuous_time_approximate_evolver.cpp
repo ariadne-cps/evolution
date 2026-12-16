@@ -84,7 +84,6 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
         ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::CONTINUOUS);
         ARIADNE_TESTING_REQUIRE(run.forest.roots.size() == 2u);
-        auto flat = evolver.orbit_flat(Points{start, reordered}, Real(0.625_x));
         auto projected = run.project_orbit();
         ARIADNE_TESTING_REQUIRE(projected.curves().size() == 2u);
         for (SizeType i = 0u; i != run.forest.roots.size(); ++i) {
@@ -96,8 +95,8 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
             ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
             ARIADNE_TESTING_EXPECT_EQUAL(tree.history.metadata(root).pending_entries, 0u);
             ARIADNE_TESTING_REQUIRE(projected.curve(i).size() == entries.size());
-            auto actual = projected.curve(i).begin();
-            auto expected = flat.curve(i).begin();
+            const auto& curve = projected.curve(i);
+            auto actual = curve.begin();
             for (SizeType j = 0u; j != entries.size(); ++j) {
                 const auto& entry = entries[j];
                 ARIADNE_TESTING_REQUIRE(entry.result.has_value());
@@ -120,20 +119,22 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
                     ARIADNE_TESTING_PROVE(!entry.result->duration.has_value());
                     ARIADNE_TESTING_PROVE(entry.result->successors.empty());
                 }
-                ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), expected->first.get_d());
-                for (SizeType k = 0u; k != entry.work.point.space().dimension(); ++k) {
-                    ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), expected->second[k].raw().get_d());
+                // Independent analytic solution, including the auxiliary and
+                // the truncated last integration step: x=t, y=2, z=t+4.
+                const double exact_time = j == 3u ? 0.625 : static_cast<double>(j) * 0.25;
+                ARIADNE_TESTING_EXPECT_EQUAL(actual->first.get_d(), exact_time);
+                ARIADNE_TESTING_EXPECT_EQUAL(curve.space().dimension(), 3u);
+                ARIADNE_TESTING_EXPECT_WITHIN(actual->second[curve.space()[x]].raw().get_d(), exact_time, 1e-12);
+                ARIADNE_TESTING_EXPECT_WITHIN(actual->second[curve.space()[y]].raw().get_d(), 2.0, 1e-12);
+                ARIADNE_TESTING_EXPECT_WITHIN(actual->second[curve.space()[z]].raw().get_d(), exact_time + 4.0, 1e-12);
+                for (SizeType k = 0u; k != entry.work.point.space().dimension(); ++k)
                     ARIADNE_TESTING_EXPECT_EQUAL(actual->second[k].raw().get_d(), entry.work.point[k].raw().get_d());
-                }
-                if (j + 1u != entries.size()) {
+                if (j + 1u != entries.size())
                     ++actual;
-                    ++expected;
-                }
             }
         }
         using NativeRun = ContinuousTimeEvolver<ApproximateTag>::EvolutionRun;
         auto retained = evolver.orbit(Points{start, reordered}, Real(0.625_x));
-        ARIADNE_TESTING_PROVE(!flat.has_history());
         ARIADNE_TESTING_PROVE(!projected.has_history());
         ARIADNE_TESTING_PROVE(retained.has_history());
         ARIADNE_TESTING_PROVE(retained.semantics() == Semantics::NONE);

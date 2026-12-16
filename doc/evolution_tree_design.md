@@ -1550,3 +1550,26 @@ Do not remove the independent Flat execution paths until this migration
 passes CI and downstream compatibility is assessed. No Python binding
 or Reasoning changes yet. This is a default-selection step toward the
 single native representation, not a claim that the migration is finished.
+
+## Retiring redundant ordinary APPROXIMATE execution paths
+
+After the default migration, retire the independent ordinary sampled Flat
+loops first. The discrete sampled evolver has one traversal through its
+native history. The continuous sampled evolver has one accepted-step
+observer path: the old synchronized flat Orbit sink, workload type and
+conditional input-retention flag are unnecessary. Record held inputs
+for every native step. Keep the existing per-root scheduling and numerical
+methods unchanged, as well as manual/detached Orbit construction and
+projection of retained histories.
+
+Do not turn Flat/Tree regression comparisons into comparisons of two
+calls to the same integrator. Replace the removed ordinary sampled
+reference executions with analytic values at every sample of the
+existing deterministic fixtures: alternating discrete inputs with
+x[0]=0 and a[i]=x[i]+u[i]; continuous x=t, y=2 and z=t+4,
+including the fractional last step. Retain the tests for input-policy
+call order, native ancestry, clock, terminal results, projection,
+ownership, and the previous numerical tolerances. The validated
+benchmark paths and hybrid sampled reference paths remain independent
+until their respective cleanup steps. No new Python or Reasoning API
+is needed for this change. CI verification of the retirement is required.

@@ -185,24 +185,6 @@ auto DiscreteTimeEvolver<ApproximateTag>::orbit(
     return evolution_history(initial, stop).into_orbit();
 }
 
-auto DiscreteTimeEvolver<ApproximateTag>::orbit_flat(
-    const InitialType& initial, const TerminationType& stop) const -> OrbitType {
-    auto prepared = _prepare_initial(initial, stop);
-    InitialType canonical;
-    for (const auto& checkpoint: prepared)
-        canonical.push_back(checkpoint.point);
-
-    OrbitType result(canonical, this->time_domain_type());
-    for (SizeType trajectory = 0u; trajectory != prepared.size(); ++trajectory) {
-        auto current = std::move(prepared[trajectory]);
-        while (current.index < stop) {
-            current = _advance(current, trajectory);
-            result.insert(current.time, current.point, trajectory);
-        }
-    }
-    return result;
-}
-
 auto DiscreteTimeEvolver<ApproximateTag>::evolution_history(
     const InitialType& initial, const TerminationType& stop) const -> EvolutionRun {
     auto prepared = _prepare_initial(initial, stop);

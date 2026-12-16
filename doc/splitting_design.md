@@ -3,7 +3,7 @@
 - Repository: `ariadne-cps/evolution`
 - Working branch: `splitting`
 - Baseline: `2951ce8a41d7aaa3f371dd2a4f954d40380b8207` (main)
-- Status: design established; implementation and benchmarks not started.
+- Status: S0 audit in progress; production refactoring and benchmark execution not started.
 - Last update: 2026-12-16
 - Canonical path: `doc/splitting_design.md`
 
@@ -66,7 +66,15 @@ Proposed implementation, subject to profiling and API audit:
 
 Maintain global geometric queries as conservative union queries. Bounding boxes are hulls of patch bounds; emptiness and separation require all relevant pieces to be certified empty/separated; indeterminate results must remain indeterminate. Evaluate directional observables with local certificates and combine conservatively. Distinguish global radius from maximum local patch radius.
 
-Audit singular accessors such as domain(), reduced_domain(), state_function(), time_function(), and constraint_function(): heterogeneous charts cannot in general be returned as a single existing function patch. Do not manufacture a hull model or return the first patch. Decide whether to use an internal adapter, a patch-aware numerical interface, or an explicitly documented compatibility boundary. Externally treating the bundle as one set does not guarantee unchanged signatures for representation-specific accessors.
+### Public patch access and compatibility
+
+Enclosure remains one externally visible set and evolution unit, but explicitly exposes the list of its current representation patches. A single-patch Enclosure returns a singleton list. The patch list represents a disjunctive union, not a list of independent Enclosures or semantic successors; its membership and order are representation details and must not imply genealogy or a witness per patch.
+
+Prefer one coherent, read-only patch accessor (tentative spelling `patches()`) or equivalent immutable views. Each patch must expose its own mutually compatible parameter domain, reduced domain, state/time/dwell and constraint maps, physical parameter binding, and applicable certificates. Avoid separate unassociated lists of maps which could be incorrectly paired across charts. Preserve lifetime and value semantics; inspection must not require deep cloning or eager restriction of every model. Exact public type, lifetime contract and Python binding are to be determined during S1; do not expose mutable internals.
+
+For consumers that only need geometry, keep the existing set-level signatures and contracts, with multipatch traversal inside Enclosure. For consumers that genuinely need parameterized representations, provide patch-wise projections (e.g. `state_sets()`, `state_auxiliary_sets()` and `state_time_auxiliary_sets()`, provisional names) where useful, preserving the union and the joint state/time/parameter correlations of each patch. Existing singular accessors may be retained for single-patch compatibility where meaningful, but must not silently return the first patch, fabricate a hull, or recombine on access. Decide and document the migration of singular APIs before enabling multipatch for their callers.
+
+This is a deliberate, narrow public API extension, not a new public evolver/orbit abstraction. Existing callers of singular representation accessors may need targeted changes; preserve unaffected consumers and avoid changing dependencies merely to accommodate the new list. If necessary, migrate Reasoning's paving and STL consumers and verify downstream builds, separately from the numerical implementation. Keep the work in Evolution wherever possible; do not change another repository without a concrete compatibility or numerical requirement.
 
 ## 5. Numerical optimization
 
@@ -83,24 +91,24 @@ The external step is one transaction: produce the swept reach and endpoint repre
 
 ## 6. Incremental implementation plan
 
-All stages are pending. Each stage must preserve existing supported numerical and semantic behavior unless an explicitly documented contract change is accepted.
+S0 is in progress; S1–S7 are pending. Each stage must preserve existing supported numerical and semantic behavior unless an explicitly documented contract change is accepted.
 
 | Stage | Deliverable and gate |
 | --- | --- |
 | S0 — baseline | Audit callers, record CI and benchmark baseline, measure sibling accepted/proposed steps, restrictions, compositions and recombination costs. No policy change. |
-| S1 — representation | Private patch abstraction and single-patch compatibility; shared model and local domain ownership; tests for joint-set coverage and value semantics. |
+| S1 — representation | Patch representation, explicit public read-only patch list and single-patch compatibility; shared model and local domain ownership; tests for joint-set coverage, public access and value semantics. |
 | S2 — internal partitioning | Implement conservative partitioning, local contraction, union queries and lazy restriction/materialization; no new orbit branches. |
 | S3 — deterministic discrete | First end-to-end migration; common tick, shared map when valid, UPPER/LOWER witness and global size rules preserved. |
 | S4 — continuous equations | Common-duration integration; atomic reach/endpoint publication; compare shared and local integration; carry chart metadata safely. |
 | S5 — recombining and policy | Internal exact coalescing and validated recombination across patches and independent Enclosures; adapt thresholds from benchmarks; retain frontier recombination capability and determine shared implementation boundaries and semantic eligibility. |
 | S6 — remaining families | Continuous inclusions, discrete inclusions and hybrid consumers; preserve physical parameters, input semantics, time/dwell, event certificates and genuine branching. |
-| S7 — completion | API/binding/tutorial parity where affected, downstream integration and full regression; document measured results, remaining limits and merge readiness. |
+| S7 — completion | API/binding/tutorial parity where affected, targeted downstream migration of singular representation consumers and full regression; document measured results, remaining limits and merge readiness. |
 
 Ordering may be revised based on evidence. Record any deviation in the journal before or with its implementation.
 
 ## 7. Verification and benchmark protocol
 
-- Unit tests: exact parameter coverage including boundaries; constrained or empty patches; repeated splitting/coalescing; physical parameter, time/dwell and state correlations; directional slabs; copy/mutation isolation; singular-accessor behavior.
+- Unit tests: exact parameter coverage including boundaries; constrained or empty patches; repeated splitting/coalescing; physical parameter, time/dwell and state correlations; directional slabs; copy/mutation isolation; singleton and multipatch list access, lifetime and singular-accessor behavior; union of patch-wise projections.
 - Semantic tests: analytic affine and nonlinear trajectories; witness in only one patch; conservative recombination within a bundle and across independent sources without common ancestry; incompatible continuation contexts rejected; global LOWER radius failure despite small local patches; unknown emptiness; no additional numerical successor or orbit element; genuine hybrid branches still distinct.
 - Numerical tests: invalid common-flow domain rejection; retry after one local failure; accepted endpoint and swept certificates; carried history invalidation on chart changes; fixed parameters and inclusion inputs; repeated partition/recombination without unbounded growth.
 - Existing regression suites: preserve assertions and scenarios; distinguish implementation defects from incorrect test expectations. Check flat and tree modes without relying on ancestry for bundle correctness.
@@ -147,3 +155,13 @@ Use the commit subject or parent SHA to identify the entry (the commit cannot co
 - Updated objective, joint-set and LOWER contracts, frontier policy, S5 and semantic tests. Numerical splitting remains internal; inter-Enclosure recombination remains a legitimate numerical optimization and must preserve compatible continuation context and required provenance.
 - Documentation only; no source, test, dependency or workflow changes. No tests or benchmarks run.
 - Next: S0 audit and baseline; include both intra- and inter-Enclosure recombination in the inventory and profiling.
+
+### 2026-12-16 — S0: explicit patch-list API and dependency audit
+
+- Parent: d0d9b2185ef5540a58f58ab47ca09de54eafb1a4.
+- Maintainer decision: Enclosure must expose the list of its produced/current patches instead of assuming a single patch. This is compatible with a single external evolution unit. Updated section 4, S1/S7 and verification requirements; exact public accessor names/types are provisional.
+- Baseline functional CI at 2951ce8: Ubuntu, macOS, Windows, Coverage and Sanitizers all completed successfully (runs 49812377078, 49812377165, 49812377099, 49812377121, 49812377115). These are baseline results, not qualification of this commit.
+- Pinned Integration b94b486fbcc4562f99109104ad63de3aaa4f4c43 already supports prescribed/adaptive durations, independent endpoint/reach certificates, continuation and copyable controllers. Pinned Function f7b0d66e0db0ee9154df53a884b7fbbc32ba6e38 clones FunctionPatch on copy and implements scaled restrictions by composition with a subdomain identity. Sharing immutable models in Evolution is a promising first approach without dependency changes.
+- Targeted downstream audit at Reasoning 9dcb19cc6f191f6faa2742def732da4236b9a31d: src/enclosure_augmented_paving.cpp:52,70,78 passes state_set() to the Paver; src/stl_orbit.cpp:182,327 reads time_function().range(), and :253 reads state_auxiliary_set().bounding_box(). The patch-list API enables a narrow migration for consumers needing exact patch-wise projections; set-level range/geometry queries should remain transparent. Full caller/binding audit remains pending.
+- DiscreteTimeInclusionEvolver also emits separate UPPER subdivision successors; include it in family migration. No production code, test, workflow or dependency changes in this commit. No benchmark or new test execution. A previous diagnostic draft was not committed; S0 measurements remain pending.
+- Next: finish audit and establish sibling-duration baseline; implement the patch-list interface first in the existing single-patch case, then move toward shared multipatch storage without altering set-level semantics.

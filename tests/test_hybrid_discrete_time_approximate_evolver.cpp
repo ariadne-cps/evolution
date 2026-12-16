@@ -26,6 +26,9 @@
  *  @brief Real branch histories for simultaneous discrete hybrid events.
  */
 
+// Keep the concrete evolver header first to detect missing direct dependencies.
+#include "evolution/hybrid_discrete_time_approximate_evolver.hpp"
+
 #include <memory>
 #include <utility>
 #include <vector>

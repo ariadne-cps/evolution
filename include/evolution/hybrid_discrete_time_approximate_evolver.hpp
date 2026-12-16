@@ -31,6 +31,7 @@
 
 #include <memory>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -38,6 +39,7 @@
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
 #include "evolution/evolution_history.hpp"
+#include "evolution/orbit_history.hpp"
 #include "evolution/hybrid_discrete_time_step_planner.hpp"
 #include "evolution/traits.hpp"
 #include "evolution/hybrid_set.hpp"

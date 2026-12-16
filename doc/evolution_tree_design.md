@@ -1038,3 +1038,16 @@ continuous results is rejected. Manual and flat projections remain detached.
 No flow, reset, event selection, input sampling or branch policy is changed.
 This completes the initial ownership integration across the supported family
 matrix, not the default switch, benchmark or uniform traversal contract.
+
+## Approximate discrete hybrid ownership header fix
+
+The first approximate hybrid ownership commit (fb2177e) failed to compile
+with Clang 16 because the standalone discrete hybrid approximate evolver
+header used OrbitHistoryHandle and LazyOrbitProjection without including
+orbit_history.hpp. Include that dependency directly, as well as type_traits
+for remove_cvref_t. The corresponding regression translation unit now includes
+the concrete evolver header before all other headers to detect missing direct
+dependencies rather than relying on the umbrella header. No ownership,
+projection, numerical or scheduling behaviour changes. The initial ownership
+integration remains subject to successful compilation and regression tests;
+uniform traversal and benchmarking are not yet completed.

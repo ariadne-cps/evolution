@@ -138,30 +138,35 @@ class Enclosure
     // Public entry points validate dimensions before mutation. Factory creation,
     // composition and restriction preserve argument dimensions; parameter
     // extension embeds every map and appends its variable kind together.
-    ExactBoxType _domain;
-    EffectiveVectorMultivariateFunction _auxiliary_mapping;
-    EnclosureFunctionArguments _auxiliary_arguments = EnclosureFunctionArguments::STATE;
-    SizeType _auxiliary_parameter_count = 0u;
-    ValidatedVectorMultivariateFunctionPatch _state_function;
-    // Independent outer bounds for exact physical linear observables.
-    // These are certificates, not new state or parameter coordinates.
     struct StateDirectionSlab {
         Vector<FloatDPBounds> direction;
         UpperIntervalType bounds;
     };
-    std::vector<StateDirectionSlab> _state_direction_slabs;
-    ValidatedScalarMultivariateFunctionPatch _time_function;
-    ValidatedScalarMultivariateFunctionPatch _dwell_time_function;
     struct ConstantParameterBinding {
         List<Identifier> names;
         ExactBoxType domain;
         ValidatedVectorMultivariateFunctionPatch function;
     };
-    std::optional<ConstantParameterBinding> _constant_parameters;
-    List<ValidatedConstraintModel> _constraints;
-    mutable ExactBoxType _reduced_domain;
+    // The complete joint chart is stored as a single value. Keep the singleton
+    // inline: do not introduce a heap allocation on the existing hot path.
+    struct PatchData {
+        ExactBoxType _domain;
+        EffectiveVectorMultivariateFunction _auxiliary_mapping;
+        EnclosureFunctionArguments _auxiliary_arguments = EnclosureFunctionArguments::STATE;
+        SizeType _auxiliary_parameter_count = 0u;
+        ValidatedVectorMultivariateFunctionPatch _state_function;
+        // Independent outer bounds for exact physical linear observables.
+        // These are certificates, not new state or parameter coordinates.
+        std::vector<StateDirectionSlab> _state_direction_slabs;
+        ValidatedScalarMultivariateFunctionPatch _time_function;
+        ValidatedScalarMultivariateFunctionPatch _dwell_time_function;
+        std::optional<ConstantParameterBinding> _constant_parameters;
+        List<ValidatedConstraintModel> _constraints;
+        mutable ExactBoxType _reduced_domain;
 
-    List<EnclosureVariableKind> _variable_kinds;
+        List<EnclosureVariableKind> _variable_kinds;
+    };
+    PatchData _patch;
 
     EnclosureConfiguration _configuration;
 
@@ -406,7 +411,7 @@ class Enclosure
     //! Non-singleton directions or unbounded evidence are ignored.
     Void add_certified_state_direction(const Vector<FloatDPBounds>& direction, const UpperIntervalType& bounds);
     //! \brief Number of retained physical directional slabs.
-    SizeType number_of_certified_state_directions() const { return _state_direction_slabs.size(); }
+    SizeType number_of_certified_state_directions() const { return _patch._state_direction_slabs.size(); }
     //! \brief Evaluate a state/clock/parameter predicate using available directional evidence.
     UpperIntervalType range_of(const EffectiveScalarMultivariateFunction&,
                                EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) const;
@@ -521,8 +526,9 @@ class Enclosure
  *  Numerical certificates alone do not establish a separate LOWER witness.
  */
 class Enclosure::PatchView {
-    const Enclosure* _patch;
-    explicit PatchView(const Enclosure& patch) noexcept : _patch(&patch) {}
+    const Enclosure* _owner;
+    const PatchData* _patch;
+    explicit PatchView(const Enclosure& owner, const PatchData& patch) noexcept : _owner(&owner), _patch(&patch) {}
     friend class Enclosure;
 
   public:
@@ -536,20 +542,20 @@ class Enclosure::PatchView {
     const EffectiveVectorMultivariateFunction& auxiliary_mapping() const { return _patch->_auxiliary_mapping; }
     EnclosureFunctionArguments auxiliary_arguments() const { return _patch->_auxiliary_arguments; }
     SizeType auxiliary_parameter_count() const { return _patch->_auxiliary_parameter_count; }
-    Bool has_constant_parameter_binding() const { return _patch->has_constant_parameter_binding(); }
-    SizeType constant_parameter_count() const { return _patch->constant_parameter_count(); }
+    Bool has_constant_parameter_binding() const { return _patch->_constant_parameters.has_value(); }
+    SizeType constant_parameter_count() const { return _patch->_constant_parameters ? _patch->_constant_parameters->names.size() : 0u; }
     /** @brief Physical parameter names; empty without a named binding. */
     List<Identifier> constant_parameter_names() const {
         return _patch->_constant_parameters ? _patch->_constant_parameters->names : List<Identifier>{};
     }
     /** @brief Declared physical domain; requires a named binding. */
-    const ExactBoxType& constant_parameter_domain() const { return _patch->constant_parameter_domain(); }
+    const ExactBoxType& constant_parameter_domain() const;
     /** @brief Physical parameter map; requires a named binding. */
     const ValidatedVectorMultivariateFunctionPatch& constant_parameter_function() const;
-    SizeType number_of_certified_state_directions() const { return _patch->number_of_certified_state_directions(); }
+    SizeType number_of_certified_state_directions() const { return _patch->_state_direction_slabs.size(); }
     const Vector<FloatDPBounds>& certified_state_direction(SizeType i) const { return _patch->_state_direction_slabs.at(i).direction; }
     const UpperIntervalType& certified_state_direction_bounds(SizeType i) const { return _patch->_state_direction_slabs.at(i).bounds; }
-    ReachabilityEvidence reachability_evidence() const noexcept { return _patch->reachability_evidence(); }
+    ReachabilityEvidence reachability_evidence() const noexcept { return _owner->reachability_evidence(); }
     /** @brief Project this patch as a constrained image. */
     ValidatedConstrainedImageSet state_set() const;
     ValidatedConstrainedImageSet state_auxiliary_set() const;

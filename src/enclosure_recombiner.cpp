@@ -251,7 +251,7 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
     if (enclosures.empty())
         return batch;
     ARIADNE_PRECONDITION_MSG(std::all_of(enclosures.begin(), enclosures.end(), [](const Enclosure& source) {
-                                 return source._state_function.raw_pointer() != nullptr;
+                                 return source._patch._state_function.raw_pointer() != nullptr;
                              }),
                              "Recombination requires initialised enclosure models.");
     const auto state_dimension = enclosures.front().state_dimension();
@@ -400,8 +400,8 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
             parameters.set(k, FloatDPBounds(lower) * (1 - coordinate) + FloatDPBounds(upper) * coordinate);
         }
         Enclosure transformed(reference.configuration());
-        transformed._domain = common_domain;
-        transformed._reduced_domain = common_domain;
+        transformed._patch._domain = common_domain;
+        transformed._patch._reduced_domain = common_domain;
         // Every exact source parameter in reduced maps from some u in [0,1]^m
         // by p_k = lower_k*(1-u_k) + upper_k*u_k. The rounded patch is an
         // enclosure of this exact affine map, not the map defining feasibility.
@@ -411,22 +411,22 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
         // validated Taylor-model composition must still enclose evaluation
         // along the exact admissible affine map. See the constructive coverage
         // proof in doc/evolution_tree_design.md.
-        transformed._state_direction_slabs.clear();
-        transformed._state_function = unchecked_compose(source.state_function(), parameters);
-        transformed._time_function = unchecked_compose(source.time_function(), parameters);
-        transformed._dwell_time_function = unchecked_compose(source.dwell_time_function(), parameters);
+        transformed._patch._state_direction_slabs.clear();
+        transformed._patch._state_function = unchecked_compose(source.state_function(), parameters);
+        transformed._patch._time_function = unchecked_compose(source.time_function(), parameters);
+        transformed._patch._dwell_time_function = unchecked_compose(source.dwell_time_function(), parameters);
         if (bound_parameters) {
-            transformed._constant_parameters = source._constant_parameters;
-            transformed._constant_parameters->function = unchecked_compose(source._constant_parameters->function, parameters);
+            transformed._patch._constant_parameters = source._patch._constant_parameters;
+            transformed._patch._constant_parameters->function = unchecked_compose(source._patch._constant_parameters->function, parameters);
         }
-        transformed._auxiliary_mapping = reference.auxiliary_mapping();
-        transformed._auxiliary_arguments = reference.auxiliary_arguments();
-        transformed._auxiliary_parameter_count = reference.auxiliary_parameter_count();
-        transformed._variable_kinds = List<EnclosureVariableKind>(parameter_count, EnclosureVariableKind::UNKNOWN);
+        transformed._patch._auxiliary_mapping = reference.auxiliary_mapping();
+        transformed._patch._auxiliary_arguments = reference.auxiliary_arguments();
+        transformed._patch._auxiliary_parameter_count = reference.auxiliary_parameter_count();
+        transformed._patch._variable_kinds = List<EnclosureVariableKind>(parameter_count, EnclosureVariableKind::UNKNOWN);
         for (SizeType k = 0; k != source.number_of_parameters(); ++k)
-            transformed._variable_kinds[k] = source.variable_kinds()[k];
+            transformed._patch._variable_kinds[k] = source.variable_kinds()[k];
         for (const auto& constraint: source.constraint_models()) {
-            transformed._constraints.append(ValidatedConstraintModel(
+            transformed._patch._constraints.append(ValidatedConstraintModel(
                 constraint.lower_bound(), unchecked_compose(constraint.function(), parameters), constraint.upper_bound()));
         }
         return transformed;
@@ -437,7 +437,7 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
                                  profile);
     auto reference_map = join(join(result.state_function(), result.time_function()), result.dwell_time_function());
     if (bound_parameters)
-        reference_map = join(reference_map, result._constant_parameters->function);
+        reference_map = join(reference_map, result._patch._constant_parameters->function);
     const auto component_count = reference_map.result_size();
     const auto constraint_count = result.number_of_constraints();
     // Every source has its own normalisation, graph and contractor. Shared
@@ -450,7 +450,7 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
             ScopedRecombinationTimer source_timer(individual ? &individual->image_setup_ns : nullptr);
             auto source_map = join(join(source.state_function(), source.time_function()), source.dwell_time_function());
             if (bound_parameters)
-                source_map = join(source_map, source._constant_parameters->function);
+                source_map = join(source_map, source._patch._constant_parameters->function);
             auto residual_image = factory.create_zeros(component_count + constraint_count, common_domain);
             for (SizeType k = 0; k != component_count; ++k)
                 residual_image.set(k, index == 0u ? factory.create_zero(common_domain) : source_map.get(k) - reference_map.get(k));
@@ -533,7 +533,7 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
         ScopedRecombinationTimer timer(profile ? &profile->output_assembly_ns : nullptr);
         for (SizeType k = 0; k != constraint_count; ++k) {
             const auto bounds = cast_exact_box(UpperBoxType({combined[component_count + k]}))[0];
-            result._constraints[k] = ValidatedConstraintModel(bounds.lower_bound(), result.constraint(k).function(), bounds.upper_bound());
+            result._patch._constraints[k] = ValidatedConstraintModel(bounds.lower_bound(), result.constraint(k).function(), bounds.upper_bound());
         }
         List<SizeType> residual_components;
         for (SizeType k = 0; k != component_count; ++k) {
@@ -544,32 +544,32 @@ EnclosureRecombinationResult ReferenceEnclosureRecombiner::recombine(
         for (SizeType k = 0; k != residual_components.size(); ++k)
             residual_domain[k] = cast_exact_box(UpperBoxType({combined[residual_components[k]]}))[0];
 
-        result._domain = product(common_domain, residual_domain);
-        result._reduced_domain = result._domain;
-        result._state_function = embed(result._state_function, residual_domain);
-        result._time_function = embed(result._time_function, residual_domain);
-        result._dwell_time_function = embed(result._dwell_time_function, residual_domain);
+        result._patch._domain = product(common_domain, residual_domain);
+        result._patch._reduced_domain = result._patch._domain;
+        result._patch._state_function = embed(result._patch._state_function, residual_domain);
+        result._patch._time_function = embed(result._patch._time_function, residual_domain);
+        result._patch._dwell_time_function = embed(result._patch._dwell_time_function, residual_domain);
         if (bound_parameters)
-            result._constant_parameters->function = embed(result._constant_parameters->function, residual_domain);
-        for (auto& constraint: result._constraints)
+            result._patch._constant_parameters->function = embed(result._patch._constant_parameters->function, residual_domain);
+        for (auto& constraint: result._patch._constraints)
             constraint.function() = embed(constraint.function(), residual_domain);
         for (SizeType k = 0; k != residual_components.size(); ++k) {
-            const auto correction = factory.create_coordinate(result._domain, parameter_count + k);
+            const auto correction = factory.create_coordinate(result._patch._domain, parameter_count + k);
             const auto component = residual_components[k];
             if (component < state_dimension)
-                result._state_function[component] = result._state_function.get(component) + correction;
+                result._patch._state_function[component] = result._patch._state_function.get(component) + correction;
             else if (component == state_dimension)
-                result._time_function = result._time_function + correction;
+                result._patch._time_function = result._patch._time_function + correction;
             else if (component == state_dimension + 1u)
-                result._dwell_time_function = result._dwell_time_function + correction;
+                result._patch._dwell_time_function = result._patch._dwell_time_function + correction;
             else {
                 const SizeType physical_component = component - state_dimension - 2u;
-                result._constant_parameters->function[physical_component] = result._constant_parameters->function.get(physical_component) + correction;
+                result._patch._constant_parameters->function[physical_component] = result._patch._constant_parameters->function.get(physical_component) + correction;
             }
         }
-        result._variable_kinds.concatenate(List<EnclosureVariableKind>(residual_components.size(), EnclosureVariableKind::ERROR));
+        result._patch._variable_kinds.concatenate(List<EnclosureVariableKind>(residual_components.size(), EnclosureVariableKind::ERROR));
         if (bound_parameters) {
-            result._constant_parameters->domain = physical_parameter_domain;
+            result._patch._constant_parameters->domain = physical_parameter_domain;
             if (!result._expose_constant_parameter_errors())
                 result._constrain_constant_parameters();
         }

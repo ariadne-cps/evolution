@@ -138,8 +138,11 @@ class TestEnclosureOperations : public Ariadne::Testing::ContextFixture {
         const auto right_range = right.state_range();
         ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(left_range, left_domain)));
         ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(right_range, right_domain)));
-        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(left_domain, left_range)));
-        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(right_domain, right_range)));
+        // UpperBoxType carries outer bounds, not an inner inclusion proof.
+        // For this exact identity map, check the stored endpoints as exact
+        // boxes: both child ranges must cover their analytical images.
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(left_domain, cast_exact_box(left_range))));
+        ARIADNE_TESTING_PROVE(definitely(Ariadne::subset(right_domain, cast_exact_box(right_range))));
 
         // The constrained-image projections must use the active domain,
         // not silently project the entire owning enclosure.

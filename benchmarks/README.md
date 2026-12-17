@@ -458,3 +458,35 @@ comparable accuracy without inspecting the numerical quality columns.
 Sweep partition depth (including 0 as singleton control), fixed step, and
 worker count on the same hardware. The prescribed step examples have not
 yet been qualified by running them.
+
+
+#### Bounding without materializing additional models
+
+`--bounding-depth D` (default 0, maximum 8) optionally bisects the **physical
+flow domain** when the ordinary bounder returns a duration shorter than the
+prescribed step. Each child must be certified for the full requested duration.
+Bisection cycles through x, y, vx, vy and covers the entire original physical
+box, including points outside the actual chart image. Only the hull of all
+successful swept bounds is passed to the ordinary SERIES integrator, which
+still constructs one flow over the original unsplit box and one reach
+composition per model. The same policy is used in both comparison modes; this
+is not a third model representation or an adaptive time-step scheme.
+It does not yet validate the polynomial or remainder directly on symbolic
+parameter subdomains. A shorter returned bound at maximum depth aborts the
+comparison with requested/returned durations and the failing physical box
+in the log. Other numerical exceptions also abort.
+
+```sh
+./build-release/benchmarks/benchmark_spre22 --compare-models 1 --duration 1 --fixed-step 0.015625 --partition-depth 2 --bounding-depth 4 --concurrency 1 --samples 1 --warmups 0 --csv spre-model-bounding.csv
+```
+
+The comparison CSV additionally records bounding_depth, bounding_calls,
+shortened_bounds, bounding_splits and bounding_work_ms. Bounding and series
+construction are now timed separately; flow_calls counts actual requested
+series constructions, not calls rejected during preliminary bounding.
+The former prescribed-step wrapper computed an unused shorter flow on a
+shortened bound before throwing; the diagnostic now stops or subdivides at
+that stage, so failure counts/timings are not directly comparable with older
+incomplete runs. Successful depth-zero steps retain the original ordinary
+SERIES numerical path. This option is diagnostic only and does not change
+the default hybrid SPRE22 run. No measured success or speedup is assumed.

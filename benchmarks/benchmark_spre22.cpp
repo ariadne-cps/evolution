@@ -37,6 +37,7 @@
 #include <fstream>
 #include <iomanip>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -211,7 +212,7 @@ struct Options {
     bool recombine = true, require_safe = false, require_recombination = false;
     std::string csv = "spre22.csv";
     bool compare_models = false;
-    unsigned partition_depth = 2u;
+    unsigned partition_depth = 2u, bounding_depth = 0u;
     double fixed_step = 1.0 / 16.0;
 };
 
@@ -239,6 +240,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
     count("e", "events", "Maximum discrete events (default: 3)", options.events, true);
     count("n", "samples", "Measured runs (default: 1)", options.samples, false);
     count("", "partition-depth", "Comparison: bisection levels, alternating x/y (default: 2)", options.partition_depth, true);
+    count("", "bounding-depth", "Comparison: maximum physical bisection depth after a shortened bound (default: 0)", options.bounding_depth, true);
     parsers.append(make_valued_argument_parser("", "fixed-step", "Comparison: prescribed time step (default: 0.0625)",
         [&options](const String& value) -> VoidFunction {
             std::size_t used = 0u;
@@ -308,8 +310,9 @@ using Widths = std::array<double, 4>;
 using StateAxes = std::array<SizeType, 4>;
 
 struct ModelWork {
+    SizeType bounding_calls = 0u, shortened_bounds = 0u, bounding_splits = 0u;
     SizeType flow_calls = 0u, reach_compositions = 0u, endpoint_sections = 0u;
-    double integration_ms = 0.0, composition_ms = 0.0, range_ms = 0.0;
+    double bounding_ms = 0.0, integration_ms = 0.0, composition_ms = 0.0, range_ms = 0.0;
     Widths endpoint_width{}, reach_width{};
     double endpoint_error = 0.0;
     bool guard_inactive = true;
@@ -354,15 +357,51 @@ void merge_widths(Widths& target, const Widths& source) {
         target[i] = std::max(target[i], source[i]);
 }
 
+// Every accepted leaf is certified for the complete prescribed duration.
+// Bisection covers the entire physical flow domain, not merely the union of
+// the local images of the parameter chart (which need not cover that box).
+// The hull of certified swept bounds is therefore a sound a priori bound
+// for the ordinary SERIES remainder on the original, unsplit flow domain.
+UpperBoxType comparison_flow_bounds(const ValidatedVectorMultivariateFunction& field,
+                                    const GradedTaylorSeriesIntegrator& integrator,
+                                    const ExactBoxType& box, const StepSizeType& h,
+                                    const StateAxes& axes, unsigned level, unsigned max_depth,
+                                    ModelWork& work) {
+    ++work.bounding_calls;
+    const auto bounds = integrator.flow_bounds(field, box, suggest(h));
+    if (!(bounds.first < h))
+        return bounds.second;
+
+    ++work.shortened_bounds;
+    const SizeType axis = axes[level % axes.size()];
+    if (level >= max_depth ||
+        !definitely(box[axis].lower_bound() < box[axis].upper_bound())) {
+        std::ostringstream message;
+        message << std::setprecision(17)
+                << "SPRE comparison bounder shortened the step: requested=" << h.get_d()
+                << ", returned=" << bounds.first.get_d()
+                << ", bounding depth=" << level << ", box=" << box;
+        throw std::runtime_error(message.str());
+    }
+    const auto children = Ariadne::split(box, axis);
+    ++work.bounding_splits;
+    const auto left = comparison_flow_bounds(field, integrator, children.first, h, axes, level + 1u, max_depth, work);
+    const auto right = comparison_flow_bounds(field, integrator, children.second, h, axes, level + 1u, max_depth, work);
+    return hull(left, right);
+}
+
 void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
                         const GradedTaylorSeriesIntegrator& integrator, const StepSizeType& h,
-                        const StateAxes& axes, ModelWork& work) {
-    const auto integration_start = Bench::Clock::now();
+                        const StateAxes& axes, unsigned bounding_depth, ModelWork& work) {
+    const auto bounding_start = Bench::Clock::now();
     // Native whole-chart composition requires coverage of the entire model
     // argument range, not just a narrower box obtained from a local domain.
     const auto box = cast_exact_box(UpperBoxType(group.model.state_function().range()));
+    const auto bound = comparison_flow_bounds(field, integrator, box, h, axes, 0u, bounding_depth, work);
+    const auto integration_start = Bench::Clock::now();
+    work.bounding_ms = Bench::elapsed_ns(bounding_start, integration_start) / 1e6;
     ++work.flow_calls;
-    const auto flow = integrator.flow_step(field, box, h);
+    const auto flow = integrator.flow_step(field, box, h, bound);
     const auto integration_stop = Bench::Clock::now();
     work.integration_ms = Bench::elapsed_ns(integration_start, integration_stop) / 1e6;
     const auto flow_domain = flow.domain();
@@ -440,7 +479,7 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                     // The integrator is configured identically for each group;
                     // avoid sharing any mutable solver state across workers.
                     const GradedTaylorSeriesIntegrator local(integrator);
-                    compare_model_step(groups[i], field, local, h, axes, work[i]);
+                    compare_model_step(groups[i], field, local, h, axes, options.bounding_depth, work[i]);
                 } catch (...) {
                     errors[i] = std::current_exception();
                 }
@@ -454,6 +493,10 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
             }
             Widths step_width{};
             for (const auto& w: work) {
+                m.work.bounding_calls += w.bounding_calls;
+                m.work.shortened_bounds += w.shortened_bounds;
+                m.work.bounding_splits += w.bounding_splits;
+                m.work.bounding_ms += w.bounding_ms;
                 m.work.flow_calls += w.flow_calls;
                 m.work.reach_compositions += w.reach_compositions;
                 m.work.endpoint_sections += w.endpoint_sections;
@@ -488,8 +531,8 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
 template<class ProblemType>
 int run_model_comparison(const ProblemType& problem, const Options& options, Bench::CommandLine& cli) {
     if (options.duration >= 120.0 || options.fixed_step > 1.0 || options.partition_depth > 8u ||
-        options.duration / options.fixed_step > 100000.0 || options.require_recombination)
-        throw std::invalid_argument("Comparison requires duration < 120, fixed step <= 1, partition depth <= 8, at most 100000 steps and no recombination gate");
+        options.bounding_depth > 8u || options.duration / options.fixed_step > 100000.0 || options.require_recombination)
+        throw std::invalid_argument("Comparison requires duration < 120, fixed step <= 1, partition and bounding depths <= 8, at most 100000 steps and no recombination gate");
 
     const auto location = problem.initial_set.location();
     const auto space = problem.system.continuous_state_space(location);
@@ -526,9 +569,9 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
     std::ofstream csv(options.csv, std::ios::out | std::ios::trunc);
     if (!csv) throw std::runtime_error("Cannot open SPRE model comparison CSV");
     csv << std::setprecision(17);
-    csv << "sample,mode,duration,fixed_step,partition_depth,concurrency,completed,accepted_time,accepted_steps,"
-           "domains,models,materializations,flow_calls,reach_compositions,endpoint_sections,setup_ms,total_ms,"
-           "integration_work_ms,composition_work_ms,range_work_ms,max_endpoint_error";
+    csv << "sample,mode,duration,fixed_step,partition_depth,bounding_depth,concurrency,completed,accepted_time,accepted_steps,"
+           "domains,models,materializations,bounding_calls,shortened_bounds,bounding_splits,flow_calls,reach_compositions,endpoint_sections,setup_ms,total_ms,"
+           "bounding_work_ms,integration_work_ms,composition_work_ms,range_work_ms,max_endpoint_error";
     for (const char* prefix: {"max_endpoint_width", "max_reach_width", "final_width"})
         for (const char* component: {"x", "y", "vx", "vy"})
             csv << ',' << prefix << '_' << component;
@@ -550,18 +593,21 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
         if (round >= cli.warmups()) {
             const auto write = [&](const char* mode, const ModelComparison& m) {
                 csv << round - cli.warmups() + 1u << ',' << mode << ',' << options.duration << ','
-                    << options.fixed_step << ',' << options.partition_depth << ','
+                    << options.fixed_step << ',' << options.partition_depth << ',' << options.bounding_depth << ','
                     << ThreadManager::instance().concurrency() << ',' << m.completed << ',' << m.accepted_time << ','
                     << m.accepted_steps << ',' << domains.size() << ',' << m.models << ',' << m.materializations << ','
+                    << m.work.bounding_calls << ',' << m.work.shortened_bounds << ',' << m.work.bounding_splits << ','
                     << m.work.flow_calls << ',' << m.work.reach_compositions << ',' << m.work.endpoint_sections << ','
                     << std::llround(m.setup_ms) << ',' << std::llround(m.total_ms) << ','
-                    << std::llround(m.work.integration_ms) << ',' << std::llround(m.work.composition_ms) << ','
+                    << std::llround(m.work.bounding_ms) << ',' << std::llround(m.work.integration_ms) << ',' << std::llround(m.work.composition_ms) << ','
                     << std::llround(m.work.range_ms) << ',' << m.work.endpoint_error;
                 for (const auto& widths: {m.work.endpoint_width, m.work.reach_width, m.final_width})
                     for (const double width: widths) csv << ',' << width;
                 csv << '\n';
                 LOGGING_PRINTLN("SPRE22 model comparison | mode=" << mode << " | complete=" << m.completed
-                    << " | steps=" << m.accepted_steps << " | flow calls=" << m.work.flow_calls
+                    << " | steps=" << m.accepted_steps << " | bounding calls=" << m.work.bounding_calls
+                    << " | shortened bounds=" << m.work.shortened_bounds << " | bounding splits=" << m.work.bounding_splits
+                    << " | flow calls=" << m.work.flow_calls
                     << " | reach compositions=" << m.work.reach_compositions << " | ms=" << std::llround(m.total_ms))
                 if (!m.completed) {
                     LOGGING_PRINTLN("SPRE22 model comparison failed: " << m.error)

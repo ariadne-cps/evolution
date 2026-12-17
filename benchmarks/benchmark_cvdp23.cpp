@@ -70,6 +70,9 @@ namespace {
 
 struct Options {
     double duration = 7.0;
+    double step_maximum_error = 1e-7, qr_tolerance = 1e-7;
+    unsigned spatial_order = 5u, temporal_order = 5u, symbolic_remainder = 0u;
+    std::string mode = "both";
     std::optional<unsigned> partition_depth;
     unsigned samples = 1u;
     bool parallel_patches = true, plot = false, require_safe = false;
@@ -103,6 +106,37 @@ List<ArgumentParser> argument_parsers(Options& options) {
             return [&options, n] { options.partition_depth = n; };
         }));
     count("samples", "Measured runs (default: 1)", options.samples, false);
+    count("symbolic-remainder", "Symbolic remainder capacity (0: default interval policy)", options.symbolic_remainder, true);
+    auto order = [&](const String& name, const String& description, unsigned& setting) {
+        parsers.append(make_valued_argument_parser("", name, description,
+            [&setting](const String& value) -> VoidFunction {
+                const auto n = Bench::parse_unsigned<unsigned>(value);
+                if (n < 5u || n > 16u) throw std::invalid_argument("expected an order between 5 and 16");
+                return [&setting, n] { setting = n; };
+            }));
+    };
+    order("spatial-order", "Fixed spatial order (default: 5; range: 5-16)", options.spatial_order);
+    order("temporal-order", "Fixed temporal order (default: 5; range: 5-16)", options.temporal_order);
+    auto positive = [&](const String& name, const String& description, double& setting) {
+        parsers.append(make_valued_argument_parser("", name, description,
+            [&setting](const String& value) -> VoidFunction {
+                const std::string input(value);
+                std::size_t used = 0u;
+                const double n = std::stod(input, &used);
+                if (used != input.size() || !std::isfinite(n) || n <= 0.0)
+                    throw std::invalid_argument("expected a finite positive tolerance");
+                return [&setting, n] { setting = n; };
+            }));
+    };
+    positive("step-maximum-error", "Local step error budget (default: 1e-7)", options.step_maximum_error);
+    positive("qr-tolerance", "Independent physical QR tolerance (default: 1e-7)", options.qr_tolerance);
+    parsers.append(make_valued_argument_parser("", "mode", "Models to run: autonomous, shared or both (default: both)",
+        [&options](const String& value) -> VoidFunction {
+            const std::string mode(value);
+            if (mode != "autonomous" && mode != "shared" && mode != "both")
+                throw std::invalid_argument("expected autonomous, shared or both");
+            return [&options, mode] { options.mode = mode; };
+        }));
     auto flag = [&](const String& name, const String& description, bool& setting) {
         parsers.append(make_valued_argument_parser("", name, description,
             [&setting](const String& value) -> VoidFunction {
@@ -174,6 +208,7 @@ struct ModelWork {
     double range_ms = 0.0;
     Widths endpoint_width{}, reach_width{};
     double endpoint_error = 0.0;
+    Widths endpoint_errors{}, last_endpoint_errors{};
     bool safe = true;
     std::vector<ComparisonPlotSlab> plot_slabs;
 };
@@ -183,7 +218,7 @@ struct ModelComparison {
     SizeType models = 0u, materializations = 0u, accepted_steps = 0u;
     double accepted_time = 0.0, setup_ms = 0.0, total_ms = 0.0;
     ModelWork work;
-    Widths final_width{};
+    Widths final_width{}, final_errors{};
     std::string error;
 };
 
@@ -372,11 +407,15 @@ void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivaria
         work.last_endpoint_width = local_ranges.endpoint_width;
         work.safe = work.safe && local_ranges.safe;
         const auto errors = step.evolve_model().errors();
-        for (SizeType i = 0u; i < errors.size(); ++i) {
-            const double error = errors[i].get(dp).raw().get_d();
+        if (errors.size() != axes.size())
+            throw std::runtime_error("Native CVDP endpoint error dimension mismatch");
+        for (SizeType i = 0u; i < axes.size(); ++i) {
+            const double error = errors[axes[i]].get(dp).raw().get_d();
             if (!std::isfinite(error) || error < 0.0)
                 throw std::runtime_error("Nonfinite or invalid native CVDP comparison model error");
             work.endpoint_error = std::max(work.endpoint_error, error);
+            work.endpoint_errors[i] = std::max(work.endpoint_errors[i], error);
+            work.last_endpoint_errors[i] = error;
         }
         work.range_ms += Bench::elapsed_ns(range_start, Bench::Clock::now()) / 1e6;
         if (!local_ranges.safe) ++work.possible_violations;
@@ -451,7 +490,7 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                 for (SizeType i = 0u; i < groups.size(); ++i) workload.append(i);
                 workload.process();
             }
-            Widths step_width{};
+            Widths step_width{}, step_errors{};
             for (const auto& w: work) {
                 m.work.possible_violations += w.possible_violations;
                 m.work.parallel_patch_batches += w.parallel_patch_batches;
@@ -463,6 +502,8 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                 m.work.range_ms += w.range_ms;
                 m.work.safe = m.work.safe && w.safe;
                 merge_widths(step_width, w.last_endpoint_width);
+                merge_widths(step_errors, w.last_endpoint_errors);
+                merge_widths(m.work.endpoint_errors, w.endpoint_errors);
                 merge_widths(m.work.endpoint_width, w.endpoint_width);
                 merge_widths(m.work.reach_width, w.reach_width);
                 m.work.endpoint_error = std::max(m.work.endpoint_error, w.endpoint_error);
@@ -481,6 +522,7 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
             ++m.accepted_steps;
             m.accepted_time = time.get_d();
             m.final_width = step_width;
+            m.final_errors = step_errors;
         }
         m.completed = true;
     } catch (const std::exception& error) {
@@ -502,12 +544,14 @@ int run_model_comparison(const Options& options, Bench::CommandLine& cli) {
     const auto space = dynamics.state_space();
     const StateAxes axes{space.index(x1), space.index(y1), space.index(x2), space.index(y2), space.index(b)};
     const ValidatedVectorMultivariateFunction field = dynamics.function();
-    GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-7));
-    integrator.set_maximum_spacial_order(5);
-    integrator.set_minimum_spacial_order(5);
-    integrator.set_maximum_temporal_order(5);
-    integrator.set_minimum_temporal_order(5);
-    integrator.set_affine_preconditioning(AffinePreconditioningStrategy::QR, integrator.step_maximum_error());
+    GradedTaylorSeriesIntegrator integrator(StepMaximumError(options.step_maximum_error));
+    integrator.set_maximum_spacial_order(options.spatial_order);
+    integrator.set_minimum_spacial_order(options.spatial_order);
+    integrator.set_maximum_temporal_order(options.temporal_order);
+    integrator.set_minimum_temporal_order(options.temporal_order);
+    if (options.symbolic_remainder != 0u)
+        integrator.set_remainder_policy(SymbolicRemainderPolicy(options.symbolic_remainder));
+    integrator.set_affine_preconditioning(AffinePreconditioningStrategy::QR, ExactDouble(options.qr_tolerance));
     const EnclosureConfiguration config(integrator.function_factory());
     const RealVariablesBox initial_set({1.25_dec<=x1<=1.55_dec,2.35_dec<=y1<=2.45_dec,1.25_dec<=x2<=1.55_dec,2.35_dec<=y2<=2.45_dec,1<=b<=3});
     const LabelledEnclosure initial(initial_set, space, config);
@@ -534,14 +578,23 @@ int run_model_comparison(const Options& options, Bench::CommandLine& cli) {
     for (const char* prefix: {"max_endpoint_width", "max_reach_width", "final_width"})
         for (const char* component: {"x1", "y1", "x2", "y2", "b"})
             csv << ',' << prefix << '_' << component;
-    csv << ",native_step_calls,native_steps,native_reach_slabs,native_step_work_ms,steps_with_possible_violations,safe\n";
+    csv << ",native_step_calls,native_steps,native_reach_slabs,native_step_work_ms,steps_with_possible_violations,safe"
+           ",step_maximum_error,qr_tolerance,spatial_order,temporal_order,remainder_policy,symbolic_remainder";
+    for (const char* prefix: {"max_endpoint_error", "final_error"})
+        for (const char* component: {"x1", "y1", "x2", "y2", "b"})
+            csv << ',' << prefix << '_' << component;
+    csv << '\n';
     Bench::Runner runner(cli);
     unsigned round = 0u;
     bool complete = true;
     ModelComparison autonomous, shared;
     const auto completed = runner.run("cvdp23-model-comparison", options.samples, [] {}, [&] {
-        // Alternate order to limit first-run and cache bias.
-        if (round % 2u == 0u) {
+        // Alternate order to limit first-run and cache bias in paired runs.
+        if (options.mode == "shared") {
+            shared = measure_model_comparison(source, domains, field, integrator, axes, options, true);
+        } else if (options.mode == "autonomous") {
+            autonomous = measure_model_comparison(source, domains, field, integrator, axes, options, false);
+        } else if (round % 2u == 0u) {
             autonomous = measure_model_comparison(source, domains, field, integrator, axes, options, false);
             shared = measure_model_comparison(source, domains, field, integrator, axes, options, true);
         } else {
@@ -563,7 +616,14 @@ int run_model_comparison(const Options& options, Bench::CommandLine& cli) {
                 csv << ',' << m.work.native_step_calls << ','
                     << m.work.native_steps << ',' << m.work.native_reach_slabs << ','
                     << std::llround(m.work.native_step_ms) << ',' << m.work.possible_violations << ','
-                    << (m.completed && m.work.safe) << '\n';
+                    << (m.completed && m.work.safe) << ','
+                    << options.step_maximum_error << ',' << options.qr_tolerance << ','
+                    << options.spatial_order << ',' << options.temporal_order << ','
+                    << (options.symbolic_remainder == 0u ? "interval" : "symbolic") << ','
+                    << options.symbolic_remainder;
+                for (const auto& errors: {m.work.endpoint_errors, m.final_errors})
+                    for (const double error: errors) csv << ',' << error;
+                csv << '\n';
                 LOGGING_PRINTLN("CVDP23 model comparison | mode=" << mode << " | complete=" << m.completed
                     << " | windows=" << m.accepted_steps << " | accepted time=" << m.accepted_time
                     << " | possible violation steps=" << m.work.possible_violations
@@ -588,8 +648,8 @@ int run_model_comparison(const Options& options, Bench::CommandLine& cli) {
                     LOGGING_PRINTLN("CVDP23 reach plot written: " << name)
                 }
             };
-            write("autonomous", autonomous);
-            write("shared", shared);
+            if (options.mode != "shared") write("autonomous", autonomous);
+            if (options.mode != "autonomous") write("shared", shared);
             csv.flush();
             if (!csv) throw std::runtime_error("Failed to write CVDP model comparison CSV");
         }

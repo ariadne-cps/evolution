@@ -652,3 +652,42 @@ request of the first group (a diagnostic, not aggregate progress).
 A short smoke run may use duration 0.02 and depth 5. Optional native plotting uses the original
 x1/y1 axes and orange colour. Rendering is outside numerical timing;
 retaining maps has overhead. No automatic benchmark execution in CI.
+
+#### CVDP23 accuracy and remainder-policy experiments
+
+The default configuration remains the ARCH baseline (both modes,
+interval remainder, spatial/temporal orders 5, local step error and QR
+physical tolerance 1e-7). The following options apply to every selected
+mode:
+
+- `--mode autonomous|shared|both`: run only the selected representation
+  or both (default). Warmups, output rows and failure status refer only to
+  the selected modes.
+- `--symbolic-remainder N`: use SymbolicRemainderPolicy(N) for positive N,
+  or retain the default interval policy for N=0. The carried native
+  continuation is retained intact in either case.
+- `--spatial-order N`, `--temporal-order N`: fix both bounds of the
+  respective order (default 5, accepted range 5-16).
+- `--step-maximum-error E`, `--qr-tolerance E`: independent finite
+  positive budgets (both default 1e-7). Changing the step error does
+  not implicitly change QR tolerance.
+
+First isolate the symbolic policy used in SPRE22, retaining ARCH radius
+admission, concurrency 16, maximum step 0.02 and all other CVDP23 settings:
+
+```sh
+./benchmarks/benchmark_cvdp23 --mode shared --duration 0.5 --symbolic-remainder 32 --concurrency 16 --samples 1 --warmups 0 --plot 0 --csv cvdp-t05-arch-c16-sym32-shared.csv
+```
+
+If useful, repeat with capacity 64 and independently with higher spatial
+order or tighter step tolerance. Use both modes at identical settings
+for a controlled paired comparison. The existing CSV columns retain their
+meaning and order; appended columns record numerical configuration, per-state
+maximum physical endpoint-map errors over native steps, and per-state maximum
+errors across models at the last completely accepted observation window.
+The latter are zero if no window has completed. These are errors of the
+materialized physical endpoint map, including any materialized symbolic
+uncertainty, not the actual trajectory error or the local step tolerance.
+No separation of symbolic generators, polynomial range overestimation and
+homogeneous remainder is implied. No numerical improvement is claimed
+until measured.

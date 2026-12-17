@@ -554,7 +554,10 @@ already-carried maps again.
 
 This mode uses adaptive native substeps capped by the remaining time in
 each common observation window, set by `--fixed-step` (use 1 to match the
-ARCH maximum duration). All groups must certify the complete window;
+ARCH maximum duration). The exact dyadic remainder is limited downward to a
+binary64-representable positive duration using the same helper as validated
+Evolution. The accumulated time remains exact; a small remaining interval
+must still be certified. All groups must certify the complete window;
 their internal substep schedules may differ. All reach slabs are checked
 on each active domain, using the reported time coordinate. The original
 parameter domain must be preserved; changed charts fail rather than

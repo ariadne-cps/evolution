@@ -66,6 +66,7 @@
 #include "threading/workload.hpp"
 
 #include "ariadne-benchmarking.hpp"
+#include "../src/evolution_time.hpp"
 
 using namespace Ariadne;
 namespace Bench = Ariadne::Benchmarking;
@@ -529,16 +530,33 @@ void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivaria
     while (time < stop) {
         if (work.native_step_calls >= 100000u)
             throw std::runtime_error("Too many native integration requests in one observation window");
+        // Adaptive durations are binary64 values, but their exact dyadic
+        // sum and the remaining time need not themselves be binary64.
+        // Match the validated evolver: round the positive cap downward,
+        // never round the accumulated time or advance past the window.
+        const auto remaining = stop - time;
+        const auto maximum_step = EvolutionDetail::limit_step_to_remaining_time(duration, remaining);
         const auto request = group.carried
-            ? ValidatedIntegrationRequest(field, *group.carried, suggest(stop - time))
-            : ValidatedIntegrationRequest(field, group.model.state_function(), suggest(stop - time), time);
+            ? ValidatedIntegrationRequest(field, *group.carried, suggest(maximum_step))
+            : ValidatedIntegrationRequest(field, group.model.state_function(), suggest(maximum_step), time);
         const auto step_start = Bench::Clock::now();
         ++work.native_step_calls;
-        auto step = integrator.step(request);
+        auto step = [&]() {
+            try {
+                return integrator.step(request);
+            } catch (const std::exception& error) {
+                std::ostringstream message;
+                message << std::setprecision(17)
+                        << "Native SPRE integration failed: time=" << time
+                        << ", window end=" << stop << ", remaining=" << remaining
+                        << ", requested maximum=" << maximum_step << ": " << error.what();
+                throw std::runtime_error(message.str());
+            }
+        }();
         const auto range_start = Bench::Clock::now();
         work.native_step_ms += Bench::elapsed_ns(step_start, range_start) / 1e6;
         const auto h = step.time_step();
-        if (!(h > StepSizeType(0u)) || h > stop - time ||
+        if (!(h > StepSizeType(0u)) || h > maximum_step || h > remaining ||
             step.initial_time() != time || !step.has_evolve_model() ||
             !step.has_reach_models() || !step.reach_time_index() ||
             !step.has_affine_continuation() || step.symbolic_continuation() == nullptr)
@@ -602,13 +620,13 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
         std::vector<ComparisonGroup> groups;
         groups.reserve(m.models);
         if (shared) {
-            groups.push_back({source, domains});
+            groups.push_back({source, domains, std::nullopt});
         } else {
             for (const auto& d: domains) {
                 if (d == source.parameter_domain()) {
-                    groups.push_back({source, {d}});
+                    groups.push_back({source, {d}, std::nullopt});
                 } else {
-                    groups.push_back({restriction(source, d), {d}});
+                    groups.push_back({restriction(source, d), {d}, std::nullopt});
                     ++m.materializations;
                 }
             }

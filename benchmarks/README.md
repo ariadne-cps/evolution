@@ -531,3 +531,60 @@ at 8. These are maintainer-supplied pre-change console measurements, not
 measurements of the new parallel local loop. Scheduling overhead may exceed
 the benefit of the inexpensive local evaluations. Compare the CSV numerical
 columns and repeated timings before adopting a production scheduling policy.
+
+
+#### ARCH-style native carried continuation
+
+The initial prescribed-step comparison intentionally used an ordinary
+fixed-flow kernel and interval composition. On the maintainer's 100-time-unit
+run this path lost the approaching guard certificate around time 52--54,
+with accumulated endpoint remainder bounds of hundreds of units in both
+representations. Merely configuring QR and symbolic remainder on that
+low-level flow_step call does not activate the carried solver.
+
+Use `--arch-continuation 1` to select the same numerical integrator
+configuration as full ARCH: GradedTaylorSeriesIntegrator with maximum
+step error 8e-5, dynamic directional continuation disabled,
+SymbolicRemainderPolicy(32u), QR affine preconditioning with physical
+maximum error 8e-5. The common step API receives the initial validated map
+and subsequently the intact previous ValidatedIntegrationStep, retaining
+its symbolic remainder and affine frame. Both are required in each result.
+Do not restart from its ordinary materialized endpoint or compose its
+already-carried maps again.
+
+This mode uses adaptive native substeps capped by the remaining time in
+each common observation window, set by `--fixed-step` (use 1 to match the
+ARCH maximum duration). All groups must certify the complete window;
+their internal substep schedules may differ. All reach slabs are checked
+on each active domain, using the reported time coordinate. The original
+parameter domain must be preserved; changed charts fail rather than
+silently reassigning restrictions. Endpoint widths at the end of each
+accepted window are distinct from the maxima over its internal substeps.
+The native integrator owns bounding in the affine frame: use bounding
+depth 0. This test deliberately does not invoke the hybrid evolver,
+its spatial radius limit, Enclosure reconditioning/subdivision,
+recombination, or event handling. It tests the ARCH numerical continuation
+without numerical Enclosure branching, not full ARCH equivalence.
+
+```sh
+# From build-release:
+./benchmarks/benchmark_spre22 --compare-models 1 --arch-continuation 1 --duration 1 --fixed-step 1 --partition-depth 2 --concurrency 8 --samples 1 --warmups 0 --csv spre-native-smoke.csv
+for d in 2 3 4 5; do
+    ./benchmarks/benchmark_spre22 --compare-models 1 --arch-continuation 1 --duration 100 --fixed-step 1 --partition-depth "$d" --concurrency 8 --samples 1 --warmups 0 --csv "spre-native-t100-d${d}-c8.csv"
+done
+```
+
+The comparison CSV appends arch_continuation, native_step_calls,
+native_steps, native_reach_slabs and native_step_work_ms. Native calls
+count requests, including a request that throws; native steps count
+structurally valid results including an attempted step whose guard check
+fails. Native step work measures completed step calls including internal
+bounding, integration and composition, not CPU time. Low-level flow,
+bounding, composition and section counters/timers are not instrumented
+in the native path and remain zero, not evidence of no work. In native
+mode accepted_steps counts complete common windows, not native steps.
+The endpoint error diagnostic is the error of the ordinary validated
+physical map returned by the solver, including any materialized symbolic
+uncertainty; it is not the local flow tolerance or actual trajectory error.
+Old diagnostic mode remains the default (`--arch-continuation 0`).
+No successful duration-100 native run is claimed until measured.

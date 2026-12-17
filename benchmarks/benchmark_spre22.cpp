@@ -55,6 +55,8 @@
 #include "evolution/scalings.hpp"
 #include "function/taylor_remainder_policy.hpp"
 #include "integration/integrator.hpp"
+#include "integration/validated_integration_request.hpp"
+#include "integration/validated_integration_step.hpp"
 #include "logging/logging.hpp"
 #include "system/hybrid_automata.hpp"
 #include "system/system_function.hpp"
@@ -211,7 +213,7 @@ struct Options {
     unsigned events = 3u, samples = 1u;
     bool recombine = true, require_safe = false, require_recombination = false;
     std::string csv = "spre22.csv";
-    bool compare_models = false, parallel_patches = true;
+    bool compare_models = false, parallel_patches = true, arch_continuation = false;
     unsigned partition_depth = 2u, bounding_depth = 0u;
     double fixed_step = 1.0 / 16.0;
 };
@@ -241,7 +243,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
     count("n", "samples", "Measured runs (default: 1)", options.samples, false);
     count("", "partition-depth", "Comparison: bisection levels, alternating x/y (default: 2)", options.partition_depth, true);
     count("", "bounding-depth", "Comparison: maximum physical bisection depth after a shortened bound (default: 0)", options.bounding_depth, true);
-    parsers.append(make_valued_argument_parser("", "fixed-step", "Comparison: prescribed time step (default: 0.0625)",
+    parsers.append(make_valued_argument_parser("", "fixed-step", "Comparison: prescribed step or ARCH continuation observation window (default: 0.0625)",
         [&options](const String& value) -> VoidFunction {
             std::size_t used = 0u;
             const std::string input(value);
@@ -261,6 +263,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
     };
     flag("compare-models", "Compare autonomous and shared-model approaching evolution (default: 0)", options.compare_models);
     flag("parallel-patches", "Comparison: parallel local evaluations in shared mode (default: 1)", options.parallel_patches);
+    flag("arch-continuation", "Comparison: native QR and symbolic carried continuation (default: 0)", options.arch_continuation);
     flag("recombine", "Enable ARCH proximity recombination (default: 1)", options.recombine);
     flag("require-safe", "Return failure if safety is not certified (default: 0)", options.require_safe);
     flag("require-recombination", "Return failure if no replacement is recorded (default: 0)", options.require_recombination);
@@ -273,12 +276,18 @@ List<ArgumentParser> argument_parsers(Options& options) {
     return parsers;
 }
 
-void configure(HybridContinuousTimeEvolver<ValidatedTag>& evolver, bool recombine) {
-    StepMaximumError max_err = 8e-5;
-    GradedTaylorSeriesIntegrator integrator(max_err);
+GradedTaylorSeriesIntegrator comparison_integrator(bool arch_continuation) {
+    GradedTaylorSeriesIntegrator integrator(StepMaximumError(8e-5));
     integrator.set_dynamic_directional_continuation(false);
-    integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
-    integrator.set_affine_preconditioning(AffinePreconditioningStrategy::QR, ExactDouble(8e-5));
+    if (arch_continuation) {
+        integrator.set_remainder_policy(SymbolicRemainderPolicy(32u));
+        integrator.set_affine_preconditioning(AffinePreconditioningStrategy::QR, ExactDouble(8e-5));
+    }
+    return integrator;
+}
+
+void configure(HybridContinuousTimeEvolver<ValidatedTag>& evolver, bool recombine) {
+    auto integrator = comparison_integrator(true);
     evolver.set_integrator(integrator);
     evolver.configuration().set_maximum_enclosure_radius(12.0);
     evolver.configuration().set_maximum_step_size(1.0);
@@ -306,6 +315,7 @@ void configure(HybridContinuousTimeEvolver<ValidatedTag>& evolver, bool recombin
 struct ComparisonGroup {
     Enclosure model;
     std::vector<ExactBoxType> domains;
+    std::optional<ValidatedIntegrationStep> carried;
 };
 
 using Widths = std::array<double, 4>;
@@ -315,6 +325,9 @@ struct ModelWork {
     SizeType bounding_calls = 0u, shortened_bounds = 0u, bounding_splits = 0u;
     SizeType flow_calls = 0u, reach_compositions = 0u, endpoint_sections = 0u;
     SizeType parallel_patch_batches = 0u, parallel_patch_tasks = 0u;
+    SizeType native_step_calls = 0u, native_steps = 0u, native_reach_slabs = 0u;
+    double native_step_ms = 0.0;
+    Widths last_endpoint_width{};
     double bounding_ms = 0.0, integration_ms = 0.0, composition_ms = 0.0, range_ms = 0.0;
     Widths endpoint_width{}, reach_width{};
     double endpoint_error = 0.0;
@@ -393,50 +406,10 @@ UpperBoxType comparison_flow_bounds(const ValidatedVectorMultivariateFunction& f
     return hull(left, right);
 }
 
-void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
-                        const GradedTaylorSeriesIntegrator& integrator, const StepSizeType& h,
-                        const StateAxes& axes, unsigned bounding_depth, bool parallel_patches, ModelWork& work) {
-    const auto bounding_start = Bench::Clock::now();
-    // Native whole-chart composition requires coverage of the entire model
-    // argument range, not just a narrower box obtained from a local domain.
-    const auto box = cast_exact_box(UpperBoxType(group.model.state_function().range()));
-    const auto bound = comparison_flow_bounds(field, integrator, box, h, axes, 0u, bounding_depth, work);
-    const auto integration_start = Bench::Clock::now();
-    work.bounding_ms = Bench::elapsed_ns(bounding_start, integration_start) / 1e6;
-    ++work.flow_calls;
-    const auto flow = integrator.flow_step(field, box, h, bound);
-    const auto integration_stop = Bench::Clock::now();
-    work.integration_ms = Bench::elapsed_ns(integration_start, integration_stop) / 1e6;
-    const auto flow_domain = flow.domain();
-    const auto elapsed = flow_domain[flow_domain.dimension() - 1u];
-    if (!definitely(elapsed.lower_bound() == 0) || !definitely(elapsed.upper_bound() == h))
-        throw std::runtime_error("Integrator did not certify the prescribed duration");
-
-    // One reach composition per model. The endpoint is a time section of
-    // the already composed reach, not a second composition with the source.
-    auto reach = group.model;
-    reach.apply_full_reach_step(flow);
-    ++work.reach_compositions;
-    const auto endpoint = partial_evaluate(reach.state_function(), reach.number_of_parameters() - 1u, h);
-    ++work.endpoint_sections;
-    group.model.apply_parameterised_fixed_evolve_step(endpoint, h);
-    const auto composition_stop = Bench::Clock::now();
-    work.composition_ms = Bench::elapsed_ns(integration_stop, composition_stop) / 1e6;
-
-    const auto reach_view = reach.patches().at(0u);
-    const auto endpoint_view = group.model.patches().at(0u);
-    const auto evaluate_domain = [&](const ExactBoxType& d, Widths& reach_width,
-                                     Widths& endpoint_width, bool& guard_inactive) {
-        const auto tube = reach_view.restricted(product(d, elapsed)).state_range();
-        const auto endpoint_range = endpoint_view.restricted(d).state_range();
-        // Certify the urgent approaching guard stays inactive throughout
-        // the swept tube. Timeout guards are excluded by duration < 120.
-        if (!definitely(tube[axes[0]].upper_bound() < -100))
-            guard_inactive = false;
-        accumulate_widths(reach_width, tube, axes);
-        accumulate_widths(endpoint_width, endpoint_range, axes);
-    };
-
+// Execute the same range/guard workload for ordinary and native carried maps.
+template<class EvaluateDomain>
+void evaluate_comparison_domains(const ComparisonGroup& group, bool parallel_patches,
+                                 ModelWork& work, const EvaluateDomain& evaluate_domain) {
     // The shared group's outer execution is serial; only its local range
     // queries may enter the existing pool. Both backing charts remain
     // unchanged until all tasks have joined. Each task handles a contiguous
@@ -484,6 +457,54 @@ void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariat
         for (const auto& local: results)
             if (local.error) std::rethrow_exception(local.error);
     }
+}
+
+void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
+                        const GradedTaylorSeriesIntegrator& integrator, const StepSizeType& h,
+                        const StateAxes& axes, unsigned bounding_depth, bool parallel_patches, ModelWork& work) {
+    const auto bounding_start = Bench::Clock::now();
+    // Native whole-chart composition requires coverage of the entire model
+    // argument range, not just a narrower box obtained from a local domain.
+    const auto box = cast_exact_box(UpperBoxType(group.model.state_function().range()));
+    const auto bound = comparison_flow_bounds(field, integrator, box, h, axes, 0u, bounding_depth, work);
+    const auto integration_start = Bench::Clock::now();
+    work.bounding_ms = Bench::elapsed_ns(bounding_start, integration_start) / 1e6;
+    ++work.flow_calls;
+    const auto flow = integrator.flow_step(field, box, h, bound);
+    const auto integration_stop = Bench::Clock::now();
+    work.integration_ms = Bench::elapsed_ns(integration_start, integration_stop) / 1e6;
+    const auto flow_domain = flow.domain();
+    const auto elapsed = flow_domain[flow_domain.dimension() - 1u];
+    if (!definitely(elapsed.lower_bound() == 0) || !definitely(elapsed.upper_bound() == h))
+        throw std::runtime_error("Integrator did not certify the prescribed duration");
+
+    // One reach composition per model. The endpoint is a time section of
+    // the already composed reach, not a second composition with the source.
+    auto reach = group.model;
+    reach.apply_full_reach_step(flow);
+    ++work.reach_compositions;
+    const auto endpoint = partial_evaluate(reach.state_function(), reach.number_of_parameters() - 1u, h);
+    ++work.endpoint_sections;
+    group.model.apply_parameterised_fixed_evolve_step(endpoint, h);
+    const auto composition_stop = Bench::Clock::now();
+    work.composition_ms = Bench::elapsed_ns(integration_stop, composition_stop) / 1e6;
+
+    const auto reach_view = reach.patches().at(0u);
+    const auto endpoint_view = group.model.patches().at(0u);
+    const auto evaluate_domain = [&](const ExactBoxType& d, Widths& reach_width,
+                                     Widths& endpoint_width, bool& guard_inactive) {
+        const auto tube = reach_view.restricted(product(d, elapsed)).state_range();
+        const auto endpoint_range = endpoint_view.restricted(d).state_range();
+        // Certify the urgent approaching guard stays inactive throughout
+        // the swept tube. Timeout guards are excluded by duration < 120.
+        if (!definitely(tube[axes[0]].upper_bound() < -100))
+            guard_inactive = false;
+        accumulate_widths(reach_width, tube, axes);
+        accumulate_widths(endpoint_width, endpoint_range, axes);
+    };
+
+    evaluate_comparison_domains(group, parallel_patches, work, evaluate_domain);
+    work.last_endpoint_width = work.endpoint_width;
     const auto errors = group.model.state_function().errors();
     for (SizeType i = 0u; i < errors.size(); ++i) {
         const double error = errors[i].get(dp).raw().get_d();
@@ -492,6 +513,82 @@ void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariat
         work.endpoint_error = std::max(work.endpoint_error, error);
     }
     work.range_ms = Bench::elapsed_ns(composition_stop, Bench::Clock::now()) / 1e6;
+}
+
+// The native numerical result owns the QR frame and symbolic remainder.
+// Carry it intact, rather than composing or restarting from its materialized
+// physical endpoint. Fixed observation windows synchronize the two modes;
+// the native solver may take several certified substeps inside a window.
+void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
+                         const GradedTaylorSeriesIntegrator& integrator,
+                         const StepSizeType& start, const StepSizeType& duration,
+                         const StateAxes& axes, bool parallel_patches, ModelWork& work) {
+    const auto master = group.model.parameter_domain();
+    const StepSizeType stop = start + duration;
+    StepSizeType time = start;
+    while (time < stop) {
+        if (work.native_step_calls >= 100000u)
+            throw std::runtime_error("Too many native integration requests in one observation window");
+        const auto request = group.carried
+            ? ValidatedIntegrationRequest(field, *group.carried, suggest(stop - time))
+            : ValidatedIntegrationRequest(field, group.model.state_function(), suggest(stop - time), time);
+        const auto step_start = Bench::Clock::now();
+        ++work.native_step_calls;
+        auto step = integrator.step(request);
+        const auto range_start = Bench::Clock::now();
+        work.native_step_ms += Bench::elapsed_ns(step_start, range_start) / 1e6;
+        const auto h = step.time_step();
+        if (!(h > StepSizeType(0u)) || h > stop - time ||
+            step.initial_time() != time || !step.has_evolve_model() ||
+            !step.has_reach_models() || !step.reach_time_index() ||
+            !step.has_affine_continuation() || step.symbolic_continuation() == nullptr)
+            throw std::runtime_error("Invalid or missing native QR/symbolic continuation certificate");
+        if (step.evolve_model().domain() != master)
+            throw std::runtime_error("Native endpoint changed the original parameter domain");
+        const SizeType time_index = *step.reach_time_index();
+        const auto& reaches = step.reach_models();
+        for (SizeType i = 0u; i < reaches.size(); ++i) {
+            if (time_index >= reaches[i].argument_size() || step.reach_parameter_domain(i) != master)
+                throw std::runtime_error("Native reach changed the original parameter domain");
+        }
+        ++work.native_steps;
+        work.native_reach_slabs += reaches.size();
+
+        ModelWork local_ranges;
+        const auto evaluate_domain = [&](const ExactBoxType& d, Widths& reach_width,
+                                         Widths& endpoint_width, bool& guard_inactive) {
+            for (const auto& reach: reaches) {
+                auto tube_domain = reach.domain();
+                for (SizeType j = 0u; j < d.dimension(); ++j)
+                    tube_domain[j < time_index ? j : j + 1u] = d[j];
+                const auto tube = UpperBoxType(Ariadne::apply(reach, tube_domain));
+                if (!definitely(tube[axes[0]].upper_bound() < -100))
+                    guard_inactive = false;
+                accumulate_widths(reach_width, tube, axes);
+            }
+            const auto endpoint_range = UpperBoxType(Ariadne::apply(step.evolve_model(), d));
+            accumulate_widths(endpoint_width, endpoint_range, axes);
+        };
+        evaluate_comparison_domains(group, parallel_patches, local_ranges, evaluate_domain);
+        work.parallel_patch_batches += local_ranges.parallel_patch_batches;
+        work.parallel_patch_tasks += local_ranges.parallel_patch_tasks;
+        merge_widths(work.reach_width, local_ranges.reach_width);
+        merge_widths(work.endpoint_width, local_ranges.endpoint_width);
+        work.last_endpoint_width = local_ranges.endpoint_width;
+        work.guard_inactive = work.guard_inactive && local_ranges.guard_inactive;
+        const auto errors = step.evolve_model().errors();
+        for (SizeType i = 0u; i < errors.size(); ++i) {
+            const double error = errors[i].get(dp).raw().get_d();
+            if (!std::isfinite(error) || error < 0.0)
+                throw std::runtime_error("Nonfinite or invalid native SPRE comparison model error");
+            work.endpoint_error = std::max(work.endpoint_error, error);
+        }
+        work.range_ms += Bench::elapsed_ns(range_start, Bench::Clock::now()) / 1e6;
+        if (!work.guard_inactive)
+            throw std::runtime_error("Cannot certify approaching throughout the native reach step");
+        time = time + h;
+        group.carried.emplace(std::move(step));
+    }
 }
 
 ModelComparison measure_model_comparison(const Enclosure& source, const std::vector<ExactBoxType>& domains,
@@ -531,8 +628,12 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                     // The integrator is configured identically for each group;
                     // avoid sharing any mutable solver state across workers.
                     const GradedTaylorSeriesIntegrator local(integrator);
-                    compare_model_step(groups[i], field, local, h, axes, options.bounding_depth,
-                                       shared && options.parallel_patches, work[i]);
+                    if (options.arch_continuation)
+                        compare_arch_window(groups[i], field, local, time, h, axes,
+                                            shared && options.parallel_patches, work[i]);
+                    else
+                        compare_model_step(groups[i], field, local, h, axes, options.bounding_depth,
+                                           shared && options.parallel_patches, work[i]);
                 } catch (...) {
                     errors[i] = std::current_exception();
                 }
@@ -555,11 +656,15 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                 m.work.endpoint_sections += w.endpoint_sections;
                 m.work.parallel_patch_batches += w.parallel_patch_batches;
                 m.work.parallel_patch_tasks += w.parallel_patch_tasks;
+                m.work.native_step_calls += w.native_step_calls;
+                m.work.native_steps += w.native_steps;
+                m.work.native_reach_slabs += w.native_reach_slabs;
+                m.work.native_step_ms += w.native_step_ms;
                 m.work.integration_ms += w.integration_ms;
                 m.work.composition_ms += w.composition_ms;
                 m.work.range_ms += w.range_ms;
                 m.work.guard_inactive = m.work.guard_inactive && w.guard_inactive;
-                merge_widths(step_width, w.endpoint_width);
+                merge_widths(step_width, w.last_endpoint_width);
                 merge_widths(m.work.endpoint_width, w.endpoint_width);
                 merge_widths(m.work.reach_width, w.reach_width);
                 m.work.endpoint_error = std::max(m.work.endpoint_error, w.endpoint_error);
@@ -588,6 +693,8 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
     if (options.duration >= 120.0 || options.fixed_step > 1.0 || options.partition_depth > 8u ||
         options.bounding_depth > 8u || options.duration / options.fixed_step > 100000.0 || options.require_recombination)
         throw std::invalid_argument("Comparison requires duration < 120, fixed step <= 1, partition and bounding depths <= 8, at most 100000 steps and no recombination gate");
+    if (options.arch_continuation && options.bounding_depth != 0u)
+        throw std::invalid_argument("ARCH continuation owns its affine bounding; use bounding-depth 0");
 
     const auto location = problem.initial_set.location();
     const auto space = problem.system.continuous_state_space(location);
@@ -608,8 +715,7 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
                 throw std::logic_error("SPRE comparison requires time-independent differential equations");
     }
     const ValidatedVectorMultivariateFunction field = make_dynamic_function(space, auxiliary, dynamics);
-    GradedTaylorSeriesIntegrator integrator(StepMaximumError(8e-5));
-    integrator.set_dynamic_directional_continuation(false);
+    auto integrator = comparison_integrator(options.arch_continuation);
     const EnclosureConfiguration config(integrator.function_factory());
     const HybridEnclosure initial(problem.initial_set, space, config);
     const auto& source = initial.continuous_set();
@@ -630,7 +736,7 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
     for (const char* prefix: {"max_endpoint_width", "max_reach_width", "final_width"})
         for (const char* component: {"x", "y", "vx", "vy"})
             csv << ',' << prefix << '_' << component;
-    csv << '\n';
+    csv << ",arch_continuation,native_step_calls,native_steps,native_reach_slabs,native_step_work_ms\n";
     Bench::Runner runner(cli);
     unsigned round = 0u;
     bool complete = true;
@@ -659,7 +765,9 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
                     << std::llround(m.work.range_ms) << ',' << m.work.endpoint_error;
                 for (const auto& widths: {m.work.endpoint_width, m.work.reach_width, m.final_width})
                     for (const double width: widths) csv << ',' << width;
-                csv << '\n';
+                csv << ',' << options.arch_continuation << ',' << m.work.native_step_calls << ','
+                    << m.work.native_steps << ',' << m.work.native_reach_slabs << ','
+                    << std::llround(m.work.native_step_ms) << '\n';
                 LOGGING_PRINTLN("SPRE22 model comparison | mode=" << mode << " | complete=" << m.completed
                     << " | steps=" << m.accepted_steps << " | bounding calls=" << m.work.bounding_calls
                     << " | shortened bounds=" << m.work.shortened_bounds << " | bounding splits=" << m.work.bounding_splits
@@ -667,6 +775,9 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
                     << " | reach compositions=" << m.work.reach_compositions
                     << " | patch batches=" << m.work.parallel_patch_batches
                     << " | patch tasks=" << m.work.parallel_patch_tasks
+                    << " | native steps=" << m.work.native_steps
+                    << " | native calls=" << m.work.native_step_calls
+                    << " | native ms=" << std::llround(m.work.native_step_ms)
                     << " | range ms=" << std::llround(m.work.range_ms) << " | ms=" << std::llround(m.total_ms))
                 if (!m.completed) {
                     LOGGING_PRINTLN("SPRE22 model comparison failed: " << m.error)

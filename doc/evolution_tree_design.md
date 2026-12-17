@@ -1664,3 +1664,36 @@ projection separately; do not equate value-copy counts with deep heap
 duplication. Verify correctness and benchmark time before/after any
 representation change. This is future consolidation work, not an
 implementation of canonical ownership in this commit.
+
+## Retiring ordinary VALIDATED continuous Flat execution
+
+Remove orbit_flat, its synchronized detached Orbit accumulator and the
+Flat-only workload adapters _append_initial_set and _process_timed_enclosure.
+The retained path continues using the same initial subdivision,
+_local_step, _process_timed_enclosure_step, inclusion integration,
+controller state, publication lock and DynamicWorkload. Numerical
+algorithms, logging reach counts and scheduling are unchanged. The
+removed protected helpers used a private Flat-only workload type.
+
+Replace the initial-subdivision Flat comparison with independent
+analytic per-piece tube and endpoint bounds for x'=1, checking both
+serial and concurrent scheduling without assuming publication order.
+Keep LOWER premature termination checks for all three collections.
+The limited-integrator regression verifies the complete sequence of
+dispatched step proposals, all six analytic tubes and endpoints, the
+seven native checkpoints, and fresh proposal state on repeated calls.
+The existing directional continuation test still checks reproducibility;
+its result is not described as an independent Flat baseline.
+
+Ordinary benchmark scenarios now all use run_tree_case directly. Flat
+is rejected explicitly; the original benchmark and pinned dependencies
+remain reproducible at 8bd15b9. Current verify checks native/projection
+consistency. Only the hybrid validated continuous benchmark still
+selects a real Flat execution. No new backend, representation or
+numerical integration mechanism is introduced.
+
+The preceding discrete retirement passed macOS and seven of eight
+Ubuntu jobs; the remaining Ubuntu job failed at optional sccache
+initialization before compilation. This is not a diagnosed numerical
+regression. Check the baseline and run CI for this change before
+further retirement.

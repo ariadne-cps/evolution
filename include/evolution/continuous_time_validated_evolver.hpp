@@ -176,33 +176,6 @@ class ContinuousTimeEvolver<ValidatedTag>
         }
     };
 
-  private:
-    //! \brief Synchronised wrapping of orbit to allow concurrent adjoining
-    struct SynchronisedOrbit : public OrbitType {
-        SynchronisedOrbit(const EnclosureType& initial, Semantics semantics)
-            : OrbitType(initial, ContinuousTimeEvolver::time_domain_type(), semantics) {}
-        Void adjoin_reach(const EnclosureType& set) override {
-            LockGuard<Mutex> lock(_mux);
-            OrbitType::adjoin_reach(set);
-        }
-        Void adjoin_intermediate(const EnclosureType& set) override {
-            LockGuard<Mutex> lock(_mux);
-            OrbitType::adjoin_intermediate(set);
-        }
-        Void adjoin_final(const EnclosureType& set) override {
-            LockGuard<Mutex> lock(_mux);
-            OrbitType::adjoin_final(set);
-        }
-        SizeType reach_size() {
-            LockGuard<Mutex> lock(_mux);
-            return OrbitType::reach().size();
-        }
-
-      private:
-        Mutex _mux;
-    };
-    typedef DynamicWorkload<TimedEnclosureType, const TimeType&, Semantics, SharedPointer<SynchronisedOrbit>> WorkloadType;
-
   public:
     //! \brief Construct from an ODAE with optional trajectory-constant parameters.
     //! \details Autonomous and explicit-time ODAEs share the same evolution loop.
@@ -259,8 +232,6 @@ class ContinuousTimeEvolver<ValidatedTag>
     //! \name Evolution using abstract sets.
     //! \brief Compute an approximation to the orbit set using upper semantics.
     OrbitType orbit(const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const;
-    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
-    OrbitType orbit_flat(const EnclosureType&, const TimeType&, Semantics) const;
     /** @brief Perform the specified evolution operation. */
     OrbitType orbit(const RealVariablesBox& initial_set, const TimeType& time, Semantics semantics) const;
     /** @brief Perform the specified evolution operation. */
@@ -272,14 +243,8 @@ class ContinuousTimeEvolver<ValidatedTag>
     //!@}
 
   protected:
-    Void _process_timed_enclosure(WorkloadType::Access& workload, const TimedEnclosureType& current_timed_set,
-                                  const TimeType& maximum_time, Semantics semantics, SharedPointer<SynchronisedOrbit> result) const;
-
     StepResult _process_timed_enclosure_step(const TimedEnclosureType& current_timed_set,
                                              const TimeType& maximum_time, Semantics semantics) const;
-
-    /** @brief Perform the specified evolution operation. */
-    Void _append_initial_set(WorkloadType& workload, const TimeStepType& initial_time, const EnclosureType& current_set) const;
 
     ValidatedIntegrationStep _inclusion_step(const EnclosureType&, const TimeStepType&,
                                              const StepSizeType& maximum_step) const;

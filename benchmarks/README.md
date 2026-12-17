@@ -387,10 +387,9 @@ validated model arithmetic and feasible-point-preserving contractors.
 
 The first Flat/Tree campaign executable is `benchmark_genealogy`.
 Where Flat still exists, it compares the real execution paths, not a
-reconstruction of Flat from a completed Tree. Ordinary continuous
-equations and inclusions use the same evolver/configuration and
-initial enclosure for both paths. Ordinary discrete scenarios now
-have only native and projected Tree measurements.
+reconstruction of Flat from a completed Tree. Ordinary discrete and
+continuous equations and inclusions now have only native and projected
+Tree measurements.
 Hybrid continuous cases use equal settings and parent admission with
 recombination disabled. Hybrid scheduling order can still differ; no
 numerical equivalence is assumed solely from the backend names.
@@ -423,7 +422,7 @@ constrained-set equivalence.
 ```bash
 ./build-release/benchmarks/benchmark_genealogy --scenario continuous-equation \
   --mode verify --duration 4 --step 0.0625 --concurrency 0
-for mode in flat tree-native tree-projected; do
+for mode in tree-native tree-projected; do
   ./build-release/benchmarks/benchmark_genealogy --scenario continuous-equation \
     --mode "$mode" --duration 4 --step 0.0625 --concurrency 0 \
     --samples 5 --warmups 1 --csv "genealogy-$mode.csv"
@@ -463,7 +462,7 @@ external process memory profiler. Multiple samples in one process
 are useful for timing, not independent peak-memory measurements.
 
 ```bash
-for mode in flat tree-native tree-projected; do
+for mode in tree-native tree-projected; do
   for sample in 1 2 3; do
     ./build-release/benchmarks/benchmark_genealogy --scenario continuous-equation \
       --mode "$mode" --duration 4 --step 0.0625 --concurrency 0 \
@@ -484,11 +483,11 @@ benchmark. Keep benchmark runs separate from CTest.
 ### Migration baseline
 
 Default Orbit generation now retains the genealogy. The ordinary
-discrete Flat implementation has been retired; `--mode flat` rejects
-those scenarios before measurement. Use revision
+discrete and continuous Flat implementations have been retired;
+`--mode flat` rejects those scenarios before measurement. Use revision
 `8bd15b9516cfa64c9ba5c414d08ec70699cf3c6e` with its pinned dependency
 revisions in a separate build to reproduce the original Flat baseline
 under matching settings. The current native and projected CSV schema
-and phase timers are unchanged. Continuous ordinary and hybrid
-continuous comparisons still explicitly select independent Flat paths.
+and phase timers are unchanged. Hybrid continuous comparisons still
+explicitly select independent Flat paths.
 Do not label a Tree projection as historical Flat.

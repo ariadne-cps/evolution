@@ -418,12 +418,7 @@ void ordinary_case(Evolver& evolver, const Horizon& horizon, Semantics semantics
     const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
     evolver.configuration().set_enable_subdivisions(options.split);
     const auto tree_run = [&] { return evolver.orbit(initial, horizon, semantics); };
-    if constexpr (requires { evolver.orbit_flat(initial, horizon, semantics); }) {
-        run_case(options, warmups,
-            [&] { return evolver.orbit_flat(initial, horizon, semantics); }, tree_run);
-    } else {
-        run_tree_case<typename Evolver::EnclosureType>(options, warmups, tree_run);
-    }
+    run_tree_case<typename Evolver::EnclosureType>(options, warmups, tree_run);
 }
 
 void continuous_case(ContinuousTimeEvolver<ValidatedTag>& evolver, Semantics semantics,

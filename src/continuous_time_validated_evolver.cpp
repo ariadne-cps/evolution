@@ -204,28 +204,6 @@ auto ContinuousTimeEvolver<ValidatedTag>::orbit(const EnclosureType& initial_set
     return evolution_history(initial_set, time, semantics).into_orbit();
 }
 
-auto ContinuousTimeEvolver<ValidatedTag>::orbit_flat(const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const -> Orbit<EnclosureType> {
-    LOGGING_SCOPE_CREATE
-    const auto initial = _prepare_initial(initial_set, semantics);
-    auto result = std::make_shared<SynchronisedOrbit>(initial, semantics);
-    WorkloadType workload([time](const TimedEnclosureType& timed_enclosure, SharedPointer<ProgressIndicator> indicator) {
-        indicator->update_current(timed_enclosure.first.get_d());
-        indicator->update_final(time.get_d());
-    },
-                          std::bind_front(&ContinuousTimeEvolver<ValidatedTag>::_process_timed_enclosure, this), time, semantics, result);
-    // LOWER enclosures cannot be independently split: an outer child
-    // might not contain the nonempty reachable subset of the parent.
-    // This applies equally to ordinary equations and inclusions;
-    // UPPER continues to use its existing initial subdivision path.
-    if (semantics == Semantics::LOWER)
-        workload.append({TimeStepType(0u), initial});
-    else
-        _append_initial_set(workload, TimeStepType(0u), initial);
-    workload.process();
-
-    return std::move(*result);
-}
-
 auto ContinuousTimeEvolver<ValidatedTag>::_initial_subdivision(const TimedEnclosureType& work) const -> std::optional<StepResult> {
     const auto& current_set = work.second;
     if (!possibly(current_set.euclidean_set().bounding_box().radius() > this->_configuration->maximum_enclosure_radius()))
@@ -238,17 +216,6 @@ auto ContinuousTimeEvolver<ValidatedTag>::_initial_subdivision(const TimedEnclos
     if (!definitely(split_sets.second.is_empty()))
         local.successors.emplace_back(work.first, split_sets.second);
     return local;
-}
-
-Void ContinuousTimeEvolver<ValidatedTag>::
-    _append_initial_set(WorkloadType& workload, const TimeStepType& initial_time, const EnclosureType& current_set) const {
-    const TimedEnclosureType work(initial_time, current_set);
-    if (const auto split = _initial_subdivision(work)) {
-        for (const auto& successor: split->successors)
-            _append_initial_set(workload, successor.first, successor.second);
-    } else {
-        workload.append(work);
-    }
 }
 
 auto ContinuousTimeEvolver<ValidatedTag>::evolution_history(
@@ -318,19 +285,6 @@ auto ContinuousTimeEvolver<ValidatedTag>::evolution_history(
         workload.append({id, run.history.object(id.trajectory).entries.at(id.entry).work.first});
     workload.process();
     return run;
-}
-
-Void ContinuousTimeEvolver<ValidatedTag>::
-    _process_timed_enclosure(WorkloadType::Access& workload,
-                             const TimedEnclosureType& current_timed_set,
-                             const TimeType& maximum_time,
-                             Semantics semantics,
-                             SharedPointer<SynchronisedOrbit> result) const {
-    auto local = _local_step(current_timed_set, maximum_time, semantics, result->reach_size());
-    for (const auto& contribution: local.contributions)
-        append_evolution_contribution(*result, contribution);
-    for (const auto& successor: local.successors)
-        workload.append(successor);
 }
 
 auto ContinuousTimeEvolver<ValidatedTag>::_local_step(

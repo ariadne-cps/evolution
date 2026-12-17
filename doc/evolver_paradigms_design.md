@@ -143,3 +143,12 @@ certified LOWER initial witnesses; it is not the radius-based LOWER stopping
 policy. Physical hybrid transitions and recombination remain supported.
 The runtime subdivision operation is removed from the hybrid scheduler;
 initial partition admission and ordinary recombination are subsequent work.
+
+The initial subdivision setting is shared by ordinary and hybrid validated
+configurations, independently of UPPER and LOWER. Admission occurs before
+any step or event processing; an initial partition edge is not a propagation
+step. The caller supplies the actual admissible source, never reached work.
+No runtime subdivision is permitted. The hybrid discrete hard node budget
+includes admission nodes; custom hybrid continuous backends must implement
+admission explicitly or reject a nonzero depth. See the evolution tree design
+journal for implementation and verification details.

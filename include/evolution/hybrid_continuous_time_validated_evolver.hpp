@@ -632,6 +632,8 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
 
     //! \brief Radius limit for premature termination of LOWER evolution.
     RealType _maximum_enclosure_radius;
+    //! \brief Maximum bisection depth during initial admission; zero disables it.
+    SizeType _initial_subdivision_depth = 0u;
 
     //! \brief The maximum allowable approximation error in the parameter-to-space mapping of an enclosure set.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
@@ -663,6 +665,11 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     //! \brief Optional parameter cap for the shared numerical reconditioning policy.
     const std::optional<SizeType>& maximum_reconditioning_parameters() const { return _maximum_reconditioning_parameters; }
     Void set_maximum_reconditioning_parameters(std::optional<SizeType> value) { _maximum_reconditioning_parameters = value; }
+
+    //! \brief Optional initial partition of the actual admissible source, for either semantics.
+    //! \details Never enable for a restart from an already reached enclosure.
+    SizeType initial_subdivision_depth() const { return _initial_subdivision_depth; }
+    Void set_initial_subdivision_depth(SizeType value) { _initial_subdivision_depth = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

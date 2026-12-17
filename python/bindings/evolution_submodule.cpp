@@ -410,6 +410,8 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("set_maximum_step_size", &ValidatedConfiguration::set_maximum_step_size)
         .def("enable_adaptive_step_proposal", &ValidatedConfiguration::enable_adaptive_step_proposal)
         .def("set_enable_adaptive_step_proposal", &ValidatedConfiguration::set_enable_adaptive_step_proposal)
+        .def("initial_subdivision_depth", &ValidatedConfiguration::initial_subdivision_depth)
+        .def("set_initial_subdivision_depth", &ValidatedConfiguration::set_initial_subdivision_depth)
         .def("set_maximum_enclosure_radius", &ValidatedConfiguration::set_maximum_enclosure_radius)
         .def("set_maximum_spacial_error", &ValidatedConfiguration::set_maximum_spacial_error)
         .def("set_enable_reconditioning", &ValidatedConfiguration::set_enable_reconditioning)

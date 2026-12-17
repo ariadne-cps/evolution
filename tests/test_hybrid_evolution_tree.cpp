@@ -503,6 +503,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 const auto& source = retained->history->object(edge.source.native.trajectory)
                                          .entries.at(edge.source.native.entry).result.value();
                 switch (source.successors.at(*edge.successor_ordinal).kind) {
+                    case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION:
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::INITIAL_SUBDIVISION); break;
                     case HybridEvolutionSuccessorKind::CONTINUATION:
                         ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION); break;
                     case HybridEvolutionSuccessorKind::TRANSITION:
@@ -617,6 +619,110 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER})
             compare_reference_and_frontier_orbits(
                 constrained, restricted, HybridTime(0.03125_x, 1), semantics);
+    }
+
+    void test_real_initial_partition_precedes_continuous_propagation() {
+        ConcurrencyScope concurrency;
+        const DiscreteLocation q(1);
+        RealVariable x("x"), y("y");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1, dot(y) = 0});
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        evolver.configuration().set_maximum_step_size(0.125_x);
+        evolver.configuration().set_maximum_enclosure_radius(1.0_x);
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().set_initial_subdivision_depth(2u);
+        const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x, y}),
+                                                               ExactBoxType({{-1, 1}, {0, 0}})));
+        const auto cloned = std::unique_ptr<HybridContinuousTimeEvolver<ValidatedTag>>(evolver.clone());
+        ARIADNE_TESTING_EXPECT_EQUAL(cloned->configuration().initial_subdivision_depth(), 2u);
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            for (const auto horizon: {0.0, 0.25}) {
+                const auto orbit = evolver.orbit(initial, HybridTime(Real(ExactDouble(horizon)), 1), semantics);
+                const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
+                ARIADNE_TESTING_REQUIRE(run != nullptr);
+                const auto& tree = *run->history;
+                const auto root = tree.root().value();
+                ARIADNE_TESTING_EXPECT_EQUAL(tree.size(), 7u);
+                const auto view = orbit.history().genealogy();
+                ARIADNE_TESTING_REQUIRE(view.has_value() && view->roots().size() == 1u);
+                std::size_t admission_edges = 0u;
+                view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+                    for (const auto& edge: view->successors(entry.id)) {
+                        if (edge.operation != GenealogyOperation::INITIAL_SUBDIVISION)
+                            continue;
+                        ++admission_edges;
+                        const auto& source = tree.object(edge.source.native.trajectory).entries.at(edge.source.native.entry);
+                        const auto& target = tree.object(edge.target.native.trajectory).entries.at(edge.target.native.entry);
+                        ARIADNE_TESTING_REQUIRE(source.result.has_value());
+                        ARIADNE_TESTING_PROVE(source.result->contributions.empty());
+                        ARIADNE_TESTING_EXPECT_EQUAL(source.result->continuous_evolution_time, 0.0);
+                        ARIADNE_TESTING_PROVE(target.work.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS);
+                        ARIADNE_TESTING_EXPECT_EQUAL(target.work.enclosure.time_range().lower_bound().raw().get_d(), 0.0);
+                        ARIADNE_TESTING_PROVE(target.work.enclosure.previous_events().empty());
+                        ARIADNE_TESTING_PROVE(!target.work.previous_carried_step && !target.work.controller);
+                    }
+                });
+                ARIADNE_TESTING_EXPECT_EQUAL(admission_edges, 6u);
+                ARIADNE_TESTING_PROVE(tree.metadata(root).complete);
+                for (const auto node: tree.descendants(root))
+                    ARIADNE_TESTING_PROVE(tree.metadata(node).complete);
+                if (horizon == 0.0)
+                    ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 0u);
+                ARIADNE_TESTING_REQUIRE(orbit.final().size() == 4u);
+                std::vector<std::pair<double, double>> bounds;
+                for (const auto& endpoint: orbit.final()) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(endpoint.time_range().lower_bound().raw().get_d(), horizon);
+                    ARIADNE_TESTING_PROVE(endpoint.previous_events().empty());
+                    const auto box = endpoint.state_bounding_box();
+                    bounds.emplace_back(box[0u].lower_bound().raw().get_d(), box[0u].upper_bound().raw().get_d());
+                }
+                std::sort(bounds.begin(), bounds.end());
+                for (std::size_t i = 0u; i != bounds.size(); ++i) {
+                    const double left = -1.0 + 0.5 * static_cast<double>(i) + horizon;
+                    ARIADNE_TESTING_EXPECT_WITHIN(bounds[i].first, left, 1e-8);
+                    ARIADNE_TESTING_EXPECT_WITHIN(bounds[i].second, left + 0.5, 1e-8);
+                }
+            }
+        }
+        // Isolate scheduler accounting from the numerical integrator. All
+        // four initial leaves must already be registered before any callback.
+        TreeHybridEvolutionBackend progress_backend(initial);
+        progress_backend.set_time_horizon(Real(1));
+        progress_backend.set_initial_subdivision_depth(2u);
+        std::size_t callbacks = 0u;
+        progress_backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
+            const auto progress = progress_backend.progress();
+            ARIADNE_TESTING_EXPECT_EQUAL(progress.pending, 4u - callbacks);
+            ARIADNE_TESTING_EXPECT_EQUAL(progress.processed_time, static_cast<double>(callbacks));
+            ARIADNE_TESTING_REQUIRE(progress.remaining_time.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(*progress.remaining_time, static_cast<double>(4u - callbacks));
+            ARIADNE_TESTING_PROVE(item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS);
+            ARIADNE_TESTING_EXPECT_EQUAL(label(item), 0);
+            ++callbacks;
+            HybridEvolutionStepResult local;
+            local.continuous_evolution_time = 1.0;
+            local.record_final(marked(item.enclosure, 1));
+            return local;
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(callbacks, 4u);
+        const auto completed = progress_backend.progress();
+        ARIADNE_TESTING_PROVE(completed.complete);
+        ARIADNE_TESTING_EXPECT_EQUAL(completed.pending, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(completed.processed_time, 4.0);
+        ARIADNE_TESTING_EXPECT_EQUAL(progress_backend.release_orbit().final().size(), 4u);
+
+        // A custom backend that does not implement admission must not ignore
+        // the nonzero option, and numerical callbacks cannot request it.
+        evolver.set_evolution_backend_factory(StackFactory{});
+        ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::UPPER));
+        TreeHybridEvolutionBackend backend(initial);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
+            HybridEvolutionStepResult local;
+            local.successors.push_back({item, HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION,
+                                        std::nullopt, std::nullopt, std::nullopt});
+            return local;
+        }));
     }
 
     void test_real_frontier_keeps_wide_continuous_source_unsplit() {
@@ -2543,6 +2649,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_cross_trajectory_transitions);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_real_hybrid_transitions);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_wide_sources_and_invariants);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_initial_partition_precedes_continuous_propagation);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_keeps_wide_continuous_source_unsplit);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_recombination_radius_rejection_preserves_work);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_enabled_across_urgent_and_permissive_resets);

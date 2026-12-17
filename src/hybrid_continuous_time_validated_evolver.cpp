@@ -288,6 +288,7 @@ Orbit<HybridEnclosure>
     EvolutionDetail::prepare_hybrid_mode(this->system(), prepared);
     auto backend = _backend_factory_ptr->create(prepared, termination.maximum_time());
     backend->set_semantics(semantics);
+    backend->set_initial_subdivision_depth(configuration().initial_subdivision_depth());
     backend->run([this, &termination, semantics](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics& statistics) {
         return this->_process_working_set(item, termination, semantics, statistics);
     });
@@ -1651,6 +1652,7 @@ OutputStream&
        << "(\n  flow_accuracy=" << flow_accuracy()
        << ",\n  maximum_step_size=" << maximum_step_size()
        << ",\n  enable_adaptive_step_proposal=" << enable_adaptive_step_proposal()
+       << ",\n  initial_subdivision_depth=" << initial_subdivision_depth()
        << ",\n  maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n  maximum_spacial_error=" << maximum_spacial_error()
        << ",\n  enable_reconditioning=" << enable_reconditioning()
@@ -1699,6 +1701,7 @@ Void HybridContinuousTimeEvolver<ValidatedTag>::_copy_configuration_from(const H
         target.set_coordinated_accuracy(*source.coordinated_accuracy());
     target.set_maximum_reconditioning_parameters(source.maximum_reconditioning_parameters());
     target.set_maximum_enclosure_radius(source.maximum_enclosure_radius());
+    target.set_initial_subdivision_depth(source.initial_subdivision_depth());
     target.set_maximum_spacial_error(source.maximum_spacial_error());
     target.set_enable_reconditioning(source.enable_reconditioning());
     this->_integrator_ptr = std::move(integrator);

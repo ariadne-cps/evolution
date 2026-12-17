@@ -33,6 +33,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 #include "evolution/evolver_interface.hpp"
@@ -73,6 +74,7 @@ struct HybridEvolutionWorkItem {
 
 /** @brief Meaning of a successor, independent of the backend's storage topology. */
 enum class HybridEvolutionSuccessorKind : std::uint8_t {
+    INITIAL_SUBDIVISION, //!< Initial admission only; never returned by a numerical step callback.
     CONTINUATION,  //!< Continue local processing without deriving a trajectory.
     TRANSITION,    //!< A reset image; resolution and provenance require event information.
     RECONDITIONING //!< A new numerical representation without time progress.
@@ -127,6 +129,7 @@ struct HybridEvolutionStepResult {
     /** @brief Numerical meaning of this particular successor, including mixed alternatives. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const {
         switch (successors.at(ordinal).kind) {
+            case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
             case HybridEvolutionSuccessorKind::CONTINUATION: return GenealogyOperation::PROGRESSION;
             case HybridEvolutionSuccessorKind::TRANSITION: return GenealogyOperation::TRANSITION;
             case HybridEvolutionSuccessorKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
@@ -227,6 +230,13 @@ class HybridEvolutionBackendInterface {
      *  @details Defaults to a no-op for backends that do not need semantic gating.
      */
     virtual Void set_semantics(Semantics) {}
+    /** @brief Configure optional partition of the actual initial source before any numerical callback.
+     *  @details Backends without an admission implementation must explicitly reject nonzero depth.
+     */
+    virtual Void set_initial_subdivision_depth(SizeType depth) {
+        if (depth != 0u)
+            throw std::invalid_argument("Hybrid backend does not support initial subdivision");
+    }
     /** @brief Read a consistent progress snapshot; custom backends can leave the estimate unavailable. */
     virtual HybridEvolutionProgress progress() const { return {}; }
     /** @brief Execute the run once, propagating errors after outstanding workers join. */

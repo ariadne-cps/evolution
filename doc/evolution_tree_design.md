@@ -1953,3 +1953,27 @@ branches and LOWER whole-source branch certification are unchanged. Test two
 levels of subdivision, exact translated endpoints, zero horizon, cloned
 configuration, native edge identities, budget exhaustion and both semantics.
 Hybrid continuous admission remains a separate subsequent integration.
+
+## Optional initial admission for validated hybrid continuous evolution
+
+The common initial_subdivision_depth setting now reaches the hybrid continuous
+backend as well. The tree backend partitions the actual initial enclosure
+before launching any numerical worker, records INITIAL_SUBDIVISION edges
+with zero continuous processing time, and replaces the root's pending work
+in the progress tracker with the admitted leaves. Each leaf starts with
+fresh starting-event processing and no integration controller history.
+The ordinary runtime callback explicitly rejects an INITIAL_SUBDIVISION
+successor; this operation belongs exclusively to initial admission.
+Custom backends reject nonzero depth unless they implement initial admission;
+zero preserves existing behavior. The root remains the original initial
+source. Prior event history is rejected for opt-in admission; the caller
+must not partition reached work, even if it has no prior events.
+Regression scenarios exercise both semantics, zero and positive horizon,
+canonical observation provenance, absence of in-trajectory subdivision,
+cloning, and exact analytic translation of the four initial pieces.
+Initial admission uses the scheduler mutex to serialize progress snapshots.
+A synthetic accounting regression checks all initial leaves are pending
+before the first callback, that admission contributes no processed time,
+and that exactly the four admitted leaves are executed.
+The hybrid continuous committed result still stores successor work by value;
+its existing canonical ownership migration remains to be completed.

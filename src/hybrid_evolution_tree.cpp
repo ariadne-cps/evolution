@@ -42,6 +42,7 @@
 #include <utility>
 
 #include "evolution/enclosure_recombiner.hpp"
+#include "evolution/initial_subdivision.hpp"
 #include "function/formula.hpp"
 #include "function/formula.tpl.hpp"
 #include "logging/logging.hpp"
@@ -590,6 +591,7 @@ class TreeHybridEvolutionBackend::Impl {
     std::unique_ptr<const HybridCheckpointAdmissionPolicy> admission;
     std::unique_ptr<const HybridRecombinationTriggerPolicy> trigger;
     std::size_t global_steps = 0u;
+    SizeType initial_subdivision_depth = 0u;
     std::unique_ptr<const EnclosureRecombinerInterface> recombiner;
     EnclosureRecombinationContext context;
     Semantics semantics = Semantics::LOWER;
@@ -623,6 +625,62 @@ class TreeHybridEvolutionBackend::Impl {
         metadata.pending_entries = 1u;
         history.create_root(std::move(trajectory), std::move(metadata));
         progress_tracker.add_pending(initial);
+    }
+
+    /** @brief Partition initial admission before starting any scheduler workers.
+     *  @details No numerical callback or event decision occurs here. The original
+     *  root is retained, and only the admitted leaves are pending numerical work.
+     *  The legacy hybrid local result stores full successor work until canonical
+     *  ownership migration. Admission creates no reach/intermediate/final output.
+     */
+    std::deque<HybridEvolutionCheckpointId> admit_initial() {
+        // progress() may be observed externally even before workers start.
+        std::lock_guard<std::mutex> lock(schedule_mutex);
+        const auto root = history.root().value();
+        if (initial_subdivision_depth != 0u &&
+            !history.object(root).entries.front().work.enclosure.previous_events().empty())
+            throw std::invalid_argument("Initial subdivision cannot partition an enclosure with prior events");
+        std::deque<HybridEvolutionCheckpointId> admitted;
+        std::vector<std::pair<HybridEvolutionCheckpointId, SizeType>> pending{{{root, 0u}, initial_subdivision_depth}};
+        while (!pending.empty()) {
+            const auto [id, remaining] = pending.back();
+            pending.pop_back();
+            if (remaining != 0u) {
+                const auto& source = history.object(id.trajectory).entries.at(id.entry).work.enclosure;
+                auto pieces = EvolutionDetail::initial_subdivision_pieces(source,
+                    [](const HybridEnclosure& enclosure) -> const Enclosure& { return enclosure.continuous_set(); });
+                if (pieces) {
+                    HybridEvolutionStepResult local;
+                    if (pieces->empty())
+                        local.stop_reason = HybridEvolutionStopReason::EMPTY;
+                    progress_tracker.remove_pending(source);
+                    std::vector<HybridEvolutionCheckpointId> next;
+                    for (auto& piece: *pieces) {
+                        HybridEvolutionWorkItem work{std::move(piece), HybridEvolutionPhase::PROCESS_STARTING_EVENTS};
+                        local.successors.push_back({work, HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION,
+                                                    std::nullopt, std::nullopt, std::nullopt});
+                        HybridEvolutionTrajectory child;
+                        child.entries.push_back({std::move(work), std::nullopt, std::nullopt});
+                        HybridEvolutionTrajectoryMetadata metadata;
+                        metadata.origin = HybridEvolutionEntryOrigin{id.entry, next.size()};
+                        metadata.pending_entries = 1u;
+                        const auto node = history.add_child(id.trajectory, std::move(child), std::move(metadata));
+                        next.push_back({node, 0u});
+                        progress_tracker.add_pending(history.object(node).entries.front().work.enclosure);
+                    }
+                    history.object(id.trajectory).entries.at(id.entry).result.emplace(std::move(local));
+                    auto& metadata = history.metadata(id.trajectory);
+                    metadata.pending_entries = 0u;
+                    metadata.complete = true;
+                    metadata.whole_trajectory = false;
+                    for (auto it = next.rbegin(); it != next.rend(); ++it)
+                        pending.emplace_back(*it, remaining - 1u);
+                    continue;
+                }
+            }
+            admitted.push_back(id);
+        }
+        return admitted;
     }
 
     /** @brief Classify successors using explicit provenance and whole-source evidence. */
@@ -877,10 +935,10 @@ class TreeHybridEvolutionBackend::Impl {
     Void run_scheduled(const StepFunction& advance) {
         struct Token {};
         using Workload = DynamicWorkload<Token>;
-        const auto root = history.root().value();
-        std::deque<HybridEvolutionCheckpointId> ready{
-            {root, 0u}
-        };
+        auto ready = admit_initial();
+        if (ready.empty())
+            return;
+        const auto initial_ready_count = ready.size();
         std::deque<HybridEvolutionCheckpointId> waiting;
         std::size_t in_flight = 0u;
         std::vector<std::pair<HybridEvolutionCheckpointId, std::size_t>> deferrals;
@@ -949,6 +1007,9 @@ class TreeHybridEvolutionBackend::Impl {
                 // DynamicWorkload runs this call directly at concurrency zero
                 // or distributes it among available workers otherwise.
                 HybridEvolutionStepResult result = advance(*work, snapshot);
+                for (const auto& successor: result.successors)
+                    if (successor.kind == HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION)
+                        throw std::logic_error("Initial subdivision is not allowed in a propagation callback");
 
                 std::lock_guard<std::mutex> lock(schedule_mutex);
                 const auto enqueue = [&](HybridEvolutionCheckpointId next) {
@@ -1080,7 +1141,9 @@ class TreeHybridEvolutionBackend::Impl {
                     }
                 }
             });
-        workload.append(Token{}).process();
+        for (std::size_t i = 0u; i != initial_ready_count; ++i)
+            workload.append(Token{});
+        workload.process();
     }
 
     // The completed tree is projected by HybridContinuousEvolutionRun.
@@ -1101,6 +1164,12 @@ Void TreeHybridEvolutionBackend::set_semantics(Semantics semantics) {
         throw std::logic_error("Cannot change recombination semantics after the run starts");
     _impl->semantics = semantics;
     _impl->orbit_semantics = semantics;
+}
+
+Void TreeHybridEvolutionBackend::set_initial_subdivision_depth(SizeType depth) {
+    if (_impl->started)
+        throw std::logic_error("Cannot change initial admission after the run starts");
+    _impl->initial_subdivision_depth = depth;
 }
 
 Void TreeHybridEvolutionBackend::set_time_horizon(const Real& final_time) {

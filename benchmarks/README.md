@@ -665,7 +665,10 @@ mode:
   the selected modes.
 - `--symbolic-remainder N`: use SymbolicRemainderPolicy(N) for positive N,
   or retain the default interval policy for N=0. The carried native
-  continuation is retained intact in either case.
+  continuation is retained intact in either case. Positive capacity requires a native
+  symbolic continuation certificate at every accepted step, in addition
+  to QR; an absent certificate fails the run rather than silently falling
+  back to ordinary interval propagation.
 - `--spatial-order N`, `--temporal-order N`: fix both bounds of the
   respective order (default 5, accepted range 5-16).
 - `--step-maximum-error E`, `--qr-tolerance E`: independent finite

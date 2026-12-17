@@ -107,7 +107,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
         }));
     count("samples", "Measured runs (default: 1)", options.samples, false);
     count("symbolic-remainder", "Symbolic remainder capacity (0: default interval policy)", options.symbolic_remainder, true);
-    auto order = [&](const String& name, const String& description, unsigned& setting) {
+    auto add_order_option = [&](const String& name, const String& description, unsigned& setting) {
         parsers.append(make_valued_argument_parser("", name, description,
             [&setting](const String& value) -> VoidFunction {
                 const auto n = Bench::parse_unsigned<unsigned>(value);
@@ -115,8 +115,8 @@ List<ArgumentParser> argument_parsers(Options& options) {
                 return [&setting, n] { setting = n; };
             }));
     };
-    order("spatial-order", "Fixed spatial order (default: 5; range: 5-16)", options.spatial_order);
-    order("temporal-order", "Fixed temporal order (default: 5; range: 5-16)", options.temporal_order);
+    add_order_option("spatial-order", "Fixed spatial order (default: 5; range: 5-16)", options.spatial_order);
+    add_order_option("temporal-order", "Fixed temporal order (default: 5; range: 5-16)", options.temporal_order);
     auto positive = [&](const String& name, const String& description, double& setting) {
         parsers.append(make_valued_argument_parser("", name, description,
             [&setting](const String& value) -> VoidFunction {
@@ -328,7 +328,8 @@ void evaluate_comparison_domains(const ComparisonGroup& group, bool parallel_pat
 void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
                          const GradedTaylorSeriesIntegrator& integrator,
                          const StepSizeType& start, const StepSizeType& duration,
-                         const StateAxes& axes, bool parallel_patches, bool retain_plot, bool progress, ModelWork& work) {
+                         const StateAxes& axes, bool parallel_patches, bool retain_plot, bool progress,
+                         bool require_symbolic, ModelWork& work) {
     const auto master = group.model.parameter_domain();
     const StepSizeType stop = start + duration;
     const StepSizeType configured_step(0.02);
@@ -372,6 +373,8 @@ void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivaria
             !step.has_reach_models() || !step.reach_time_index() ||
             !step.has_affine_continuation())
             throw std::runtime_error("Invalid or missing native QR continuation certificate");
+        if (require_symbolic && step.symbolic_continuation() == nullptr)
+            throw std::runtime_error("Requested symbolic remainder but native step has no symbolic continuation");
         if (step.evolve_model().domain() != master)
             throw std::runtime_error("Native endpoint changed the original parameter domain");
         const SizeType time_index = *step.reach_time_index();
@@ -478,7 +481,8 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                     // avoid sharing any mutable solver state across workers.
                     const GradedTaylorSeriesIntegrator local(integrator);
                     compare_arch_window(groups[i], field, local, time, h, axes,
-                                        shared && options.parallel_patches, options.plot, i == 0u, work[i]);
+                                        shared && options.parallel_patches, options.plot, i == 0u,
+                                        options.symbolic_remainder != 0u, work[i]);
                 } catch (...) {
                     errors[i] = std::current_exception();
                 }

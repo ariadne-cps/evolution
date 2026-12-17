@@ -112,6 +112,35 @@ std::vector<std::string> descriptions(const ListSet<HybridEnclosure>& sets) {
     return result;
 }
 
+/** @brief Recombine only after the second physical event in location-batch fixtures.
+ *  @details The first permissive self-loop creates independent producers.
+ *  Their pending resets are deliberately not eligible for recombination:
+ *  otherwise an unbounded waiting-frontier policy could merge them before
+ *  either producer executes, defeating the barrier or progress scenario.
+ *  Delegate the actual grouping of subsequent event alternatives to the
+ *  production all-compatible policy, including disjoint absolute times.
+ */
+class AfterSecondEventRecombinationPolicy final : public HybridRecombinationGroupingPolicy {
+    AllCompatibleRecombinationPolicy _grouping;
+
+  public:
+    AfterSecondEventRecombinationPolicy* clone() const override {
+        return new AfterSecondEventRecombinationPolicy(*this);
+    }
+    std::vector<std::vector<CheckpointId>> select(
+        const HybridEvolutionTree& tree, const std::vector<CheckpointId>& pending) const override {
+        std::vector<CheckpointId> eligible;
+        for (const auto checkpoint: pending) {
+            const auto& work = tree.object(checkpoint.trajectory).entries.at(checkpoint.entry).work;
+            if (work.enclosure.previous_events().size() >= 2u)
+                eligible.push_back(checkpoint);
+        }
+        return _grouping.select(tree, eligible);
+    }
+    bool enables_recombination() const override { return true; }
+    bool requires_time_overlap() const override { return false; }
+};
+
 /** @brief Sound no-change numerical strategy, used to verify injected recombiners.
  *  @details One output per input is valid but cannot reduce the number of
  *  trajectories; the backend should preserve the original pending children.
@@ -1158,9 +1187,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     void test_location_batch_merges_different_parents_after_all_producers_finish() {
         ConcurrencyScope concurrency;
         const auto initial = seed();
+        const DiscreteEvent alternative("alternative");
         const DiscreteLocation target(2);
         const DiscreteEvent jump("jump");
-        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AllCompatibleRecombinationPolicy{});
+        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AfterSecondEventRecombinationPolicy{});
         backend.set_semantics(Semantics::UPPER);
         unsigned producers_finished = 0u, target_executions = 0u;
         std::vector<int> source_order;
@@ -1174,8 +1204,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 source_order.push_back(label(item));
                 switch (label(item)) {
                     case 0:
-                        result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
-                        result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                        result.transition_to(jumped(initial, initial.location(), alternative, 1), alternative, EventKind::PERMISSIVE);
+                        result.transition_to(jumped(initial, initial.location(), alternative, 2), alternative, EventKind::PERMISSIVE);
                         break;
                     case 1:
                         result.transition_to(jumped(item.enclosure, target, jump, 10), jump, EventKind::URGENT);
@@ -1212,10 +1242,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     void test_location_early_replacements_stay_held_and_absorb_later_arrivals() {
         ConcurrencyScope concurrency;
         const auto initial = seed();
+        const DiscreteEvent alternative("alternative");
         const DiscreteLocation target(2);
         const DiscreteEvent jump("jump");
         TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{},
-                                           AllCompatibleRecombinationPolicy{}, AfterEachStepRecombinationTriggerPolicy{});
+                                           AfterSecondEventRecombinationPolicy{}, AfterEachStepRecombinationTriggerPolicy{});
         backend.set_semantics(Semantics::UPPER);
         unsigned finished = 0u, executions = 0u;
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
@@ -1226,7 +1257,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 result.record_final(item.enclosure);
             } else if (label(item) == 0) {
                 for (int index = 1; index <= 3; ++index)
-                    result.transition_to(marked(initial, index), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                    result.transition_to(jumped(initial, initial.location(), alternative, index), alternative, EventKind::PERMISSIVE);
             } else if (label(item) == 3) {
                 result.continue_with(marked(item.enclosure, 4));
             } else {
@@ -1242,21 +1273,22 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     void test_location_batches_keep_destinations_separate_and_reenter_later() {
         ConcurrencyScope concurrency;
         const auto initial = seed();
+        const DiscreteEvent alternative("alternative");
         const DiscreteLocation second(2), third(3);
         const DiscreteEvent to_second("to-second"), to_third("to-third"), again("again");
-        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AllCompatibleRecombinationPolicy{});
+        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AfterSecondEventRecombinationPolicy{});
         backend.set_semantics(Semantics::UPPER);
         unsigned source_finished = 0u;
         std::vector<DiscreteLocation> batches;
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             HybridEvolutionStepResult result;
-            if (!item.enclosure.previous_events().empty()) {
+            if (item.enclosure.previous_events().size() >= 2u) {
                 ARIADNE_TESTING_EXPECT_EQUAL(source_finished, 2u);
                 batches.push_back(item.enclosure.location());
                 result.record_final(item.enclosure);
             } else if (label(item) == 0) {
-                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
-                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(jumped(initial, initial.location(), alternative, 1), alternative, EventKind::PERMISSIVE);
+                result.transition_to(jumped(initial, initial.location(), alternative, 2), alternative, EventKind::PERMISSIVE);
             } else {
                 const auto time_label = label(item) * 10;
                 result.transition_to(jumped(item.enclosure, second, to_second, time_label), to_second, EventKind::PERMISSIVE);
@@ -1275,6 +1307,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             return;
         ParallelConcurrencyScope concurrency;
         const auto initial = seed();
+        const DiscreteEvent alternative("alternative");
         const DiscreteLocation target(2);
         const DiscreteEvent jump("jump");
         std::mutex gate_mutex;
@@ -1282,7 +1315,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         unsigned running = 0u;
         std::atomic<unsigned> finished{0u}, dispatched{0u};
         std::atomic<bool> premature{false};
-        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AllCompatibleRecombinationPolicy{});
+        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AfterSecondEventRecombinationPolicy{});
         backend.set_semantics(Semantics::UPPER);
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             HybridEvolutionStepResult result;
@@ -1292,8 +1325,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 ++dispatched;
                 result.record_final(item.enclosure);
             } else if (label(item) == 0) {
-                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
-                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(jumped(initial, initial.location(), alternative, 1), alternative, EventKind::PERMISSIVE);
+                result.transition_to(jumped(initial, initial.location(), alternative, 2), alternative, EventKind::PERMISSIVE);
             } else {
                 std::unique_lock<std::mutex> lock(gate_mutex);
                 ++running;
@@ -1367,9 +1400,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     void test_progress_recombines_waiting_time_without_inventing_evolution() {
         ConcurrencyScope concurrency;
         const auto initial = seed();
+        const DiscreteEvent alternative("alternative");
         const DiscreteLocation target(2);
         const DiscreteEvent jump("jump");
-        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AllCompatibleRecombinationPolicy{});
+        TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AfterSecondEventRecombinationPolicy{});
         backend.set_time_horizon(Real(10));
         backend.set_semantics(Semantics::UPPER);
         bool branched = false;
@@ -1395,8 +1429,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 result.continue_with(marked(initial, 2));
             } else if (!branched) {
                 branched = true;
-                result.transition_to(item.enclosure, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
-                result.transition_to(item.enclosure, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(jumped(item.enclosure, initial.location(), alternative, label(item)), alternative, EventKind::PERMISSIVE);
+                result.transition_to(jumped(item.enclosure, initial.location(), alternative, label(item)), alternative, EventKind::PERMISSIVE);
             } else {
                 // One pending set is still in the source; the earlier reset
                 // image already waits in the target and must remain counted.
@@ -2293,6 +2327,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
 
     void test_transition_alternatives_preserve_linear_whole_source_continuations() {
         auto initial = seed();
+        const DiscreteEvent alternative("alternative"), jump("jump");
         TreeHybridEvolutionBackend backend(initial);
         const auto root = backend.tree().root().value();
         std::vector<int> execution_order;
@@ -2302,12 +2337,12 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             execution_order.push_back(marker);
             HybridEvolutionStepResult result;
             if (marker == 0) {
-                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
-                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(jumped(initial, initial.location(), alternative, 1), alternative, EventKind::PERMISSIVE);
+                result.transition_to(jumped(initial, initial.location(), alternative, 2), alternative, EventKind::PERMISSIVE);
             } else if (marker == 1 && ++visits_to_first_piece == 1) {
                 result.continue_with(item.enclosure, HybridEvolutionSuccessorKind::RECONDITIONING);
             } else if (marker == 2) {
-                result.transition_to(marked(initial, 100), DiscreteEvent("jump"), EventKind::URGENT, std::nullopt, HybridEvolutionTransitionResolution::FULL_SOURCE);
+                result.transition_to(jumped(item.enclosure, initial.location(), jump, 100), jump, EventKind::URGENT, std::nullopt, HybridEvolutionTransitionResolution::FULL_SOURCE);
             } else if (marker == 100) {
                 ARIADNE_TESTING_EXPECT_EQUAL(visits_to_first_piece, 2);
                 ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);

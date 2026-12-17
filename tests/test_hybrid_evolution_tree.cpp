@@ -164,15 +164,18 @@ class SingleCompatibleFrontierPolicy final : public HybridRecombinationGroupingP
     AllCompatibleRecombinationPolicy _compatible;
     bool _require_evolved_checkpoint;
     bool _require_reset_checkpoint;
+    bool _require_native_history;
     mutable bool _selected = false;
 
   public:
     explicit SingleCompatibleFrontierPolicy(std::shared_ptr<FrontierIntegrationAudit> audit,
                                         bool require_evolved_checkpoint = false,
-                                        bool require_reset_checkpoint = false)
+                                        bool require_reset_checkpoint = false,
+                                        bool require_native_history = false)
         : _audit(std::move(audit)),
           _require_evolved_checkpoint(require_evolved_checkpoint),
-          _require_reset_checkpoint(require_reset_checkpoint) {}
+          _require_reset_checkpoint(require_reset_checkpoint),
+          _require_native_history(require_native_history) {}
 
     SingleCompatibleFrontierPolicy* clone() const override {
         return new SingleCompatibleFrontierPolicy(*this);
@@ -187,8 +190,13 @@ class SingleCompatibleFrontierPolicy final : public HybridRecombinationGroupingP
         for (const auto checkpoint: pending) {
             const auto& work = tree.object(checkpoint.trajectory).entries.at(checkpoint.entry).work;
             const double time_lower = work.enclosure.time_range().lower_bound().raw().get_d();
+            // An entry after a reset can be only the zero-time transition
+            // from starting-event processing to continuous processing.
+            // For a native-history restart audit, wait for real accepted
+            // carried integration state on both independently evolved sources.
             if ((!_require_evolved_checkpoint || (checkpoint.entry > 0u && time_lower > 0.0)) &&
-                (!_require_reset_checkpoint || !work.enclosure.previous_events().empty()))
+                (!_require_reset_checkpoint || !work.enclosure.previous_events().empty()) &&
+                (!_require_native_history || (work.previous_carried_step && work.controller)))
                 eligible.push_back(checkpoint);
         }
         const auto groups = _compatible.select(tree, eligible);
@@ -789,7 +797,9 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             ExactBoxType({{0, 0}, {-1, 1}})));
 
         auto audit = std::make_shared<FrontierIntegrationAudit>();
-        const SingleCompatibleFrontierPolicy grouping(audit, true, true);
+        // A structural post-reset continuation is not enough: only merge
+        // checkpoints that actually carry accepted native integration history.
+        const SingleCompatibleFrontierPolicy grouping(audit, true, true, true);
         evolver.set_evolution_backend_factory(
             AuditedFrontierBackendFactory(LocationFrontierAdmissionPolicy{}, grouping, {}, audit));
         // Recombination is an outer operation and is unavailable for LOWER.

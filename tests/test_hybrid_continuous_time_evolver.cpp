@@ -337,13 +337,23 @@ Void TestHybridEvolver::test_default_timing_and_policies() {
     evolver.configuration().set_maximum_enclosure_radius(0.2);
     auto upper = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::UPPER);
     ARIADNE_TESTING_PROVE(upper.semantics() == Semantics::UPPER);
-    ARIADNE_TESTING_EXPECT_EQUAL(upper.final().size(), 2u);
+    // A wide UPPER source is propagated as one enclosure, even when
+    // the configured LOWER size limit is smaller than its radius.
+    ARIADNE_TESTING_REQUIRE(upper.final().size() == 1u);
+    const ExactBoxType translated({{-0.125_x, 0.375_x}, {-ExactDouble(0.01), ExactDouble(0.01)}});
+    ARIADNE_TESTING_PROVE(definitely(subset(translated, cast_exact_box(upper.final()[0u].state_bounding_box()))));
+    expect_final(upper, ExactBoxType({
+                            {-ExactDouble(0.126), ExactDouble(0.376)},
+                            {-ExactDouble(0.02), ExactDouble(0.02)}
+    }),
+                 0.125, 0u);
     auto lower = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::LOWER);
     ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
     ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
-    auto unsplit = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::UPPER);
-    ARIADNE_TESTING_EXPECT_EQUAL(unsplit.final().size(), 1u);
     evolver.configuration().set_maximum_enclosure_radius(1.0);
+    const auto relaxed_upper = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::UPPER);
+    ARIADNE_TESTING_REQUIRE(relaxed_upper.final().size() == 1u);
+    ARIADNE_TESTING_EXPECT_EQUAL(relaxed_upper.final()[0u].state_bounding_box(), upper.final()[0u].state_bounding_box());
     auto lower_flow = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::LOWER);
     expect_final(lower_flow, ExactBoxType({
                                  {-ExactDouble(0.126), ExactDouble(0.376)},

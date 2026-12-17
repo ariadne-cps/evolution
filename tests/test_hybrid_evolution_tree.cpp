@@ -35,6 +35,7 @@
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_evolution_tree.hpp"
@@ -51,6 +52,13 @@
 
 using namespace Ariadne;
 using Testing::StackFactory;
+
+static_assert(std::is_same_v<decltype(HybridEvolutionStepResult::successors),
+                             std::vector<HybridEvolutionSuccessor>>);
+static_assert(std::is_same_v<decltype(HybridEvolutionCommittedResult::successors),
+                             std::vector<HybridEvolutionCommittedSuccessor>>);
+static_assert(std::is_same_v<decltype(HybridEvolutionCommittedSuccessor::checkpoint),
+                             HybridEvolutionCheckpointId>);
 
 namespace {
 
@@ -376,20 +384,22 @@ class AuditedFrontierBackend final : public HybridEvolutionBackendInterface {
                             if (!entry.result)
                                 continue;
                             for (const auto& successor: entry.result->successors) {
+                                const auto& destination = tree.object(successor.checkpoint.trajectory)
+                                                              .entries.at(successor.checkpoint.entry).work;
                                 if (successor.kind != HybridEvolutionSuccessorKind::CONTINUATION ||
-                                    !successor.work.controller || !successor.work.previous_carried_step)
+                                    !destination.controller || !destination.previous_carried_step)
                                     continue;
                                 ++_audit->post_merge_native_continuations;
-                                const auto summary = successor.work.controller->last_attempt_summary();
+                                const auto summary = destination.controller->last_attempt_summary();
                                 _audit->fresh_post_merge_history = _audit->fresh_post_merge_history &&
                                                                    summary.accepted &&
-                                                                   successor.work.previous_carried_step->has_evolve_model() &&
-                                                                   successor.work.previous_carried_step->evolve_model().domain() ==
-                                                                       successor.work.enclosure.parameter_domain() &&
+                                                                   destination.previous_carried_step->has_evolve_model() &&
+                                                                   destination.previous_carried_step->evolve_model().domain() ==
+                                                                       destination.enclosure.parameter_domain() &&
                                                                    std::find(retired_controllers.begin(), retired_controllers.end(),
-                                                                             successor.work.controller.get()) == retired_controllers.end() &&
+                                                                             destination.controller.get()) == retired_controllers.end() &&
                                                                    std::find(retired_steps.begin(), retired_steps.end(),
-                                                                             successor.work.previous_carried_step.get()) == retired_steps.end();
+                                                                             destination.previous_carried_step.get()) == retired_steps.end();
                             }
                         }
                     }
@@ -502,7 +512,27 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(edge.successor_ordinal.has_value());
                 const auto& source = retained->history->object(edge.source.native.trajectory)
                                          .entries.at(edge.source.native.entry).result.value();
-                switch (source.successors.at(*edge.successor_ordinal).kind) {
+                const auto& successor = source.successors.at(*edge.successor_ordinal);
+                ARIADNE_TESTING_PROVE(successor.checkpoint == edge.target.native);
+                const auto& destination = retained->history->object(successor.checkpoint.trajectory)
+                                              .entries.at(successor.checkpoint.entry);
+                const auto observed = view->observation(edge.target);
+                ARIADNE_TESTING_PROVE(observed.state.get<HybridEnclosure>().get() == &destination.work.enclosure);
+                ARIADNE_TESTING_PROVE(observed.clock.get<ValidatedScalarMultivariateFunctionPatch>().get() ==
+                                      &destination.work.enclosure.time_function());
+                if (successor.checkpoint.trajectory == edge.source.native.trajectory) {
+                    ARIADNE_TESTING_REQUIRE(destination.origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->entry, edge.source.native.entry);
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->successor, *edge.successor_ordinal);
+                } else {
+                    ARIADNE_TESTING_PROVE(retained->history->parent(successor.checkpoint.trajectory) ==
+                                          edge.source.native.trajectory);
+                    const auto& origin = retained->history->metadata(successor.checkpoint.trajectory).origin;
+                    ARIADNE_TESTING_REQUIRE(origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(origin->entry, edge.source.native.entry);
+                    ARIADNE_TESTING_EXPECT_EQUAL(origin->successor, *edge.successor_ordinal);
+                }
+                switch (successor.kind) {
                     case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION:
                         ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::INITIAL_SUBDIVISION); break;
                     case HybridEvolutionSuccessorKind::CONTINUATION:
@@ -656,6 +686,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                         const auto& target = tree.object(edge.target.native.trajectory).entries.at(edge.target.native.entry);
                         ARIADNE_TESTING_REQUIRE(source.result.has_value());
                         ARIADNE_TESTING_PROVE(source.result->contributions.empty());
+                        ARIADNE_TESTING_REQUIRE(edge.successor_ordinal.has_value());
+                        const auto& successor = source.result->successors.at(*edge.successor_ordinal);
+                        ARIADNE_TESTING_PROVE(successor.checkpoint == edge.target.native);
+                        ARIADNE_TESTING_PROVE(!successor.event && !successor.event_kind && !successor.crossing);
                         ARIADNE_TESTING_EXPECT_EQUAL(source.result->continuous_evolution_time, 0.0);
                         ARIADNE_TESTING_PROVE(target.work.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS);
                         ARIADNE_TESTING_EXPECT_EQUAL(target.work.enclosure.time_range().lower_bound().raw().get_d(), 0.0);
@@ -1830,6 +1864,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(origin.entry, index);
             const auto& source = tree.object(root).entries.at(origin.entry).result.value().successors.at(origin.successor);
             ARIADNE_TESTING_PROVE(source.event == event);
+            ARIADNE_TESTING_PROVE(source.checkpoint == (HybridEvolutionCheckpointId{children[index], 0u}));
         }
         auto orbit = backend.release_orbit();
         ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 2u);

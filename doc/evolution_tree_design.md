@@ -2043,3 +2043,31 @@ jump index. Regressions verify native and public identities, pointer aliases,
 flow duration, reset clock semantics, event identity, reverse origins, and
 held input data without changing analytical expectations or terminal rules.
 Only the validated continuous hybrid scheduler remains to migrate.
+
+## Canonical successor ownership for validated continuous hybrid evolution
+
+Separate the transient HybridEvolutionStepResult from the retained
+HybridEvolutionCommittedResult. A committed successor holds its stable
+checkpoint ID and outgoing operation evidence (kind, event, event kind,
+crossing summary and transition resolution), but not a second work item.
+Move the generated enclosure, proposal history, carried integration step
+and controller into the canonical destination entry. Keep the transient
+callback and admission interfaces intact: progress accounting and admission
+inspect the intact numerical result before its work is transferred. The
+scheduler still serializes publication, and queues the new checkpoints only
+after their producer result and all destinations have been installed.
+Preserve contribution order, local stopping reason, global step counting,
+whole-source continuation, parent/location admission and recombination
+barriers. Initial admission directly creates committed edges without a
+transient duplicate. Recombination provenance continues to refer to retired
+canonical entries; the source edge is not rewritten to the replacement.
+The worker-local copy taken under the scheduler mutex remains necessary
+because appending to a trajectory can invalidate references while workers
+are outside the lock. This migration removes retained duplicate successor
+payloads, not that safety snapshot or explicit Orbit contributions.
+Regression checks resolve controller history through canonical destinations
+and validate native IDs, public observations, reverse origins, and initial
+admission edges while preserving the original numerical assertions.
+All eight production genealogy families now distinguish transient numerical
+work from committed successor references. The hybrid scheduler retains its
+specialized publication logic because of admission and recombination.

@@ -104,7 +104,7 @@ double largest_output_radius(const EnclosureRecombinationResult& result) {
 }
 
 // Follow replacement provenance to retain the original successor meaning.
-const HybridEvolutionSuccessor* seed_successor(const HybridEvolutionTree& tree,
+const HybridEvolutionCommittedSuccessor* seed_successor(const HybridEvolutionTree& tree,
                                                HybridEvolutionCheckpointId checkpoint) {
     while (!tree.metadata(checkpoint.trajectory).recombined_checkpoints.empty())
         checkpoint = tree.metadata(checkpoint.trajectory).recombined_checkpoints.front();
@@ -630,8 +630,8 @@ class TreeHybridEvolutionBackend::Impl {
     /** @brief Partition initial admission before starting any scheduler workers.
      *  @details No numerical callback or event decision occurs here. The original
      *  root is retained, and only the admitted leaves are pending numerical work.
-     *  The legacy hybrid local result stores full successor work until canonical
-     *  ownership migration. Admission creates no reach/intermediate/final output.
+     *  Admission creates only canonical destination checkpoints and ordered
+     *  successor edges, without reach/intermediate/final output.
      */
     std::deque<HybridEvolutionCheckpointId> admit_initial() {
         // progress() may be observed externally even before workers start.
@@ -650,15 +650,14 @@ class TreeHybridEvolutionBackend::Impl {
                 auto pieces = EvolutionDetail::initial_subdivision_pieces(source,
                     [](const HybridEnclosure& enclosure) -> const Enclosure& { return enclosure.continuous_set(); });
                 if (pieces) {
-                    HybridEvolutionStepResult local;
+                    HybridEvolutionCommittedResult local;
+                    local.successors.reserve(pieces->size());
                     if (pieces->empty())
                         local.stop_reason = HybridEvolutionStopReason::EMPTY;
                     progress_tracker.remove_pending(source);
                     std::vector<HybridEvolutionCheckpointId> next;
                     for (auto& piece: *pieces) {
                         HybridEvolutionWorkItem work{std::move(piece), HybridEvolutionPhase::PROCESS_STARTING_EVENTS};
-                        local.successors.push_back({work, HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION,
-                                                    std::nullopt, std::nullopt, std::nullopt});
                         HybridEvolutionTrajectory child;
                         child.entries.push_back({std::move(work), std::nullopt, std::nullopt});
                         HybridEvolutionTrajectoryMetadata metadata;
@@ -666,6 +665,8 @@ class TreeHybridEvolutionBackend::Impl {
                         metadata.pending_entries = 1u;
                         const auto node = history.add_child(id.trajectory, std::move(child), std::move(metadata));
                         next.push_back({node, 0u});
+                        local.successors.push_back({next.back(), HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION,
+                                                    std::nullopt, std::nullopt, std::nullopt});
                         progress_tracker.add_pending(history.object(node).entries.front().work.enclosure);
                     }
                     history.object(id.trajectory).entries.at(id.entry).result.emplace(std::move(local));
@@ -1039,47 +1040,61 @@ class TreeHybridEvolutionBackend::Impl {
                 progress_tracker.publish(*work, result);
                 --in_flight;
                 {
-                    const auto publish_successor = [&](HybridEvolutionCheckpointId next,
-                                                       const HybridEvolutionSuccessor& successor) {
-                        if (admission->admit_successor(*work, successor, next.trajectory != checkpoint.trajectory))
-                            enqueue(next);
-                        else
-                            waiting.push_back(next);
-                    };
+                    HybridEvolutionCommittedResult committed{
+                        std::move(result.contributions), {}, result.stop_reason, result.continuous_evolution_time};
+                    committed.successors.reserve(result.successors.size());
+                    std::vector<std::pair<HybridEvolutionCheckpointId, bool>> published;
+                    published.reserve(result.successors.size());
                     for (std::size_t ordinal = 0; ordinal != result.successors.size(); ++ordinal) {
-                        const auto& successor = result.successors[ordinal];
+                        auto& successor = result.successors[ordinal];
                         const HybridEvolutionEntryOrigin origin{checkpoint.entry, ordinal};
-                        if (derives_trajectory(
-                                         successor, result.successors.size(),
-                                         history.metadata(checkpoint.trajectory).whole_trajectory)) {
-                            HybridEvolutionTrajectory child;
-                            child.entries.push_back({successor.work, std::nullopt, std::nullopt});
-                            HybridEvolutionTrajectoryMetadata metadata;
-                            metadata.origin = origin;
-                            metadata.pending_entries = 1u;
-                            metadata.recombination_time_barrier =
-                                history.metadata(checkpoint.trajectory).recombination_time_barrier;
-                            const auto created = history.add_child(checkpoint.trajectory,
-                                                                   std::move(child), std::move(metadata));
-                            publish_successor({created, 0u}, successor);
-                            if (successor.kind == HybridEvolutionSuccessorKind::TRANSITION &&
-                                successor.event_kind != EventKind::PERMISSIVE)
-                                history.metadata(checkpoint.trajectory).whole_trajectory = false;
-                        } else {
+                        const bool derived = derives_trajectory(
+                            successor, result.successors.size(), history.metadata(checkpoint.trajectory).whole_trajectory);
+                        // Admission and progress accounting inspect intact transient
+                        // work. Transfer that work only after the decision.
+                        const bool immediately_ready = admission->admit_successor(*work, successor, derived);
+                        const auto next = [&]() -> HybridEvolutionCheckpointId {
+                            if (derived) {
+                                HybridEvolutionTrajectory child;
+                                child.entries.push_back({std::move(successor.work), std::nullopt, std::nullopt});
+                                HybridEvolutionTrajectoryMetadata metadata;
+                                metadata.origin = origin;
+                                metadata.pending_entries = 1u;
+                                metadata.recombination_time_barrier =
+                                    history.metadata(checkpoint.trajectory).recombination_time_barrier;
+                                const auto created = history.add_child(checkpoint.trajectory,
+                                                                       std::move(child), std::move(metadata));
+                                if (successor.kind == HybridEvolutionSuccessorKind::TRANSITION &&
+                                    successor.event_kind != EventKind::PERMISSIVE)
+                                    history.metadata(checkpoint.trajectory).whole_trajectory = false;
+                                return {created, 0u};
+                            }
                             auto& entries = history.object(checkpoint.trajectory).entries;
                             const auto index = entries.size();
-                            entries.push_back({successor.work, origin, std::nullopt});
+                            entries.push_back({std::move(successor.work), origin, std::nullopt});
                             ++history.metadata(checkpoint.trajectory).pending_entries;
-                            publish_successor({checkpoint.trajectory, index}, successor);
-                        }
+                            return {checkpoint.trajectory, index};
+                        }();
+                        committed.successors.push_back({
+                            next, successor.kind, std::move(successor.event), std::move(successor.event_kind),
+                            std::move(successor.crossing), successor.resolution});
+                        published.emplace_back(next, immediately_ready);
                     }
-                    history.object(checkpoint.trajectory).entries.at(checkpoint.entry).result.emplace(std::move(result));
+                    history.object(checkpoint.trajectory).entries.at(checkpoint.entry).result.emplace(std::move(committed));
                     auto& metadata = history.metadata(checkpoint.trajectory);
                     if (metadata.pending_entries == 0u)
                         throw std::logic_error("Invalid checkpoint completion count");
                     --metadata.pending_entries;
                     if (metadata.pending_entries == 0u)
                         metadata.complete = true;
+                    // Expose new work only after every destination and the
+                    // producer's committed result are installed under the lock.
+                    for (const auto& [next, immediately_ready]: published) {
+                        if (immediately_ready)
+                            enqueue(next);
+                        else
+                            waiting.push_back(next);
+                    }
                     ++global_steps;
                     bool evaluated = false;
                     if (grouping_policy->enables_recombination() &&

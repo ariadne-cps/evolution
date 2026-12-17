@@ -40,10 +40,36 @@ namespace Ariadne {
 using HybridEvolutionEntryOrigin = EvolutionEntryOrigin;
 /** @brief Hybrid specialization of the shared stable checkpoint identity. */
 using HybridEvolutionCheckpointId = EvolutionCheckpointId;
+/** @brief A committed successor edge, with evidence but no copied numerical work.
+ *  @details The destination checkpoint owns the enclosure and numerical history.
+ *  Its identity remains valid if that checkpoint is retired by recombination.
+ */
+struct HybridEvolutionCommittedSuccessor {
+    HybridEvolutionCheckpointId checkpoint;
+    HybridEvolutionSuccessorKind kind;
+    std::optional<DiscreteEvent> event;
+    std::optional<EventKind> event_kind;
+    std::optional<CrossingSummary> crossing;
+    HybridEvolutionTransitionResolution resolution = HybridEvolutionTransitionResolution::UNRESOLVED;
+};
+
+/** @brief Persisted local outputs and ordered references to installed successors. */
+struct HybridEvolutionCommittedResult {
+    std::vector<HybridEvolutionContribution> contributions;
+    std::vector<HybridEvolutionCommittedSuccessor> successors;
+    HybridEvolutionStopReason stop_reason = HybridEvolutionStopReason::NONE;
+    double continuous_evolution_time = 0.0;
+
+    /** @brief Numerical meaning of an outgoing edge. */
+    GenealogyOperation genealogy_operation(std::size_t ordinal) const {
+        return hybrid_successor_operation(successors.at(ordinal).kind);
+    }
+};
+
 /** @brief Checkpoint and committed result for the hybrid numerical kernel. */
-using HybridEvolutionEntry = EvolutionEntry<HybridEvolutionWorkItem, HybridEvolutionStepResult>;
+using HybridEvolutionEntry = EvolutionEntry<HybridEvolutionWorkItem, HybridEvolutionCommittedResult>;
 /** @brief Hybrid trajectory history with entry-level retirement information. */
-using HybridEvolutionTrajectory = EvolutionTrajectory<HybridEvolutionWorkItem, HybridEvolutionStepResult>;
+using HybridEvolutionTrajectory = EvolutionTrajectory<HybridEvolutionWorkItem, HybridEvolutionCommittedResult>;
 
 /** @brief Hybrid-specific scheduling metadata, extending the common provenance. */
 struct HybridEvolutionTrajectoryMetadata : EvolutionTrajectoryMetadata {
@@ -52,7 +78,7 @@ struct HybridEvolutionTrajectoryMetadata : EvolutionTrajectoryMetadata {
 };
 
 /** @brief Shared genealogy instantiated with hybrid numerical and scheduling types. */
-using HybridEvolutionTree = EvolutionHistory<HybridEvolutionWorkItem, HybridEvolutionStepResult, HybridEvolutionTrajectoryMetadata>;
+using HybridEvolutionTree = EvolutionHistory<HybridEvolutionWorkItem, HybridEvolutionCommittedResult, HybridEvolutionTrajectoryMetadata>;
 
 /** @brief Completed native continuous hybrid history, sharing the backend's tree. */
 struct HybridContinuousEvolutionRun {

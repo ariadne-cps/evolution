@@ -80,6 +80,17 @@ enum class HybridEvolutionSuccessorKind : std::uint8_t {
     RECONDITIONING //!< A new numerical representation without time progress.
 };
 
+/** @brief Classify a successor independently of its transient or committed payload. */
+inline GenealogyOperation hybrid_successor_operation(HybridEvolutionSuccessorKind kind) {
+    switch (kind) {
+        case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
+        case HybridEvolutionSuccessorKind::CONTINUATION: return GenealogyOperation::PROGRESSION;
+        case HybridEvolutionSuccessorKind::TRANSITION: return GenealogyOperation::TRANSITION;
+        case HybridEvolutionSuccessorKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
+        default: return GenealogyOperation::UNKNOWN;
+    }
+}
+
 /** @brief Numerical evidence about the source covered by an urgent transition.
  *  @note A transverse crossing or a sole successor is not by itself a coverage proof.
  */
@@ -115,7 +126,7 @@ enum class HybridEvolutionStopReason : std::uint8_t {
     LOWER_SIZE_LIMIT
 };
 
-/** @brief Complete local result, published by a backend after numerical processing succeeds.
+/** @brief Transient local result, consumed by a backend after numerical processing succeeds.
  *  @details Final contributions and successors may coexist. Exhausting work does
  *  not implicitly add a final set or complete all work of a trajectory.
  */
@@ -128,13 +139,7 @@ struct HybridEvolutionStepResult {
 
     /** @brief Numerical meaning of this particular successor, including mixed alternatives. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const {
-        switch (successors.at(ordinal).kind) {
-            case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
-            case HybridEvolutionSuccessorKind::CONTINUATION: return GenealogyOperation::PROGRESSION;
-            case HybridEvolutionSuccessorKind::TRANSITION: return GenealogyOperation::TRANSITION;
-            case HybridEvolutionSuccessorKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
-            default: return GenealogyOperation::UNKNOWN;
-        }
+        return hybrid_successor_operation(successors.at(ordinal).kind);
     }
 
     /** @brief Record a swept reachable set. */

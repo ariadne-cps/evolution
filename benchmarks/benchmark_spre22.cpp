@@ -211,7 +211,7 @@ struct Options {
     unsigned events = 3u, samples = 1u;
     bool recombine = true, require_safe = false, require_recombination = false;
     std::string csv = "spre22.csv";
-    bool compare_models = false;
+    bool compare_models = false, parallel_patches = true;
     unsigned partition_depth = 2u, bounding_depth = 0u;
     double fixed_step = 1.0 / 16.0;
 };
@@ -260,6 +260,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
             }));
     };
     flag("compare-models", "Compare autonomous and shared-model approaching evolution (default: 0)", options.compare_models);
+    flag("parallel-patches", "Comparison: parallel local evaluations in shared mode (default: 1)", options.parallel_patches);
     flag("recombine", "Enable ARCH proximity recombination (default: 1)", options.recombine);
     flag("require-safe", "Return failure if safety is not certified (default: 0)", options.require_safe);
     flag("require-recombination", "Return failure if no replacement is recorded (default: 0)", options.require_recombination);
@@ -300,7 +301,8 @@ void configure(HybridContinuousTimeEvolver<ValidatedTag>& evolver, bool recombin
 
 // Diagnostic model groups, not production multipatch Enclosures. Each group
 // owns one joint chart and persistent active domains in its original coordinates.
-// Independent groups are executed in parallel; the shared case has one group.
+// Independent groups are executed in parallel; the shared case has one group
+// and may instead parallelize its read-only local evaluations.
 struct ComparisonGroup {
     Enclosure model;
     std::vector<ExactBoxType> domains;
@@ -312,6 +314,7 @@ using StateAxes = std::array<SizeType, 4>;
 struct ModelWork {
     SizeType bounding_calls = 0u, shortened_bounds = 0u, bounding_splits = 0u;
     SizeType flow_calls = 0u, reach_compositions = 0u, endpoint_sections = 0u;
+    SizeType parallel_patch_batches = 0u, parallel_patch_tasks = 0u;
     double bounding_ms = 0.0, integration_ms = 0.0, composition_ms = 0.0, range_ms = 0.0;
     Widths endpoint_width{}, reach_width{};
     double endpoint_error = 0.0;
@@ -392,7 +395,7 @@ UpperBoxType comparison_flow_bounds(const ValidatedVectorMultivariateFunction& f
 
 void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
                         const GradedTaylorSeriesIntegrator& integrator, const StepSizeType& h,
-                        const StateAxes& axes, unsigned bounding_depth, ModelWork& work) {
+                        const StateAxes& axes, unsigned bounding_depth, bool parallel_patches, ModelWork& work) {
     const auto bounding_start = Bench::Clock::now();
     // Native whole-chart composition requires coverage of the entire model
     // argument range, not just a narrower box obtained from a local domain.
@@ -422,15 +425,64 @@ void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariat
 
     const auto reach_view = reach.patches().at(0u);
     const auto endpoint_view = group.model.patches().at(0u);
-    for (const auto& d: group.domains) {
+    const auto evaluate_domain = [&](const ExactBoxType& d, Widths& reach_width,
+                                     Widths& endpoint_width, bool& guard_inactive) {
         const auto tube = reach_view.restricted(product(d, elapsed)).state_range();
         const auto endpoint_range = endpoint_view.restricted(d).state_range();
         // Certify the urgent approaching guard stays inactive throughout
         // the swept tube. Timeout guards are excluded by duration < 120.
         if (!definitely(tube[axes[0]].upper_bound() < -100))
-            work.guard_inactive = false;
-        accumulate_widths(work.reach_width, tube, axes);
-        accumulate_widths(work.endpoint_width, endpoint_range, axes);
+            guard_inactive = false;
+        accumulate_widths(reach_width, tube, axes);
+        accumulate_widths(endpoint_width, endpoint_range, axes);
+    };
+
+    // The shared group's outer execution is serial; only its local range
+    // queries may enter the existing pool. Both backing charts remain
+    // unchanged until all tasks have joined. Each task handles a contiguous
+    // batch of domains, avoiding one scheduling operation per restriction.
+    const SizeType task_count = parallel_patches
+        ? std::min<SizeType>(group.domains.size(), ThreadManager::instance().concurrency())
+        : 1u;
+    if (task_count <= 1u) {
+        for (const auto& d: group.domains)
+            evaluate_domain(d, work.reach_width, work.endpoint_width, work.guard_inactive);
+    } else {
+        struct LocalRanges {
+            Widths reach_width{}, endpoint_width{};
+            bool guard_inactive = true;
+            std::exception_ptr error;
+        };
+        std::vector<LocalRanges> results(task_count);
+        const int rounding_mode = std::fegetround();
+        const auto run_batch = [&](const SizeType& i) {
+            LocalRanges local;
+            try {
+                ScopedRoundingMode rounding(rounding_mode);
+                const SizeType begin = group.domains.size() * i / task_count;
+                const SizeType end = group.domains.size() * (i + 1u) / task_count;
+                for (SizeType j = begin; j < end; ++j)
+                    evaluate_domain(group.domains[j], local.reach_width, local.endpoint_width, local.guard_inactive);
+            } catch (...) {
+                local.error = std::current_exception();
+            }
+            results[i] = std::move(local);
+        };
+        StaticWorkload<SizeType> workload(run_batch);
+        for (SizeType i = 0u; i < task_count; ++i) workload.append(i);
+        ++work.parallel_patch_batches;
+        work.parallel_patch_tasks += task_count;
+        workload.process();
+
+        // Deterministic reduction in domain-batch order. No worker writes
+        // to the common widths or guard flag; any exception rejects the step.
+        for (const auto& local: results) {
+            merge_widths(work.reach_width, local.reach_width);
+            merge_widths(work.endpoint_width, local.endpoint_width);
+            work.guard_inactive = work.guard_inactive && local.guard_inactive;
+        }
+        for (const auto& local: results)
+            if (local.error) std::rethrow_exception(local.error);
     }
     const auto errors = group.model.state_function().errors();
     for (SizeType i = 0u; i < errors.size(); ++i) {
@@ -479,7 +531,8 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                     // The integrator is configured identically for each group;
                     // avoid sharing any mutable solver state across workers.
                     const GradedTaylorSeriesIntegrator local(integrator);
-                    compare_model_step(groups[i], field, local, h, axes, options.bounding_depth, work[i]);
+                    compare_model_step(groups[i], field, local, h, axes, options.bounding_depth,
+                                       shared && options.parallel_patches, work[i]);
                 } catch (...) {
                     errors[i] = std::current_exception();
                 }
@@ -500,6 +553,8 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                 m.work.flow_calls += w.flow_calls;
                 m.work.reach_compositions += w.reach_compositions;
                 m.work.endpoint_sections += w.endpoint_sections;
+                m.work.parallel_patch_batches += w.parallel_patch_batches;
+                m.work.parallel_patch_tasks += w.parallel_patch_tasks;
                 m.work.integration_ms += w.integration_ms;
                 m.work.composition_ms += w.composition_ms;
                 m.work.range_ms += w.range_ms;
@@ -569,8 +624,8 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
     std::ofstream csv(options.csv, std::ios::out | std::ios::trunc);
     if (!csv) throw std::runtime_error("Cannot open SPRE model comparison CSV");
     csv << std::setprecision(17);
-    csv << "sample,mode,duration,fixed_step,partition_depth,bounding_depth,concurrency,completed,accepted_time,accepted_steps,"
-           "domains,models,materializations,bounding_calls,shortened_bounds,bounding_splits,flow_calls,reach_compositions,endpoint_sections,setup_ms,total_ms,"
+    csv << "sample,mode,duration,fixed_step,partition_depth,bounding_depth,concurrency,parallel_patches,completed,accepted_time,accepted_steps,"
+           "domains,models,materializations,bounding_calls,shortened_bounds,bounding_splits,flow_calls,reach_compositions,endpoint_sections,parallel_patch_batches,parallel_patch_tasks,setup_ms,total_ms,"
            "bounding_work_ms,integration_work_ms,composition_work_ms,range_work_ms,max_endpoint_error";
     for (const char* prefix: {"max_endpoint_width", "max_reach_width", "final_width"})
         for (const char* component: {"x", "y", "vx", "vy"})
@@ -594,10 +649,11 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
             const auto write = [&](const char* mode, const ModelComparison& m) {
                 csv << round - cli.warmups() + 1u << ',' << mode << ',' << options.duration << ','
                     << options.fixed_step << ',' << options.partition_depth << ',' << options.bounding_depth << ','
-                    << ThreadManager::instance().concurrency() << ',' << m.completed << ',' << m.accepted_time << ','
+                    << ThreadManager::instance().concurrency() << ',' << options.parallel_patches << ',' << m.completed << ',' << m.accepted_time << ','
                     << m.accepted_steps << ',' << domains.size() << ',' << m.models << ',' << m.materializations << ','
                     << m.work.bounding_calls << ',' << m.work.shortened_bounds << ',' << m.work.bounding_splits << ','
                     << m.work.flow_calls << ',' << m.work.reach_compositions << ',' << m.work.endpoint_sections << ','
+                    << m.work.parallel_patch_batches << ',' << m.work.parallel_patch_tasks << ','
                     << std::llround(m.setup_ms) << ',' << std::llround(m.total_ms) << ','
                     << std::llround(m.work.bounding_ms) << ',' << std::llround(m.work.integration_ms) << ',' << std::llround(m.work.composition_ms) << ','
                     << std::llround(m.work.range_ms) << ',' << m.work.endpoint_error;
@@ -608,7 +664,10 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
                     << " | steps=" << m.accepted_steps << " | bounding calls=" << m.work.bounding_calls
                     << " | shortened bounds=" << m.work.shortened_bounds << " | bounding splits=" << m.work.bounding_splits
                     << " | flow calls=" << m.work.flow_calls
-                    << " | reach compositions=" << m.work.reach_compositions << " | ms=" << std::llround(m.total_ms))
+                    << " | reach compositions=" << m.work.reach_compositions
+                    << " | patch batches=" << m.work.parallel_patch_batches
+                    << " | patch tasks=" << m.work.parallel_patch_tasks
+                    << " | range ms=" << std::llround(m.work.range_ms) << " | ms=" << std::llround(m.total_ms))
                 if (!m.completed) {
                     LOGGING_PRINTLN("SPRE22 model comparison failed: " << m.error)
                 }

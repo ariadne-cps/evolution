@@ -490,3 +490,44 @@ that stage, so failure counts/timings are not directly comparable with older
 incomplete runs. Successful depth-zero steps retain the original ordinary
 SERIES numerical path. This option is diagnostic only and does not change
 the default hybrid SPRE22 run. No measured success or speedup is assumed.
+
+
+#### Parallel local evaluations in the shared model
+
+`--parallel-patches 1` (default) uses the configured ThreadManager to batch
+the shared model's independent local reach/endpoint range evaluations and
+urgent-guard checks. It does not parallelize bounding, integration, reach
+composition or endpoint section construction. Independent autonomous model
+groups retain their previous scheduling. The shared group itself executes on
+the calling thread, so local tasks do not introduce a nested workload.
+Each task handles a contiguous subset of active domains, reads the unchanged
+backing models, restores the requested floating-point rounding environment,
+and writes separate local results. The calling thread joins all tasks,
+reduces widths by maximum and guard certificates by conjunction, and rejects
+the step on any exception or uncertified guard. Concurrency 0 or 1, a singleton
+partition, and `--parallel-patches 0` use the serial local loop.
+
+The comparison CSV records the requested parallel_patches flag and
+parallel_patch_batches/parallel_patch_tasks (zero in autonomous mode).
+For the shared mode range_work_ms is elapsed time of the local range phase,
+including scheduling, joining, reduction and the common error query, not
+summed worker time. Compare this with the serial local loop at identical
+concurrency to measure overhead as well as total elapsed time. The operation
+counts and numerical diagnostics must remain unchanged on successful runs.
+
+```sh
+# From build-release; use only supported concurrency values.
+for c in 1 2 4 8; do
+    ./benchmarks/benchmark_spre22 --compare-models 1 --duration 10 --fixed-step 0.015625 --partition-depth 4 --bounding-depth 4 --parallel-patches 1 --concurrency "$c" --samples 5 --warmups 1 --csv "spre-p16-par-c${c}.csv"
+done
+# Same executable, serial local shared work at the same concurrency:
+./benchmarks/benchmark_spre22 --compare-models 1 --duration 10 --fixed-step 0.015625 --partition-depth 4 --bounding-depth 4 --parallel-patches 0 --concurrency 8 --samples 5 --warmups 1 --csv spre-p16-serial-c8.csv
+```
+
+The previous measured sweep (16 domains, horizon 10, h=0.015625,
+bounding depth 4) reported autonomous/shared median total times in ms:
+13945/1000 at concurrency 1, 7489/996 at 2, 4141/997 at 4, and 3418/1004
+at 8. These are maintainer-supplied pre-change console measurements, not
+measurements of the new parallel local loop. Scheduling overhead may exceed
+the benefit of the inexpensive local evaluations. Compare the CSV numerical
+columns and repeated timings before adopting a production scheduling policy.

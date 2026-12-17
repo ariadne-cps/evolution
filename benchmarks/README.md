@@ -625,10 +625,13 @@ Original ARCH CVDP23 equations, initial box, GradedTaylorSeriesIntegrator,
 fixed spatial and temporal orders 5, step maximum error 1e-7, QR,
 maximum step 0.02 and default interval remainder policy. No further
 splitting during evolution, matching ARCH. The default initial partition
-uses the original radius 0.08 admission rule. An explicit
+uses the original radius 0.08 admission rule specialized to the initial
+identity chart: bisect the longest box coordinate without building
+intermediate Taylor models. An explicit
 `--partition-depth` overrides only that initial partition with cyclic
 bisections of x1,y1,x2,y2,b. Both modes use the same domains. Autonomous
-materializes separate charts; shared retains one chart and evaluates
+constructs separate identity charts directly on the boxes; shared retains
+one chart and evaluates
 local restrictions. Affine continuation is carried intact. The original
 spatial-error setting 2e-6 does not trigger legacy reconditioning on
 the affine path. This diagnostic uses common one-second observation
@@ -643,6 +646,9 @@ not the original ARCH count of component violations per reach set.
 
 Default horizon is 7; start at 1 for diagnostic runs. Omit the depth
 option to reproduce ARCH initial radius admission, or use depth 0 for
-an unsplit initial domain. Optional native plotting uses the original
+an unsplit initial domain. Progress on stderr distinguishes initial box,
+partition, model setup, integration windows and first/every 50th native
+request of the first group (a diagnostic, not aggregate progress).
+A short smoke run may use duration 0.02 and depth 5. Optional native plotting uses the original
 x1/y1 axes and orange colour. Rendering is outside numerical timing;
 retaining maps has overhead. No automatic benchmark execution in CI.

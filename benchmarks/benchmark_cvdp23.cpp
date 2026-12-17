@@ -36,6 +36,7 @@
 #include <exception>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -201,14 +202,18 @@ std::vector<ExactBoxType> comparison_partition(const ExactBoxType& original, con
     return domains;
 }
 
-// Match the initial UPPER admission of ContinuousTimeEvolver, even
-// though ARCH disables subdivisions during the evolution itself.
-void arch_initial_domains(const Enclosure& source, std::vector<ExactBoxType>& domains) {
-    if (!possibly(source.bounding_box().radius() > ExactDouble(0.08))) {
-        domains.push_back(source.parameter_domain());
+// CVDP starts from an unconstrained identity chart. The ARCH radius
+// admission and zeroth-order splitting criterion reduce to the radius
+// and longest coordinate of the initial box (Jacobian = identity).
+// Partition boxes directly, without constructing temporary Taylor maps.
+void arch_initial_domains(const ExactBoxType& domain, std::vector<ExactBoxType>& domains) {
+    if (!possibly(UpperBoxType(domain).radius() > ExactDouble(0.08))) {
+        domains.push_back(domain);
         return;
     }
-    const auto pieces = source.split();
+    const auto pieces = domain.split();
+    if (pieces.first == domain || pieces.second == domain)
+        throw std::runtime_error("CVDP initial box bisection did not reduce the domain");
     arch_initial_domains(pieces.first, domains);
     arch_initial_domains(pieces.second, domains);
 }
@@ -288,7 +293,7 @@ void evaluate_comparison_domains(const ComparisonGroup& group, bool parallel_pat
 void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
                          const GradedTaylorSeriesIntegrator& integrator,
                          const StepSizeType& start, const StepSizeType& duration,
-                         const StateAxes& axes, bool parallel_patches, bool retain_plot, ModelWork& work) {
+                         const StateAxes& axes, bool parallel_patches, bool retain_plot, bool progress, ModelWork& work) {
     const auto master = group.model.parameter_domain();
     const StepSizeType stop = start + duration;
     const StepSizeType configured_step(0.02);
@@ -309,6 +314,9 @@ void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivaria
             : ValidatedIntegrationRequest(field, group.model.state_function(), suggest(maximum_step), time);
         const auto step_start = Bench::Clock::now();
         ++work.native_step_calls;
+        if (progress && (work.native_step_calls == 1u || work.native_step_calls % 50u == 0u))
+            std::cerr << "CVDP23: native request " << work.native_step_calls
+                      << " at t=" << time.get_d() << ", cap=" << maximum_step.get_d() << std::endl;
         auto step = [&]() {
             try {
                 return integrator.step(request);
@@ -377,6 +385,9 @@ void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivaria
                 work.plot_slabs.push_back({reach, group.domains, time_index});
         EvolutionDetail::observe_adaptive_step(group.step_history, configured_step, maximum_step, h);
         time = time + h;
+        if (progress && work.native_step_calls == 1u)
+            std::cerr << "CVDP23: first native step accepted, h=" << h.get_d()
+                      << ", integration ms=" << work.native_step_ms << std::endl;
         group.carried.emplace(std::move(step));
     }
 }
@@ -387,6 +398,8 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                                          const StateAxes& axes, const Options& options, bool shared) {
     ModelComparison m;
     m.models = shared ? 1u : domains.size();
+    const char* mode = shared ? "shared" : "autonomous";
+    std::cerr << "CVDP23 " << mode << ": preparing " << m.models << " initial model(s)" << std::endl;
     const auto start = Bench::Clock::now();
     try {
         std::vector<ComparisonGroup> groups;
@@ -398,17 +411,24 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                 if (d == source.parameter_domain()) {
                     groups.push_back({source, {d}, std::nullopt, std::nullopt});
                 } else {
-                    groups.push_back({restriction(source, d), {d}, std::nullopt, std::nullopt});
+                    // The initial chart is identity on an unconstrained box.
+                    // Construct the exact child identity directly; no generic
+                    // restriction/composition/constraint reduction is needed.
+                    groups.push_back({Enclosure(d, source.configuration()), {d}, std::nullopt, std::nullopt});
                     ++m.materializations;
                 }
             }
         }
         m.setup_ms = Bench::elapsed_ns(start, Bench::Clock::now()) / 1e6;
+        std::cerr << "CVDP23 " << mode << ": initial models ready in " << m.setup_ms
+                  << " ms; starting integration" << std::endl;
         const StepSizeType horizon(options.duration), fixed_step(1u);
         StepSizeType time(0u);
         while (time < horizon) {
             const StepSizeType remaining = horizon - time;
             const StepSizeType h = remaining < fixed_step ? remaining : fixed_step;
+            std::cerr << "CVDP23 " << mode << ": integrating window [" << time.get_d()
+                      << ", " << (time + h).get_d() << "]" << std::endl;
             std::vector<ModelWork> work(groups.size());
             std::vector<std::exception_ptr> errors(groups.size());
             const int rounding_mode = std::fegetround();
@@ -419,7 +439,7 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                     // avoid sharing any mutable solver state across workers.
                     const GradedTaylorSeriesIntegrator local(integrator);
                     compare_arch_window(groups[i], field, local, time, h, axes,
-                                        shared && options.parallel_patches, options.plot, work[i]);
+                                        shared && options.parallel_patches, options.plot, i == 0u, work[i]);
                 } catch (...) {
                     errors[i] = std::current_exception();
                 }
@@ -467,10 +487,14 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
         m.error = error.what();
     }
     m.total_ms = Bench::elapsed_ns(start, Bench::Clock::now()) / 1e6;
+    std::cerr << "CVDP23 " << mode << ": completed=" << m.completed
+              << ", accepted time=" << m.accepted_time << ", total ms=" << m.total_ms
+              << (m.error.empty() ? "" : "; error: ") << m.error << std::endl;
     return m;
 }
 
 int run_model_comparison(const Options& options, Bench::CommandLine& cli) {
+    std::cerr << "CVDP23: constructing model and initial box" << std::endl;
     RealVariable x1("x1"), y1("y1"), x2("x2"), y2("y2"), b("b");
     RealConstant mu("mu",1.0_dec);
     OrdinaryDifferentialAlgebraicEquation dynamics({dot(x1)=y1, dot(y1)=mu*(1-sqr(x1))*y1+b*(x2-x1)-x1,
@@ -491,11 +515,15 @@ int run_model_comparison(const Options& options, Bench::CommandLine& cli) {
     if (source.state_dimension() != 5u || field.argument_size() != 5u ||
         field.result_size() != 5u || source.number_of_parameters() != 5u)
         throw std::logic_error("CVDP comparison dimension mismatch");
+    std::cerr << "CVDP23: initial box ready; partitioning" << std::endl;
+    const auto partition_start = Bench::Clock::now();
     std::vector<ExactBoxType> domains;
     if (options.partition_depth)
         domains = comparison_partition(source.parameter_domain(), axes, *options.partition_depth);
     else
-        arch_initial_domains(source, domains);
+        arch_initial_domains(source.parameter_domain(), domains);
+    std::cerr << "CVDP23: " << domains.size() << " domains ready in "
+              << Bench::elapsed_ns(partition_start, Bench::Clock::now()) / 1e6 << " ms" << std::endl;
 
     std::ofstream csv(options.csv, std::ios::out | std::ios::trunc);
     if (!csv) throw std::runtime_error("Cannot open CVDP model comparison CSV");

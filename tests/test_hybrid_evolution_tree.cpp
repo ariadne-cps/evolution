@@ -2311,7 +2311,9 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             } else if (marker == 100) {
                 ARIADNE_TESTING_EXPECT_EQUAL(visits_to_first_piece, 2);
                 ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);
-                const auto second = backend.tree().children(root).at(1u);
+                const auto children = backend.tree().children(root);
+                ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+                const auto second = children[1u];
                 ARIADNE_TESTING_PROVE(!backend.tree().metadata(second).complete);
             }
             return result;

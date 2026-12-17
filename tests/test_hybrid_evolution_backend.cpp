@@ -111,7 +111,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(unsplit.successors.size() == 1u);
         ARIADNE_TESTING_PROVE(unsplit.successors.front().kind == HybridEvolutionSuccessorKind::CONTINUATION);
         ARIADNE_TESTING_REQUIRE(unsplit.successors.front().work.step_history.has_value());
-        ARIADNE_TESTING_PROVE(unalternatives.continuous_evolution_time > 0.0);
+        ARIADNE_TESTING_PROVE(unsplit.continuous_evolution_time > 0.0);
         const auto stopped = probe._process_working_set(
             {wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history}, HybridTime(2, 1), Semantics::LOWER, {});
         ARIADNE_TESTING_PROVE(stopped.successors.empty());

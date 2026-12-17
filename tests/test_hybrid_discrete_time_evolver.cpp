@@ -1208,7 +1208,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         Evolver evolver(system);
         const auto source = initial(source_mode);
         const Termination termination(Integer(0), Integer(1));
-        ARIADNE_TESTING_PROVE(evolver.orbit(source, termination, Semantics::LOWER).final().empty());
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(source, termination, Semantics::LOWER).final().size(), 0u);
 
         evolver.configuration().set_initial_subdivision_depth(2u);
         const auto exploration = evolver.explore_lower(source, termination);
@@ -1283,8 +1283,8 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(copy->configuration().initial_subdivision_depth(), 2u);
         for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             const auto zero = evolver.orbit(source, Termination(Integer(0), Integer(0)), semantics);
-            ARIADNE_TESTING_PROVE(zero.reach().empty());
-            ARIADNE_TESTING_PROVE(zero.intermediate().empty());
+            ARIADNE_TESTING_EXPECT_EQUAL(zero.reach().size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(zero.intermediate().size(), 0u);
             ARIADNE_TESTING_REQUIRE(zero.final().size() == 4u);
             check_committed_successors(zero);
             const auto orbit = evolver.orbit(source, Termination(Integer(0), Integer(2)), semantics);
@@ -1313,7 +1313,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.reach().size(), 8u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.intermediate().size(), 4u);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.final().size(), 4u);
-        ARIADNE_TESTING_PROVE(projected.blocked.empty());
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.blocked.size(), 0u);
         // Seven initial checkpoints are required, even for zero horizon.
         evolver.configuration().set_maximum_nodes(6u);
         for (const auto semantics: {Semantics::UPPER, Semantics::LOWER})

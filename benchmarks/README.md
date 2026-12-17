@@ -591,3 +591,30 @@ physical map returned by the solver, including any materialized symbolic
 uncertainty; it is not the local flow tolerance or actual trajectory error.
 Old diagnostic mode remains the default (`--arch-continuation 0`).
 No successful duration-100 native run is claimed until measured.
+
+
+#### Optional native reach plots
+
+Pass `--plot 1` to enable the same Ariadne hybrid plotting entry point,
+axes (x in [-1000,200], y in [-450,0]) and colour as ARCH. The default
+is 0: ordinary performance runs retain no additional plot maps and do
+not draw. In full hybrid mode the plot uses orbit.reach() directly.
+In comparison mode the plot retains one validated reach map per slab
+and the group's active domains, then draws each restricted image with
+the configured native drawer. No reintegration, point sampling or
+replacement by a rectangular range is performed. The two plots use the
+same axes; only completely accepted common windows are included.
+
+For the 32-piece, duration-100 comparison:
+
+```sh
+./benchmarks/benchmark_spre22 --compare-models 1 --arch-continuation 1 --duration 100 --fixed-step 1 --partition-depth 5 --concurrency 16 --samples 1 --warmups 0 --plot 1 --csv spre-native-t100-d5-c16-plot.csv
+```
+
+With the default raster backend the output is SPRE22-autonomous-sample-1.png
+and SPRE22-shared-sample-1.png. Incomplete runs with an accepted prefix
+have a -partial suffix. Full hybrid mode uses SPRE22-sample-N.
+Actual image rendering is outside the numerical total_ms (comparison)
+or verification_total_ms (full benchmark), but retaining comparison
+maps incurs time and memory overhead. Use plot-disabled runs for
+performance measurements. No image output is expected without the flag.

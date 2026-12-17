@@ -23,7 +23,7 @@
  */
 
 /** @file benchmarks/benchmark_spre22.cpp
- *  @brief ARCH SPRE22 splitting and recombination baseline without drawing.
+ *  @brief ARCH SPRE22 splitting and recombination baseline with optional drawing.
  *  @details Model and safety predicates adapted from ariadne-cps/arch
  *  at 0b6fcf333ef4018bbca0092dea8e3a6abe0263f1, suite/nln/SPRE22.hpp.
  */
@@ -43,6 +43,10 @@
 #include <vector>
 
 #include "algebra/matrix.hpp"
+#include "drawing/drawer.hpp"
+#include "drawing/drawer_manager.hpp"
+#include "evolution/hybrid_graphics.hpp"
+#include "set/function_set.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/hybrid_enclosure.hpp"
 #include "evolution/enclosure_recombiner.hpp"
@@ -214,7 +218,7 @@ struct Options {
     unsigned events = 3u, samples = 1u;
     bool recombine = true, require_safe = false, require_recombination = false;
     std::string csv = "spre22.csv";
-    bool compare_models = false, parallel_patches = true, arch_continuation = false;
+    bool compare_models = false, parallel_patches = true, arch_continuation = false, plot = false;
     unsigned partition_depth = 2u, bounding_depth = 0u;
     double fixed_step = 1.0 / 16.0;
 };
@@ -265,6 +269,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
     flag("compare-models", "Compare autonomous and shared-model approaching evolution (default: 0)", options.compare_models);
     flag("parallel-patches", "Comparison: parallel local evaluations in shared mode (default: 1)", options.parallel_patches);
     flag("arch-continuation", "Comparison: native QR and symbolic carried continuation (default: 0)", options.arch_continuation);
+    flag("plot", "Write native Ariadne reach plots (default: 0)", options.plot);
     flag("recombine", "Enable ARCH proximity recombination (default: 1)", options.recombine);
     flag("require-safe", "Return failure if safety is not certified (default: 0)", options.require_safe);
     flag("require-recombination", "Return failure if no replacement is recorded (default: 0)", options.require_recombination);
@@ -322,6 +327,38 @@ struct ComparisonGroup {
 using Widths = std::array<double, 4>;
 using StateAxes = std::array<SizeType, 4>;
 
+// Retain each native reach map once, with its active parameter domains.
+// No functional restrictions or drawing are needed during the numerical run.
+struct ComparisonPlotSlab {
+    ValidatedVectorMultivariateFunctionPatch map;
+    std::vector<ExactBoxType> domains;
+    SizeType time_index;
+};
+
+class ComparisonPlot : public HybridDrawableInterface {
+  public:
+    ComparisonPlot(const std::vector<ComparisonPlotSlab>& slabs, const RealSpace& space)
+        : _slabs(slabs), _space(space) {}
+
+    Void draw(CanvasInterface& canvas, const Set<DiscreteLocation>&, const Variables2d& axes) const override {
+        const auto proj = projection(_space, axes);
+        const auto& drawer = DrawerManager::instance().drawer();
+        for (const auto& slab: _slabs) {
+            for (const auto& d: slab.domains) {
+                auto domain = slab.map.domain();
+                for (SizeType j = 0u; j < d.dimension(); ++j)
+                    domain[j < slab.time_index ? j : j + 1u] = d[j];
+                const ValidatedConstrainedImageSet set(domain, slab.map, List<ValidatedConstraint>());
+                drawer.draw(canvas, proj, set);
+            }
+        }
+    }
+
+  private:
+    const std::vector<ComparisonPlotSlab>& _slabs;
+    const RealSpace& _space;
+};
+
 struct ModelWork {
     SizeType bounding_calls = 0u, shortened_bounds = 0u, bounding_splits = 0u;
     SizeType flow_calls = 0u, reach_compositions = 0u, endpoint_sections = 0u;
@@ -333,6 +370,7 @@ struct ModelWork {
     Widths endpoint_width{}, reach_width{};
     double endpoint_error = 0.0;
     bool guard_inactive = true;
+    std::vector<ComparisonPlotSlab> plot_slabs;
 };
 
 struct ModelComparison {
@@ -462,7 +500,7 @@ void evaluate_comparison_domains(const ComparisonGroup& group, bool parallel_pat
 
 void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
                         const GradedTaylorSeriesIntegrator& integrator, const StepSizeType& h,
-                        const StateAxes& axes, unsigned bounding_depth, bool parallel_patches, ModelWork& work) {
+                        const StateAxes& axes, unsigned bounding_depth, bool parallel_patches, bool retain_plot, ModelWork& work) {
     const auto bounding_start = Bench::Clock::now();
     // Native whole-chart composition requires coverage of the entire model
     // argument range, not just a narrower box obtained from a local domain.
@@ -514,6 +552,8 @@ void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariat
         work.endpoint_error = std::max(work.endpoint_error, error);
     }
     work.range_ms = Bench::elapsed_ns(composition_stop, Bench::Clock::now()) / 1e6;
+    if (retain_plot)
+        work.plot_slabs.push_back({reach.state_function(), group.domains, reach.number_of_parameters() - 1u});
 }
 
 // The native numerical result owns the QR frame and symbolic remainder.
@@ -523,7 +563,7 @@ void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariat
 void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
                          const GradedTaylorSeriesIntegrator& integrator,
                          const StepSizeType& start, const StepSizeType& duration,
-                         const StateAxes& axes, bool parallel_patches, ModelWork& work) {
+                         const StateAxes& axes, bool parallel_patches, bool retain_plot, ModelWork& work) {
     const auto master = group.model.parameter_domain();
     const StepSizeType stop = start + duration;
     StepSizeType time = start;
@@ -604,6 +644,9 @@ void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivaria
         work.range_ms += Bench::elapsed_ns(range_start, Bench::Clock::now()) / 1e6;
         if (!work.guard_inactive)
             throw std::runtime_error("Cannot certify approaching throughout the native reach step");
+        if (retain_plot)
+            for (const auto& reach: reaches)
+                work.plot_slabs.push_back({reach, group.domains, time_index});
         time = time + h;
         group.carried.emplace(std::move(step));
     }
@@ -648,10 +691,10 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
                     const GradedTaylorSeriesIntegrator local(integrator);
                     if (options.arch_continuation)
                         compare_arch_window(groups[i], field, local, time, h, axes,
-                                            shared && options.parallel_patches, work[i]);
+                                            shared && options.parallel_patches, options.plot, work[i]);
                     else
                         compare_model_step(groups[i], field, local, h, axes, options.bounding_depth,
-                                           shared && options.parallel_patches, work[i]);
+                                           shared && options.parallel_patches, options.plot, work[i]);
                 } catch (...) {
                     errors[i] = std::current_exception();
                 }
@@ -692,6 +735,11 @@ ModelComparison measure_model_comparison(const Enclosure& source, const std::vec
             if (!m.work.guard_inactive)
                 throw std::runtime_error("Cannot certify approaching throughout the prescribed reach step");
 
+            // Plot only the same accepted prefix used by the numerical comparison.
+            if (options.plot)
+                for (auto& w: work)
+                    for (auto& slab: w.plot_slabs)
+                        m.work.plot_slabs.push_back(std::move(slab));
             // Only a completely certified common step advances the clock.
             time = time + h;
             ++m.accepted_steps;
@@ -801,6 +849,17 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
                     LOGGING_PRINTLN("SPRE22 model comparison failed: " << m.error)
                 }
                 complete = complete && m.completed;
+                if (options.plot && !m.work.plot_slabs.empty()) {
+                    const RealVariable x("x"), y("y");
+                    const ComparisonPlot shape(m.work.plot_slabs, space);
+                    const std::string name = "SPRE22-" + std::string(mode) + "-sample-" +
+                                             std::to_string(round - cli.warmups() + 1u) +
+                                             (m.completed ? "" : "-partial");
+                    // Same native hybrid plot, axes and colour as ARCH.
+                    Ariadne::plot(name.c_str(), {-1000 <= x <= 200, -450 <= y <= 0},
+                                  Colour(1.0, 0.75, 0.5), shape);
+                    LOGGING_PRINTLN("SPRE22 reach plot written: " << name)
+                }
             };
             write("autonomous", autonomous);
             write("shared", shared);
@@ -825,7 +884,7 @@ struct Measurement {
 
 Measurement measure(const HybridContinuousTimeEvolver<ValidatedTag>& evolver,
                     const HybridBoundedConstraintSet& initial, const HybridConstraintSet& safe_set,
-                    const HybridTime& horizon) {
+                    const HybridTime& horizon, const std::string& plot_name) {
     Measurement m;
     const auto start = Bench::Clock::now();
     const auto orbit = evolver.orbit(initial, horizon, Semantics::UPPER);
@@ -882,6 +941,11 @@ Measurement measure(const HybridContinuousTimeEvolver<ValidatedTag>& evolver,
     m.genealogy_ms = Bench::elapsed_ns(history_start, Bench::Clock::now()) / 1e6;
     if (m.pending != 0u)
         throw std::runtime_error("SPRE genealogy contains pending checkpoints");
+    if (!plot_name.empty()) {
+        const RealVariable x("x"), y("y");
+        Ariadne::plot(plot_name.c_str(), {-1000 <= x <= 200, -450 <= y <= 0},
+                      Colour(1.0, 0.75, 0.5), orbit.reach());
+    }
     return m;
 }
 
@@ -925,7 +989,9 @@ int main(int argc, const char* argv[]) {
         unsigned round = 0u;
         bool requirements_met = true;
         const auto completed = runner.run("spre22", options.samples, [] {}, [&] {
-            last = measure(evolver, problem.initial_set, problem.safe_set, horizon);
+            const std::string plot_name = options.plot && round >= cli.warmups()
+                ? "SPRE22-sample-" + std::to_string(round - cli.warmups() + 1u) : "";
+            last = measure(evolver, problem.initial_set, problem.safe_set, horizon, plot_name);
         }, [&] {
             if (!last) throw std::runtime_error("missing SPRE measurement");
             if (round >= cli.warmups()) {

@@ -353,7 +353,9 @@ Void TestHybridEvolver::test_default_timing_and_policies() {
     evolver.configuration().set_maximum_enclosure_radius(1.0);
     const auto relaxed_upper = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::UPPER);
     ARIADNE_TESTING_REQUIRE(relaxed_upper.final().size() == 1u);
-    ARIADNE_TESTING_EXPECT_EQUAL(relaxed_upper.final()[0u].state_bounding_box(), upper.final()[0u].state_bounding_box());
+    // Compare the exact encoded bounds, not the three-valued equality of validated intervals.
+    ARIADNE_TESTING_EXPECT_EQUAL(cast_exact_box(relaxed_upper.final()[0u].state_bounding_box()),
+                                 cast_exact_box(upper.final()[0u].state_bounding_box()));
     auto lower_flow = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::LOWER);
     expect_final(lower_flow, ExactBoxType({
                                  {-ExactDouble(0.126), ExactDouble(0.376)},

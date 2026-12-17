@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -109,26 +110,38 @@ struct EvolutionForest {
  *  @details The caller serializes access and decides whether successors derive
  *  distinct trajectories. No scheduling or numerical coverage claim is made here.
  *  Returned identities follow the result's successor order.
+ *  A distinct transient result S transfers its work to the new entries;
+ *  its rvalue commit(ids) creates the retained R with ordered successor
+ *  identities instead of a second copy of the numerical checkpoints.
+ *  Equal S and R retain the legacy value-owned result during migration.
+ *  On failure the caller must discard the unsuccessful run.
  */
-template<class W, class R, class M>
+template<class W, class R, class M, class S>
 std::vector<EvolutionCheckpointId> publish_evolution_step(
     EvolutionHistory<W, R, M>& history, std::vector<EvolutionCheckpointId>& publication_order,
-    EvolutionCheckpointId id, R result, bool branches) {
+    EvolutionCheckpointId id, S result, bool branches) {
     auto& entry = history.object(id.trajectory).entries.at(id.entry);
     if (entry.result)
         throw std::logic_error("Cannot publish an evolution checkpoint twice");
-    entry.result = std::move(result);
-    publication_order.push_back(id);
-    const auto count = entry.result->successors.size();
+    const auto count = result.successors.size();
+    if constexpr (std::is_same_v<R, S>) {
+        entry.result = std::move(result);
+        publication_order.push_back(id);
+    }
     std::vector<EvolutionCheckpointId> next;
     next.reserve(count);
     for (std::size_t ordinal = 0u; ordinal != count; ++ordinal) {
         // Appending entries may invalidate the reference to the original entry.
-        const auto successor = history.object(id.trajectory).entries.at(id.entry).result->successors.at(ordinal);
+        W successor = [&]() -> W {
+            if constexpr (std::is_same_v<R, S>)
+                return history.object(id.trajectory).entries.at(id.entry).result->successors.at(ordinal);
+            else
+                return std::move(result.successors.at(ordinal));
+        }();
         const EvolutionEntryOrigin origin{id.entry, ordinal};
         if (branches) {
             EvolutionTrajectory<W, R> child;
-            child.entries.push_back({successor, std::nullopt, std::nullopt});
+            child.entries.push_back({std::move(successor), std::nullopt, std::nullopt});
             M child_metadata;
             child_metadata.origin = origin;
             child_metadata.pending_entries = 1u;
@@ -137,10 +150,14 @@ std::vector<EvolutionCheckpointId> publish_evolution_step(
         } else {
             auto& trajectory = history.object(id.trajectory);
             const auto index = trajectory.entries.size();
-            trajectory.entries.push_back({successor, origin, std::nullopt});
+            trajectory.entries.push_back({std::move(successor), origin, std::nullopt});
             ++history.metadata(id.trajectory).pending_entries;
             next.push_back({id.trajectory, index});
         }
+    }
+    if constexpr (!std::is_same_v<R, S>) {
+        history.object(id.trajectory).entries.at(id.entry).result.emplace(std::move(result).commit(next));
+        publication_order.push_back(id);
     }
     auto& metadata = history.metadata(id.trajectory);
     --metadata.pending_entries;

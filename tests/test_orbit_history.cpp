@@ -29,6 +29,9 @@
 // The history handle must be usable without a concrete evolver header.
 #include "evolution/orbit_history.hpp"
 #include "evolution/evolver_interface.hpp"
+#include <memory>
+#include <utility>
+#include <vector>
 #include "logging/test_runner.hpp"
 #include "ariadne-testing.hpp"
 
@@ -70,6 +73,65 @@ Trajectory seed(int value, bool retired = false) {
 class TestOrbitHistory : public Testing::ContextFixture {
   public:
     using ContextFixture::ContextFixture;
+
+    void test_transient_successors_transfer_unique_payloads() {
+        // A noncopyable work payload makes any accidental numerical copy
+        // in the new publisher a compile-time error.
+        using Work = std::unique_ptr<int>;
+        struct Committed {
+            std::vector<EvolutionCheckpointId> successors;
+        };
+        struct Transient {
+            std::vector<Work> successors;
+            Committed commit(const std::vector<EvolutionCheckpointId>& ids) && {
+                if (ids.size() != successors.size())
+                    throw std::logic_error("Unexpected successor count");
+                for (const auto& work: successors)
+                    if (work)
+                        throw std::logic_error("Successor work was not transferred");
+                return {ids};
+            }
+        };
+        EvolutionHistory<Work, Committed> history;
+        EvolutionTrajectory<Work, Committed> initial;
+        initial.entries.push_back({std::make_unique<int>(0), std::nullopt, std::nullopt});
+        EvolutionTrajectoryMetadata metadata;
+        metadata.pending_entries = 1u;
+        const auto root = history.create_root(std::move(initial), metadata);
+        std::vector<EvolutionCheckpointId> order;
+        const EvolutionCheckpointId root_id{root, 0u};
+        Transient advance;
+        advance.successors.push_back(std::make_unique<int>(1));
+        const auto* expected = advance.successors.front().get();
+        const auto next = publish_evolution_step(history, order, root_id, std::move(advance), false);
+        ARIADNE_TESTING_REQUIRE(next.size() == 1u);
+        ARIADNE_TESTING_PROVE(next.front().trajectory == root);
+        ARIADNE_TESTING_EXPECT_EQUAL(next.front().entry, 1u);
+        ARIADNE_TESTING_PROVE(history.object(root).entries.front().result->successors == next);
+        ARIADNE_TESTING_PROVE(history.object(root).entries.at(1u).work.get() == expected);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(publish_evolution_step(history, order, root_id, Transient{}, false));
+
+        Transient branch;
+        branch.successors.push_back(std::make_unique<int>(2));
+        branch.successors.push_back(std::make_unique<int>(3));
+        const auto* first = branch.successors[0u].get();
+        const auto* second = branch.successors[1u].get();
+        const auto children = publish_evolution_step(history, order, next.front(), std::move(branch), true);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        ARIADNE_TESTING_PROVE(history.object(root).entries.at(1u).result->successors == children);
+        ARIADNE_TESTING_PROVE(history.metadata(root).complete);
+        ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 0u);
+        for (std::size_t i = 0u; i != children.size(); ++i) {
+            const auto id = children[i];
+            ARIADNE_TESTING_PROVE(history.parent(id.trajectory).value() == root);
+            ARIADNE_TESTING_EXPECT_EQUAL(id.entry, 0u);
+            ARIADNE_TESTING_PROVE(history.object(id.trajectory).entries.front().work.get() == (i == 0u ? first : second));
+            ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(id.trajectory).origin->successor, i);
+            ARIADNE_TESTING_PROVE(publish_evolution_step(history, order, id, Transient{}, false).empty());
+            ARIADNE_TESTING_PROVE(history.metadata(id.trajectory).complete);
+        }
+        ARIADNE_TESTING_PROVE(order == std::vector<EvolutionCheckpointId>({root_id, next.front(), children[0u], children[1u]}));
+    }
 
     void test_branching_and_replacement() {
         TreeRun run;
@@ -225,6 +287,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
 
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_orbit_history");
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_transient_successors_transfer_unique_payloads);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_branching_and_replacement);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_independent_roots_and_shared_lifetime);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_native_observation_lifetime);

@@ -106,8 +106,12 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->successor, 0u);
+                const auto& successors = entries[i-1u].result->successors;
+                ARIADNE_TESTING_REQUIRE(successors.size() == 1u);
+                ARIADNE_TESTING_PROVE(successors.front() == (EvolutionCheckpointId{root, i}));
             }
         }
+        ARIADNE_TESTING_PROVE(entries.back().result->successors.empty());
         ARIADNE_TESTING_PROVE(entries[0u].result->kind == DiscreteEvolutionStepKind::ADVANCE);
         ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
         check_projection(linear, Semantics::UPPER, {{0.0, 2.0}, {1.0, 3.0}}, {{1.0, 3.0}});
@@ -136,6 +140,15 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             const auto& native_entry = native->history.object(entry.id.native.trajectory).entries.at(entry.id.native.entry);
             const auto local = view->local_result(entry.id);
             ARIADNE_TESTING_REQUIRE(local.has_value());
+            ARIADNE_TESTING_PROVE(local->native.get<DiscreteEvolutionCommittedResult>().get() == &*native_entry.result);
+            ARIADNE_TESTING_REQUIRE(local->successor_count.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(*local->successor_count, native_entry.result->successors.size());
+            const auto edges = view->successors(entry.id);
+            ARIADNE_TESTING_REQUIRE(edges.size() == native_entry.result->successors.size());
+            for (std::size_t i = 0u; i != edges.size(); ++i) {
+                ARIADNE_TESTING_PROVE(edges[i].target.native == native_entry.result->successors[i]);
+                ARIADNE_TESTING_PROVE(edges[i].operation == GenealogyOperation::PROGRESSION);
+            }
             ARIADNE_TESTING_REQUIRE(native_entry.result->contribution_tick.has_value());
             const Integer expected_tick = native_entry.result->kind == DiscreteEvolutionStepKind::HORIZON
                 ? native_entry.work.tick : native_entry.work.tick + Integer(1);
@@ -177,9 +190,11 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(parent_entries[0u].result.has_value());
         ARIADNE_TESTING_PROVE(parent_entries[0u].result->kind == DiscreteEvolutionStepKind::SUBDIVISION);
         ARIADNE_TESTING_PROVE(parent_entries[0u].result->contributions.empty());
+        ARIADNE_TESTING_REQUIRE(parent_entries[0u].result->successors.size() == children.size());
         ARIADNE_TESTING_PROVE(split.history.metadata(parent).complete);
         for (std::size_t i = 0u; i != children.size(); ++i) {
             const auto child = children[i];
+            ARIADNE_TESTING_PROVE(parent_entries[0u].result->successors[i] == (EvolutionCheckpointId{child, 0u}));
             const auto& metadata = split.history.metadata(child);
             ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);

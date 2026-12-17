@@ -61,11 +61,15 @@ enum class DiscreteEvolutionStepKind : std::uint8_t {
     LOWER_SIZE_LIMIT
 };
 
-/** @brief Explicit outputs and successor checkpoints of one computation. */
-struct DiscreteEvolutionStepResult {
+/** @brief Explicit outputs and ordered successors of one computation.
+ *  @details The transient specialization owns work; the committed one owns
+ *  only successor IDs. The numerical meaning and output roles are identical.
+ */
+template<class Successor>
+struct DiscreteEvolutionResult {
     DiscreteEvolutionStepKind kind;
     std::vector<EvolutionContribution<LabelledEnclosure>> contributions;
-    std::vector<DiscreteEvolutionCheckpoint> successors;
+    std::vector<Successor> successors;
     std::optional<Integer> contribution_tick = std::nullopt; //!< Common native index of all local outputs, if any.
 
     /** @brief Numerical meaning of a recorded successor. */
@@ -77,10 +81,23 @@ struct DiscreteEvolutionStepResult {
             default: return GenealogyOperation::UNKNOWN;
         }
     }
+
+    /** @brief Consume the transient outputs after the successor work is installed. */
+    auto commit(const std::vector<EvolutionCheckpointId>& ids) && {
+        if (ids.size() != successors.size())
+            throw std::logic_error("Successor publication count mismatch");
+        return DiscreteEvolutionResult<EvolutionCheckpointId>{
+            kind, std::move(contributions), ids, std::move(contribution_tick)};
+    }
 };
 
+/** @brief Numerical step output before publication. */
+using DiscreteEvolutionStepResult = DiscreteEvolutionResult<DiscreteEvolutionCheckpoint>;
+/** @brief Retained local output; successors name their canonical checkpoints. */
+using DiscreteEvolutionCommittedResult = DiscreteEvolutionResult<EvolutionCheckpointId>;
+
 /** @brief Shared tree instantiated for ordinary validated discrete work. */
-using DiscreteEvolutionHistory = EvolutionHistory<DiscreteEvolutionCheckpoint, DiscreteEvolutionStepResult>;
+using DiscreteEvolutionHistory = EvolutionHistory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
 
 /** @brief Retained genealogy and ordered projection of a successful run. */
 struct DiscreteEvolutionRun {
@@ -119,7 +136,7 @@ template<class Advance>
 DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& initial, Semantics semantics,
                                                     Advance advance) {
     DiscreteEvolutionRun run{semantics, {}, {}};
-    using Trajectory = EvolutionTrajectory<DiscreteEvolutionCheckpoint, DiscreteEvolutionStepResult>;
+    using Trajectory = EvolutionTrajectory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
     Trajectory seed;
     seed.entries.push_back({{Integer(0), initial}, std::nullopt, std::nullopt});
     EvolutionTrajectoryMetadata metadata;

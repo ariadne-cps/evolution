@@ -80,6 +80,11 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
                     ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
                 }
             }
+            for (std::size_t i = 0u; i != 2u; ++i) {
+                ARIADNE_TESTING_REQUIRE(entries[i].result->successors.size() == 1u);
+                ARIADNE_TESTING_PROVE(entries[i].result->successors.front() == (EvolutionCheckpointId{root, i + 1u}));
+            }
+            ARIADNE_TESTING_PROVE(entries[2u].result->successors.empty());
             ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
             const auto projected = run.project_orbit();
             ARIADNE_TESTING_PROVE(projected.semantics() == semantics);

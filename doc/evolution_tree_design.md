@@ -1733,3 +1733,38 @@ checkpoint payload ownership, contributions and projection. The
 test-only oracle is intentionally independent of this infrastructure,
 so that it can continue to detect regressions in scheduling and
 output collection rather than share the implementation under test.
+
+## Canonical checkpoint ownership: ordinary VALIDATED discrete
+
+Separate transient numerical step output from the committed local result.
+The generic publish_evolution_step now supports a distinct transient
+type S and retained type R. It transfers each produced work object to
+its new entry, preserves origin and ordinal, then invokes the transient
+rvalue commit(ids) to construct the retained result. The ordered IDs
+are also returned to the scheduler. No successful publication is
+exposed to the scheduler before this operation completes. Existing
+same-type publishers remain supported during migration; exceptions
+discard unsuccessful runs rather than promise transactional rollback.
+
+Ordinary discrete equations and inclusions share the new
+DiscreteEvolutionResult<Successor> schema: the transient
+DiscreteEvolutionStepResult owns generated work and the retained
+DiscreteEvolutionCommittedResult stores only EvolutionCheckpointId
+successors. The checkpoint entry owns the canonical successor payload.
+The native result type changes intentionally; callers resolving a
+successor use the history and its ID. Uniform read-only genealogy
+observations, contribution roles, exact ticks, edge operations and
+projection order are unchanged. Retained contribution enclosures
+remain value-owned for now: duplicated contributions and detached
+projection storage are separate ownership questions.
+
+Test the shared publication path with noncopyable unique payloads,
+including continuation, branching, terminal publication, exact origins,
+completion, and duplicate-publication rejection. The discrete equation
+and inclusion regressions verify ordered target IDs, native retained
+result identity and agreement with uniform genealogy edges. Preserve
+the analytic output tests. No numerical kernel, scheduling order,
+splitting rule or semantics changes. After CI verification, migrate
+the other publishers incrementally, including the specialized hybrid
+continuous scheduler with its recombination invariants. Remove the
+legacy same-type publication path when the migration is complete.

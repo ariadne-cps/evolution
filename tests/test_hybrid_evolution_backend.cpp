@@ -642,8 +642,8 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         // A wide source may still produce genuine event alternatives,
         // but no numerical subdivision.
         const auto evolved = probe._process_working_set({wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, horizon, Semantics::UPPER, {});
-        for (const auto& successor: evolved.successors)
-            ARIADNE_TESTING_PROVE(successor.kind != HybridEvolutionSuccessorKind::SUBDIVISION);
+        for (const auto& evolved_successor: evolved.successors)
+            ARIADNE_TESTING_PROVE(evolved_successor.kind != HybridEvolutionSuccessorKind::SUBDIVISION);
         auto partial_jump = probe._process_working_set({wide, HybridEvolutionPhase::PROCESS_STARTING_EVENTS}, horizon, Semantics::UPPER, {});
         ARIADNE_TESTING_PROVE(partial_jump.successors.size() > 1u);
         for (const auto& piece: partial_jump.successors) {

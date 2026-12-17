@@ -549,10 +549,10 @@ int run_model_comparison(const Options& options, Bench::CommandLine& cli) {
     const StateAxes axes{space.index(x1), space.index(y1), space.index(x2), space.index(y2), space.index(b)};
     const ValidatedVectorMultivariateFunction field = dynamics.function();
     GradedTaylorSeriesIntegrator integrator(StepMaximumError(options.step_maximum_error));
-    integrator.set_maximum_spacial_order(options.spatial_order);
-    integrator.set_minimum_spacial_order(options.spatial_order);
-    integrator.set_maximum_temporal_order(options.temporal_order);
-    integrator.set_minimum_temporal_order(options.temporal_order);
+    integrator.set_maximum_spacial_order(static_cast<DegreeType>(options.spatial_order));
+    integrator.set_minimum_spacial_order(static_cast<DegreeType>(options.spatial_order));
+    integrator.set_maximum_temporal_order(static_cast<DegreeType>(options.temporal_order));
+    integrator.set_minimum_temporal_order(static_cast<DegreeType>(options.temporal_order));
     if (options.symbolic_remainder != 0u)
         integrator.set_remainder_policy(SymbolicRemainderPolicy(options.symbolic_remainder));
     integrator.set_affine_preconditioning(AffinePreconditioningStrategy::QR, ExactDouble(options.qr_tolerance));

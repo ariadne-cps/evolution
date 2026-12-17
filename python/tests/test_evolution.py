@@ -45,7 +45,6 @@ def test_difference_algebraic_equation_configuration():
     evolver = DiscreteTimeEvolver[ValidatedTag](DifferenceAlgebraicEquation([next(x) << x / 2]))
     config = evolver.configuration()
     config.set_maximum_enclosure_radius(1.0)
-    config.set_enable_subdivisions(False)
     assert str(config)
 
 

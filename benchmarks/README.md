@@ -464,10 +464,10 @@ for mode in tree-native tree-projected; do
 done
 ```
 
-For UPPER initial subdivision compare, for example,
-`--split 1 --radius 0.75` with the unsplit case for the ordinary
-equation scenarios, verifying each configuration separately.
-Use `--semantics lower` without independent splitting for LOWER.
+Ordinary validated scenarios now run without numerical subdivision,
+including initial admission. `--split 1` is temporarily accepted only for
+hybrid UPPER scenarios until hybrid numerical subdivision is removed.
+Use `--semantics lower` without splitting for LOWER.
 The executable rejects an unsupported mode and a run without a final
 contribution; it does not report failed scenarios as successful.
 No performance result or default switch follows from adding this

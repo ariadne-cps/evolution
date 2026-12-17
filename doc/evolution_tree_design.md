@@ -1833,3 +1833,25 @@ uncertified termination. Verify native result aliases, successor counts,
 ordered IDs, destination observation identity and edge operation
 against the canonical branch. Preserve independent existing numerical
 and event-history checks. No new publisher or scheduler is introduced.
+
+## Revised architecture: remove numerical splitting (2026-12-17)
+
+The preceding splitting and bundled LOWER subdivision proposals are superseded.
+Ordinary validated equations and inclusions propagate a single enclosure
+sequence, with no numerical subdivision even during initial admission.
+UPPER retains the whole enclosure when the former split radius is exceeded;
+LOWER size-limit termination remains a distinct existing policy, not a
+subdivision. Reconditioning remains allowed and does not create physical
+alternatives. A single enclosure sequence still represents a family of
+physical trajectories, including nondeterministic inputs. Approximate
+independent initial samples remain independent sequences, not tree branches.
+
+This first migration removes ordinary validated splitting and its configuration
+from C++ and Python, replacing the branching worklist with a sequential loop
+and retaining the read-only genealogy interface temporarily for compatibility.
+Regressions assert analytic coverage of the entire wide source, single
+successors, terminal results, and LOWER stopping and witness preservation.
+The next steps remove hybrid numerical subdivision while retaining physical
+transitions and recombination, then replace ordinary tree storage with flat
+checkpoint sequences behind a uniform observation contract. The previous
+candidate for discrete approximate canonical tree ownership is superseded.

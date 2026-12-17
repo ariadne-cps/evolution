@@ -56,7 +56,6 @@ struct DiscreteEvolutionCheckpoint {
 /** @brief Local computation kind, not a coverage claim. */
 enum class DiscreteEvolutionStepKind : std::uint8_t {
     ADVANCE,
-    SUBDIVISION,
     HORIZON,
     LOWER_SIZE_LIMIT
 };
@@ -77,7 +76,6 @@ struct DiscreteEvolutionResult {
         (void)successors.at(ordinal);
         switch (kind) {
             case DiscreteEvolutionStepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
-            case DiscreteEvolutionStepKind::SUBDIVISION: return GenealogyOperation::SUBDIVISION;
             default: return GenealogyOperation::UNKNOWN;
         }
     }
@@ -127,10 +125,9 @@ struct DiscreteEvolutionRun {
     }
 };
 
-/** @brief Execute the existing LIFO work order while recording actual successor provenance.
- *  @details Unbranched progression appends an entry. Subdivision or multiple
- *  alternatives create children. Local completion is independent of descendants.
- *  Failed callbacks throw without returning a successful run.
+/** @brief Execute an ordinary discrete evolution as a single checkpoint sequence.
+ *  @details Each successful step has at most one successor. Failed callbacks
+ *  throw without returning a successful run. A size-limit stop is not horizon coverage.
  */
 template<class Advance>
 DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& initial, Semantics semantics,
@@ -142,16 +139,16 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;
     const auto root = run.history.create_root(std::move(seed), metadata);
-    std::vector<EvolutionCheckpointId> pending{{root, 0u}};
-    while (!pending.empty()) {
-        const auto id = pending.back();
-        pending.pop_back();
-        const auto work = run.history.object(id.trajectory).entries.at(id.entry).work;
+    EvolutionCheckpointId id{root, 0u};
+    for (;;) {
+        const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
         auto result = advance(work);
-        const bool branches = result.kind == DiscreteEvolutionStepKind::SUBDIVISION ||
-                              result.successors.size() > 1u;
-        const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(result), branches);
-        pending.insert(pending.end(), next.begin(), next.end());
+        if (result.successors.size() > 1u)
+            throw std::logic_error("Ordinary discrete evolution cannot branch");
+        const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(result), false);
+        if (next.empty())
+            break;
+        id = next.front();
     }
     return run;
 }

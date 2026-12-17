@@ -112,7 +112,7 @@ class DiscreteTimeEvolver<ValidatedTag>
 
   protected:
     /** @brief Perform one tick; all emitted outputs and successors belong to the next relative tick.
-     *  @details Current-tick horizon and subdivision outputs are handled by the local runner.
+     *  @details Current-tick horizon and early termination are handled by the local runner.
      */
     virtual Void _evolution_step(List<TimedEnclosureType>& working_sets,
                                  EnclosureListType& final, EnclosureListType& reachable, EnclosureListType& intermediate,
@@ -139,12 +139,8 @@ class DiscreteTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInter
     virtual ~DiscreteTimeEvolverConfiguration() = default;
 
   private:
-    //! \brief The maximum allowable radius of a basic set.
-    //! Decreasing this value increases the accuracy of the computation of an over-approximation.
+    //! \brief Radius limit for optional premature termination of LOWER evolution.
     RealType _maximum_enclosure_radius;
-
-    //! \brief Allow subdivisions in upper evolution.
-    Bool _enable_subdivisions;
 
     //! \brief Allow premature termination of lower evolution.
     Bool _enable_premature_termination;
@@ -152,9 +148,6 @@ class DiscreteTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInter
   public:
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const RealType value) { _maximum_enclosure_radius = value; }
-
-    const Bool& enable_subdivisions() const { return _enable_subdivisions; }
-    Void set_enable_subdivisions(const Bool value) { _enable_subdivisions = value; }
 
     const Bool& enable_premature_termination() const { return _enable_premature_termination; }
     Void set_enable_premature_termination(const Bool value) { _enable_premature_termination = value; }

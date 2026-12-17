@@ -100,25 +100,19 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             ARIADNE_TESTING_PROVE(extent.upper_bound().raw().get_d() >= 2.0);
         }
 
-        // Split a wide source, retaining independent full input choices in each child.
-        evolver.configuration().set_enable_subdivisions(true);
+        // A wide source remains one enclosure, retaining the full independent input box.
         evolver.configuration().set_maximum_enclosure_radius(0.75);
         const auto wide = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
-        const auto split = evolver.evolution_history(wide, Integer(1), Semantics::UPPER);
-        const auto root = split.history.root().value();
-        ARIADNE_TESTING_PROVE(!split.history.object(root).entries.front().result->contribution_tick.has_value());
-        const auto children = split.history.children(root);
-        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
-        for (const auto child: children) {
-            const auto& path = split.history.object(child).entries;
-            ARIADNE_TESTING_REQUIRE(path.size() == 2u);
-            ARIADNE_TESTING_EXPECT_EQUAL(path[0u].work.enclosure.number_of_parameters(), 1u);
-            ARIADNE_TESTING_EXPECT_EQUAL(path[1u].work.enclosure.number_of_parameters(), 2u);
-            ARIADNE_TESTING_PROVE(path[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
-        }
-        const auto projected = split.project_orbit();
-        // LIFO: [0,1]+[-1,1], followed by [-1,0]+[-1,1].
-        const Bounds expected{{-1.0, 2.0}, {-2.0, 1.0}};
+        const auto run_wide = evolver.evolution_history(wide, Integer(1), Semantics::UPPER);
+        const auto root_wide = run_wide.history.root().value();
+        ARIADNE_TESTING_PROVE(run_wide.history.children(root_wide).empty());
+        const auto& path = run_wide.history.object(root_wide).entries;
+        ARIADNE_TESTING_REQUIRE(path.size() == 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(path[0u].work.enclosure.number_of_parameters(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(path[1u].work.enclosure.number_of_parameters(), 2u);
+        ARIADNE_TESTING_PROVE(path[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+        const auto projected = run_wide.project_orbit();
+        const Bounds expected{{-2.0, 2.0}};
         check_collection(projected.reach(), expected);
         check_collection(projected.intermediate(), expected);
         check_collection(projected.final(), expected);
@@ -175,8 +169,8 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         ARIADNE_TESTING_PROVE(lower_extent.upper_bound().raw().get_d() >= 2.0);
 
         std::unique_ptr<DiscreteTimeInclusionEvolver> copy(evolver.clone());
-        copy->configuration().set_enable_subdivisions(true);
-        ARIADNE_TESTING_PROVE(!evolver.configuration().enable_subdivisions());
+        copy->configuration().set_enable_premature_termination(true);
+        ARIADNE_TESTING_PROVE(!evolver.configuration().enable_premature_termination());
         ARIADNE_TESTING_EXPECT_EQUAL(copy->system().state_space(), RealSpace({x}));
     }
 
@@ -229,19 +223,18 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         ARIADNE_TESTING_EXPECT_EQUAL(interface_result.final().size(), 1u);
     }
 
-    Void test_upper_subdivision_keeps_all_successors() {
+    Void test_unsplit_upper_covers_full_input_image() {
         const RealVariable x("x"), u("u");
         const DifferenceAlgebraicInclusion inclusion(
             List<PrimedRealAssignment>{next(x) = x + u},
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver evolver(inclusion);
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.75);
         const auto initial = evolver.enclosure(ExactBoxType({
             {-1.0_x, 1.0_x}
         }));
         const auto result = evolver.orbit(initial, Integer(1), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(result.final().size() > 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.final().size(), 1u);
         bool covers_negative = false;
         bool covers_positive = false;
         for (const auto& leaf: result.final()) {
@@ -253,8 +246,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         }
         ARIADNE_TESTING_PROVE(covers_negative);
         ARIADNE_TESTING_PROVE(covers_positive);
-        // The UPPER-only subdivision option cannot silently restrict
-        // LOWER propagation or its source set.
+        // LOWER also preserves the whole source enclosure.
         const auto lower = evolver.orbit(initial, Integer(1), Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(lower.final().size() == 1u);
         const auto lower_bounds = lower.final()[0u].euclidean_set().bounding_box()[0u];
@@ -458,7 +450,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_genealogical_execution);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_full_box_each_tick_and_copy);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_constrained_multidimensional_inputs_preserve_history);
-    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_upper_subdivision_keeps_all_successors);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_unsplit_upper_covers_full_input_image);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_input_dependent_auxiliary_and_fresh_tick_inputs);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_rejection_is_explicit_even_at_zero_horizon);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_lower_public_entries_and_constrained_source);

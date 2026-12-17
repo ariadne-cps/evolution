@@ -126,11 +126,6 @@ DiscreteEvolutionStepResult DiscreteTimeInclusionEvolver::_local_step(
     if (tick >= stop)
         return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}, tick};
     const FloatDPUpperBound radius = source.euclidean_set().bounding_box().radius();
-    if (semantics == Semantics::UPPER && _configuration->enable_subdivisions() &&
-        decide(radius > _configuration->maximum_enclosure_radius())) {
-        const auto pieces = source.split();
-        return {DiscreteEvolutionStepKind::SUBDIVISION, {}, {{tick, pieces.first}, {tick, pieces.second}}};
-    }
     if (semantics == Semantics::LOWER && _configuration->enable_premature_termination() &&
         decide(radius > _configuration->maximum_enclosure_radius())) {
         LOGGING_PRINTLN_AT(1, "Terminating ordinary discrete inclusion LOWER evolution at tick "

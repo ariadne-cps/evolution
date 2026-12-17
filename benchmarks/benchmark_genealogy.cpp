@@ -380,7 +380,8 @@ template<class Evolver, class Horizon>
 void ordinary_case(Evolver& evolver, const Horizon& horizon, Semantics semantics,
                    const Options& options, unsigned warmups) {
     const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
-    evolver.configuration().set_enable_subdivisions(options.split);
+    if (options.split)
+        throw std::invalid_argument("Ordinary evolution no longer supports subdivision");
     const auto tree_run = [&] { return evolver.orbit(initial, horizon, semantics); };
     run_tree_case<typename Evolver::EnclosureType>(options, warmups, tree_run);
 }

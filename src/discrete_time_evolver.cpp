@@ -47,19 +47,6 @@
 
 namespace Ariadne {
 
-namespace {
-
-template<class ES>
-List<ES> subdivide(const ES& enclosure) {
-    List<ES> result;
-    Pair<ES, ES> split = enclosure.split();
-    result.append(split.first);
-    result.append(split.second);
-    return result;
-}
-
-} // namespace
-
 DiscreteTimeEvolver<ValidatedTag>::DiscreteTimeEvolver(const SystemType& system)
     : _system(system.clone()), _configuration(new ConfigurationType()) {
 }
@@ -120,13 +107,6 @@ DiscreteEvolutionStepResult DiscreteTimeEvolver<ValidatedTag>::_local_step(
     const FloatDPUpperBound radius = source.euclidean_set().bounding_box().radius();
     if (tick >= maximum_time)
         return {DiscreteEvolutionStepKind::HORIZON, {{source, EvolutionSetKind::FINAL}}, {}, tick};
-    if (semantics == Semantics::UPPER && _configuration->enable_subdivisions() &&
-        decide(radius > _configuration->maximum_enclosure_radius())) {
-        DiscreteEvolutionStepResult result{DiscreteEvolutionStepKind::SUBDIVISION, {}, {}};
-        for (const auto& piece: subdivide(source))
-            result.successors.push_back({tick, piece});
-        return result;
-    }
     if (semantics == Semantics::LOWER && _configuration->enable_premature_termination() &&
         decide(radius > _configuration->maximum_enclosure_radius())) {
         ARIADNE_WARN("Terminating lower evolution at time " << tick << " and set " << source << " due to maximum radius being exceeded.");
@@ -190,7 +170,6 @@ Void DiscreteTimeEvolver<ValidatedTag>::
 
 DiscreteTimeEvolverConfiguration<ValidatedTag>::DiscreteTimeEvolverConfiguration() {
     set_maximum_enclosure_radius(100);
-    set_enable_subdivisions(false);
     set_enable_premature_termination(false);
 }
 
@@ -198,7 +177,6 @@ OutputStream&
     DiscreteTimeEvolverConfiguration<ValidatedTag>::_write(OutputStream& os) const {
     os << "DiscreteTimeEvolverConfiguration<ValidatedTag>"
        << ",\n  maximum_enclosure_radius=" << maximum_enclosure_radius()
-       << ",\n  enable_subdivisions=" << enable_subdivisions()
        << ",\n  enable_premature_termination=" << enable_premature_termination()
        << "\n)\n";
     return os;

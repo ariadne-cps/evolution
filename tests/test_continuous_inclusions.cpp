@@ -404,7 +404,6 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         ContinuousTimeEvolver<ValidatedTag> evolver(
             system, integrator, ZeroApproximation(), ConstantApproximation());
         evolver.configuration().set_maximum_enclosure_radius(0.01);
-        evolver.configuration().set_enable_subdivisions(true);
         const auto source = RealVariablesBox({-0.25_dec <= x <= 0.25_dec});
 
         // At zero horizon there is no numerical step. A large

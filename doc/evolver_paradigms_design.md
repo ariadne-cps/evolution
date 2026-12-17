@@ -113,3 +113,16 @@ certificate.
 ## Hybrid orbit generating semantics
 
 Hybrid enclosure orbits now share the ordinary `semantics()` contract. A manual or default orbit has NONE; approximate continuous single/list orbits and the discrete branching path collection always report NONE. Discrete UPPER and LOWER projections retain the semantics of their typed explorations, including blocked or uncertified results. Flat and Tree continuous backends retain explicit generating semantics; a standalone backend without an explicit declaration reports NONE (the tree's internal conservative scheduling default is unchanged). The continuous evolver fills missing metadata from custom backends and rejects contradictions, as for time domain type. Python exposes the same query on the existing hybrid orbit bindings. Generating semantics does not certify coverage, nonemptiness, horizon completion, or compatible witnesses across time. Hybrid STL monitoring and jump-time semantics remain separate future design work.
+
+## Revised ordinary evolution policy (2026-12-17)
+
+Numerical subdivision is being removed from Evolution. Ordinary validated
+continuous and discrete equations and inclusions no longer split initial
+or evolved enclosures, including UPPER. The radius limit only affects the
+existing LOWER stopping policy. One ordered enclosure sequence represents
+the entire numerical evolution of the admitted source, not a single
+physical solution. Independent approximate samples remain independent
+sequences. The goal is flat ordinary histories and hybrid genealogies
+only for genuine alternatives and recombination. See evolution_tree_design.md
+for migration status; hybrid numerical subdivision is not removed by this
+first change.

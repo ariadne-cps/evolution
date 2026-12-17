@@ -281,7 +281,6 @@ Void export_continuous_time_evolver_configuration(pybind11::module& module) {
     continuous_time_evolver_configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
     continuous_time_evolver_configuration_class.def("set_maximum_spacial_error", &ConfigurationType::set_maximum_spacial_error);
     continuous_time_evolver_configuration_class.def("set_enable_reconditioning", &ConfigurationType::set_enable_reconditioning);
-    continuous_time_evolver_configuration_class.def("set_enable_subdivisions", &ConfigurationType::set_enable_subdivisions);
     continuous_time_evolver_configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
 }
 
@@ -289,7 +288,6 @@ Void export_discrete_time_evolver_configuration(pybind11::module& module) {
     typedef DiscreteTimeEvolver<ValidatedTag>::ConfigurationType ConfigurationType;
     pybind11::class_<ConfigurationType> configuration_class(module, "DiscreteTimeValidatedEvolverConfiguration");
     configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
-    configuration_class.def("set_enable_subdivisions", &ConfigurationType::set_enable_subdivisions);
     configuration_class.def("set_enable_premature_termination", &ConfigurationType::set_enable_premature_termination);
     configuration_class.def("__repr__", &__cstr__<ConfigurationType>);
 }

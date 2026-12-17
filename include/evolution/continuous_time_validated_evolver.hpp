@@ -123,7 +123,7 @@ class ContinuousTimeEvolver<ValidatedTag>
 
     /** @brief Local continuous computation kind, independent of coverage. */
     enum class StepKind : std::uint8_t {
-        ADVANCE, INITIAL_SUBDIVISION, SUBDIVISION, RECONDITIONING, HORIZON, LOWER_SIZE_LIMIT
+        ADVANCE, RECONDITIONING, HORIZON, LOWER_SIZE_LIMIT
     };
 
     /** @brief Actual local contributions and ordered successors.
@@ -141,8 +141,6 @@ class ContinuousTimeEvolver<ValidatedTag>
             (void)successors.at(ordinal);
             switch (kind) {
                 case StepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
-                case StepKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
-                case StepKind::SUBDIVISION: return GenealogyOperation::SUBDIVISION;
                 case StepKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
                 default: return GenealogyOperation::UNKNOWN;
             }
@@ -267,7 +265,6 @@ class ContinuousTimeEvolver<ValidatedTag>
 
   private:
     EnclosureType _prepare_initial(const EnclosureType&, Semantics) const;
-    std::optional<StepResult> _initial_subdivision(const TimedEnclosureType&) const;
     StepResult _local_step(const TimedEnclosureType&, const TimeType&, Semantics, SizeType reach_count) const;
     const IntegratorBase* _native_integrator() const;
     SharedPointer<SystemType> _system;
@@ -305,8 +302,7 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Optional hard parameter cap for Integration's reconditioning policy.
     std::optional<SizeType> _maximum_reconditioning_parameters;
 
-    //! \brief The maximum allowable radius of a basic set during integration.
-    //! Decreasing this value increases the accuracy of the computation of an over-approximation.
+    //! \brief Radius limit for premature termination of LOWER evolution.
     RealType _maximum_enclosure_radius;
 
     //! \brief The maximum allowable approximation error in the parameter-to-space mapping of an enclosure set.
@@ -315,10 +311,6 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
 
     //! \brief Enable reconditioning of basic sets.
     Bool _enable_reconditioning;
-
-    //! \brief Enable subdivisions of basic sets along evolution for upper semantics.
-    //! \details Subdivisions are always allowed on the initial set.
-    Bool _enable_subdivisions;
 
   public:
     const RealType& maximum_step_size() const { return _maximum_step_size; }
@@ -355,9 +347,6 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
 
     const Bool& enable_reconditioning() const { return _enable_reconditioning; }
     Void set_enable_reconditioning(const Bool value) { _enable_reconditioning = value; }
-
-    const Bool& enable_subdivisions() const { return _enable_subdivisions; }
-    Void set_enable_subdivisions(const Bool value) { _enable_subdivisions = value; }
 
   public:
     /** @brief Perform the specified evolution operation. */

@@ -178,41 +178,20 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(native->history.object(native_root).entries.size(), 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(copy.final().size(), 1u);
 
-        // A split creates children at the same tick, not sequential checkpoints.
-        evolver.configuration().set_enable_subdivisions(true);
+        // A wide UPPER source remains a single sequence, even above the LOWER size limit.
         evolver.configuration().set_maximum_enclosure_radius(0.75);
-        const auto split = evolver.evolution_history(initial, Integer(1), Semantics::UPPER);
-        const auto parent = split.history.root().value();
-        const auto children = split.history.children(parent);
-        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
-        const auto& parent_entries = split.history.object(parent).entries;
-        ARIADNE_TESTING_REQUIRE(parent_entries.size() == 1u);
-        ARIADNE_TESTING_REQUIRE(parent_entries[0u].result.has_value());
-        ARIADNE_TESTING_PROVE(parent_entries[0u].result->kind == DiscreteEvolutionStepKind::SUBDIVISION);
-        ARIADNE_TESTING_PROVE(parent_entries[0u].result->contributions.empty());
-        ARIADNE_TESTING_REQUIRE(parent_entries[0u].result->successors.size() == children.size());
-        ARIADNE_TESTING_PROVE(split.history.metadata(parent).complete);
-        for (std::size_t i = 0u; i != children.size(); ++i) {
-            const auto child = children[i];
-            ARIADNE_TESTING_PROVE(parent_entries[0u].result->successors[i] == (EvolutionCheckpointId{child, 0u}));
-            const auto& metadata = split.history.metadata(child);
-            ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
-            ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);
-            ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, i);
-            ARIADNE_TESTING_PROVE(metadata.complete);
-            const auto& path = split.history.object(child).entries;
-            ARIADNE_TESTING_REQUIRE(path.size() == 2u);
-            ARIADNE_TESTING_EXPECT_EQUAL(path[0u].work.tick, Integer(0));
-            ARIADNE_TESTING_EXPECT_EQUAL(path[1u].work.tick, Integer(1));
-            ARIADNE_TESTING_REQUIRE(path[1u].result.has_value());
-            ARIADNE_TESTING_PROVE(path[1u].result->kind == DiscreteEvolutionStepKind::HORIZON);
-        }
-        ARIADNE_TESTING_REQUIRE(split.publication_order.size() == 5u);
-        ARIADNE_TESTING_PROVE(split.publication_order[0u].trajectory == parent);
-        ARIADNE_TESTING_PROVE(split.publication_order[1u].trajectory == children[1u]);
-        ARIADNE_TESTING_PROVE(split.publication_order[3u].trajectory == children[0u]);
-        // LIFO processes the right child before the left child.
-        check_projection(split, Semantics::UPPER, {{1.0, 2.0}, {0.0, 1.0}}, {{1.0, 2.0}, {0.0, 1.0}});
+        const auto wide = evolver.evolution_history(initial, Integer(1), Semantics::UPPER);
+        const auto parent = wide.history.root().value();
+        ARIADNE_TESTING_PROVE(wide.history.children(parent).empty());
+        const auto& path = wide.history.object(parent).entries;
+        ARIADNE_TESTING_REQUIRE(path.size() == 2u);
+        ARIADNE_TESTING_REQUIRE(path[0u].result.has_value() && path[1u].result.has_value());
+        ARIADNE_TESTING_PROVE(path[0u].result->kind == DiscreteEvolutionStepKind::ADVANCE);
+        ARIADNE_TESTING_REQUIRE(path[0u].result->successors.size() == 1u);
+        ARIADNE_TESTING_PROVE(path[0u].result->successors.front() == (EvolutionCheckpointId{parent, 1u}));
+        ARIADNE_TESTING_PROVE(path[1u].result->kind == DiscreteEvolutionStepKind::HORIZON);
+        ARIADNE_TESTING_EXPECT_EQUAL(wide.publication_order.size(), 2u);
+        check_projection(wide, Semantics::UPPER, {{0.0, 2.0}}, {{0.0, 2.0}});
 
         // LOWER termination is computational completion, not horizon coverage.
         evolver.configuration().set_enable_premature_termination(true);
@@ -272,14 +251,13 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.orbit(incompatible, Integer(1), Semantics::UPPER));
     }
 
-    Void test_lower_witness_and_upper_subdivision() {
+    Void test_lower_witness_and_upper_unsplit() {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation translation(List<PrimedRealAssignment>{next(x) = x + 1});
         DiscreteTimeEvolver<ValidatedTag> evolver(translation);
         const auto initial = evolver.enclosure(ExactBoxType({
             {-1.0_x, 1.0_x}
         }));
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_enable_premature_termination(false);
         evolver.configuration().set_maximum_enclosure_radius(0.75);
 
@@ -297,16 +275,14 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(final_bounds.lower_bound().raw().get_d() <= 2.0);
         ARIADNE_TESTING_PROVE(final_bounds.upper_bound().raw().get_d() >= 2.0);
 
-        // UPPER may subdivide; the same configured radius must not cause
-        // the LOWER algorithm to generate uncertified child enclosures.
+        // The size limit cannot split either paradigm's source.
         const auto upper = evolver.orbit(initial, Integer(1), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(upper.final().size() > 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(upper.final().size(), 1u);
 
         // Nonlinear image: a point witness survives even when the computed
         // enclosure is wider than the exact reachable set.
         const DifferenceAlgebraicEquation quadratic(List<PrimedRealAssignment>{next(x) = x * x});
         DiscreteTimeEvolver<ValidatedTag> nonlinear(quadratic);
-        nonlinear.configuration().set_enable_subdivisions(true);
         nonlinear.configuration().set_enable_premature_termination(false);
         nonlinear.configuration().set_maximum_enclosure_radius(0.75);
         const auto nonlinear_lower = nonlinear.orbit(
@@ -462,7 +438,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         fig2.write("test_discrete_time_evolver_ty");
     }
 
-    Void test_subdivide() {
+    Void test_wide_nonlinear_enclosure() {
         Real a = 1.3_dec;
         Real b = 0.3_dec;
         RealVariable x("x"), y("y");
@@ -474,16 +450,15 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 
         DiscreteTimeEvolver<ValidatedTag> evolver(henon);
         evolver.configuration().set_maximum_enclosure_radius(0.1);
-        evolver.configuration().set_enable_subdivisions(true);
 
         auto orbit = evolver.orbit(initial_set, time, Semantics::UPPER);
 
-        ARIADNE_TESTING_PROVE(orbit.final().size() > 1);
+        ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 1u);
 
         LabelledFigure fig(Axes2d(-10 <= x <= 10, -10 <= y <= 10));
         fig << line_style(true) << fill_colour(cyan) << orbit.reach();
         fig << fill_colour(yellow) << orbit.final();
-        fig.write("test_discrete_time_evolver_xy_subdivisions");
+        fig.write("test_discrete_time_evolver_xy_unsplit");
     }
 };
 
@@ -491,10 +466,10 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_genealogical_execution);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_stopping_policies);
-    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_witness_and_upper_subdivision);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_witness_and_upper_unsplit);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_constrained_source_matches_continuous_admission);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_upper_initial_auxiliary_outputs_and_resume);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_evolve);
-    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_subdivide);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_wide_nonlinear_enclosure);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

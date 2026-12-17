@@ -56,6 +56,7 @@
 #include "integration/integrator.hpp"
 #include "logging/logging.hpp"
 #include "system/hybrid_automata.hpp"
+#include "system/system_function.hpp"
 #include "threading/floating_point_environment.hpp"
 #include "threading/thread_manager.hpp"
 #include "threading/threading_command_line_interface.hpp"
@@ -494,7 +495,21 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
     const auto space = problem.system.continuous_state_space(location);
     const StateAxes axes{space.index(RealVariable("x")), space.index(RealVariable("y")),
                          space.index(RealVariable("vx")), space.index(RealVariable("vy"))};
-    const ValidatedVectorMultivariateFunction field = problem.system.dynamic_function(location);
+    // The hybrid argument space also includes the clock if a guard or
+    // invariant refers to time. That does not make the ODE nonautonomous.
+    // Rebuild the state-only field from the original declarations, rejecting
+    // genuine time dependence rather than fixing the clock to an arbitrary value.
+    const auto auxiliary = problem.system.auxiliary_assignments(location);
+    const auto dynamics = problem.system.dynamic_assignments(location);
+    if (const auto clock = problem.system.time_variable(location)) {
+        for (const auto& assignment: auxiliary)
+            if (assignment.rhs.arguments().contains(*clock))
+                throw std::logic_error("SPRE comparison requires time-independent auxiliary assignments");
+        for (const auto& assignment: dynamics)
+            if (assignment.rhs.arguments().contains(*clock))
+                throw std::logic_error("SPRE comparison requires time-independent differential equations");
+    }
+    const ValidatedVectorMultivariateFunction field = make_dynamic_function(space, auxiliary, dynamics);
     GradedTaylorSeriesIntegrator integrator(StepMaximumError(8e-5));
     integrator.set_dynamic_directional_continuation(false);
     const EnclosureConfiguration config(integrator.function_factory());
@@ -502,7 +517,10 @@ int run_model_comparison(const ProblemType& problem, const Options& options, Ben
     const auto& source = initial.continuous_set();
     if (source.state_dimension() != 4u || field.argument_size() != source.state_dimension() ||
         field.result_size() != source.state_dimension() || source.number_of_parameters() != source.state_dimension())
-        throw std::logic_error("SPRE comparison requires an autonomous equation with the original initial coordinates");
+        throw std::logic_error("SPRE comparison dimension mismatch: state=" +
+            std::to_string(source.state_dimension()) + ", field arguments=" + std::to_string(field.argument_size()) +
+            ", field results=" + std::to_string(field.result_size()) +
+            ", initial parameters=" + std::to_string(source.number_of_parameters()));
     const auto domains = comparison_partition(source.parameter_domain(), axes, options.partition_depth);
 
     std::ofstream csv(options.csv, std::ios::out | std::ios::trunc);
@@ -647,7 +665,7 @@ int main(int argc, const char* argv[]) {
         if (!options.recombine && options.require_recombination)
             throw std::invalid_argument("cannot require recombination with recombination disabled");
 
-        if (ThreadManager::instance().concurrency() < 2u) {
+        if (!options.compare_models && ThreadManager::instance().concurrency() < 2u) {
             LOGGING_PRINTLN("Warning: SPRE reference requires multithreading for practical runtimes; use --concurrency max.")
         }
         if (!options.recombine && options.duration >= 200.0) {

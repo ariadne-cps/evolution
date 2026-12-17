@@ -30,6 +30,8 @@
 #define ARIADNE_HYBRID_CONTINUOUS_TIME_APPROXIMATE_EVOLVER_HPP
 
 #include <optional>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
@@ -101,14 +103,19 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
         TERMINATING_EVENT, INVARIANT_OR_PROGRESS, LIMIT_UNRESOLVED
     };
 
-    /** @brief Outgoing numerical operation, without validated evidence. */
-    struct StepResult {
+    /** @brief Outgoing numerical operation, without validated evidence.
+     *  @details The transient result owns the successor sample; the committed
+     *  result names its canonical entry. Duration, event and held inputs
+     *  describe the outgoing computation and remain with its producer.
+     */
+    template<class Successor>
+    struct LocalResult {
         StepKind kind;
         std::optional<Real> duration;
         std::optional<FloatDPApproximation> numerical_duration;
         std::optional<DiscreteEvent> event;
         Vector<FloatDPApproximation> inputs;
-        std::vector<Checkpoint> successors;
+        std::vector<Successor> successors;
 
         /** @brief Distinguish sampled flows from instantaneous resets. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
@@ -119,9 +126,22 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
                 default: return GenealogyOperation::UNKNOWN;
             }
         }
+        /** @brief Commit the outgoing operation and installed successor identities. */
+        auto commit(const std::vector<EvolutionCheckpointId>& ids) && {
+            if (ids.size() != successors.size())
+                throw std::logic_error("Successor publication count mismatch");
+            return LocalResult<EvolutionCheckpointId>{
+                kind, std::move(duration), std::move(numerical_duration), std::move(event),
+                std::move(inputs), ids};
+        }
     };
 
-    using Forest = EvolutionForest<Checkpoint, StepResult>;
+    /** @brief Transient numerical result before publication. */
+    using StepResult = LocalResult<Checkpoint>;
+    /** @brief Retained outgoing operation with canonical successor identities. */
+    using CommittedResult = LocalResult<EvolutionCheckpointId>;
+
+    using Forest = EvolutionForest<Checkpoint, CommittedResult>;
     struct EvolutionRun {
         Forest forest;
         Semantics semantics() const { return Semantics::NONE; }

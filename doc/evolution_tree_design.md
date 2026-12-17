@@ -2028,3 +2028,18 @@ unchanged. Regression checks cover ordered native IDs, public edge and
 observation identity, tick advancement, child and same-node origins, and
 blocked results without successors. Existing analytical paths and recorded
 input calls continue to exercise competing resets and progression.
+
+## Canonical successor ownership for approximate continuous hybrid evolution
+
+Separate transient LocalResult<Checkpoint> from committed
+LocalResult<EvolutionCheckpointId>. Both the single-sample and list
+simulation paths transfer the accepted sample into the destination entry.
+The producer retains the operation kind, physical and numerical duration,
+selected event, held inputs and ordered destination identities. No second
+copy of the successor sample survives publication. The existing numerical
+integrator and event selection are unchanged; flows append to the current
+node and resets derive a child at the same physical time with incremented
+jump index. Regressions verify native and public identities, pointer aliases,
+flow duration, reset clock semantics, event identity, reverse origins, and
+held input data without changing analytical expectations or terminal rules.
+Only the validated continuous hybrid scheduler remains to migrate.

@@ -28,6 +28,8 @@
 
 #include <cmath>
 #include <sstream>
+#include <type_traits>
+#include <vector>
 
 #include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_continuous_time_approximate_evolver.hpp"
@@ -110,6 +112,10 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
     Void test_genealogical_flow_and_reset() {
         using Evolver = HybridContinuousTimeEvolver<ApproximateTag>;
         using Kind = Evolver::StepKind;
+        static_assert(std::is_same_v<decltype(Evolver::StepResult::successors),
+                                     std::vector<Evolver::Checkpoint>>);
+        static_assert(std::is_same_v<decltype(Evolver::CommittedResult::successors),
+                                     std::vector<EvolutionCheckpointId>>);
         auto system = flow_system();
         system.new_mode(target, {dot(x) = 0, dot(y) = 0}, {let(z) = x + 2 * y});
         system.new_transition(q, jump, target, {next(x) = 0, next(y) = y}, x >= Real(1 / 4_q), EventKind::URGENT);
@@ -131,6 +137,16 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
             ARIADNE_TESTING_REQUIRE(prefix[i].result->numerical_duration.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(prefix[i].result->numerical_duration->get_d(), 0.25);
             ARIADNE_TESTING_EXPECT_EQUAL(prefix[i].result->inputs.size(), 0u);
+            ARIADNE_TESTING_REQUIRE(prefix[i].result->successors.size() == 1u);
+            const auto id = prefix[i].result->successors.front();
+            ARIADNE_TESTING_PROVE(id == (EvolutionCheckpointId{root, i + 1u}));
+            ARIADNE_TESTING_PROVE(&tree.history.object(id.trajectory).entries.at(id.entry).work == &prefix[i + 1u].work);
+            ARIADNE_TESTING_REQUIRE(prefix[i + 1u].origin.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(prefix[i + 1u].origin->entry, i);
+            ARIADNE_TESTING_EXPECT_EQUAL(prefix[i + 1u].origin->successor, 0u);
+            ARIADNE_TESTING_REQUIRE(prefix[i].result->duration.has_value());
+            ARIADNE_TESTING_PROVE(same(prefix[i + 1u].work.time.continuous_time() -
+                                      prefix[i].work.time.continuous_time(), *prefix[i].result->duration));
         }
         const auto& before = prefix.back();
         ARIADNE_TESTING_REQUIRE(before.result.has_value());
@@ -141,6 +157,9 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         const auto children = tree.history.children(root);
         ARIADNE_TESTING_REQUIRE(children.size() == 1u);
         const auto child = children[0u];
+        ARIADNE_TESTING_REQUIRE(before.result->successors.size() == 1u);
+        ARIADNE_TESTING_PROVE(before.result->successors.front() == (EvolutionCheckpointId{child, 0u}));
+        ARIADNE_TESTING_PROVE(!before.result->numerical_duration.has_value());
         const auto& metadata = tree.history.metadata(child);
         ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
         ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 2u);
@@ -185,6 +204,44 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         ARIADNE_TESTING_REQUIRE(observed_local.has_value());
         ARIADNE_TESTING_PROVE(observed_local->successor_count.has_value());
         ARIADNE_TESTING_PROVE(observed_local->contributions.empty());
+        std::size_t flows = 0u, resets = 0u;
+        view->visit_checkpoints([&](const GenealogyCheckpoint& checkpoint) {
+            const auto& history = native->forest.roots.at(checkpoint.id.root_index).history;
+            const auto& producer = history.object(checkpoint.id.native.trajectory).entries.at(checkpoint.id.native.entry);
+            ARIADNE_TESTING_REQUIRE(producer.result.has_value());
+            const auto edges = view->successors(checkpoint.id);
+            ARIADNE_TESTING_REQUIRE(edges.size() == producer.result->successors.size());
+            for (std::size_t ordinal = 0u; ordinal != edges.size(); ++ordinal) {
+                const auto& edge = edges[ordinal];
+                const auto id = producer.result->successors[ordinal];
+                ARIADNE_TESTING_EXPECT_EQUAL(edge.target.root_index, checkpoint.id.root_index);
+                ARIADNE_TESTING_PROVE(edge.target.native == id);
+                ARIADNE_TESTING_PROVE(edge.operation == producer.result->genealogy_operation(ordinal));
+                const auto& destination = history.object(id.trajectory).entries.at(id.entry);
+                const auto observed = view->observation(edge.target);
+                ARIADNE_TESTING_PROVE(observed.state.get<decltype(destination.work.point)>().get() == &destination.work.point);
+                ARIADNE_TESTING_PROVE(observed.clock.get<HybridTime>().get() == &destination.work.time);
+                if (producer.result->kind == Kind::FLOW) {
+                    ++flows;
+                    ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION);
+                    ARIADNE_TESTING_PROVE(id.trajectory == checkpoint.id.native.trajectory);
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.work.continuous_step, producer.work.continuous_step + 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.work.time.discrete_time(), producer.work.time.discrete_time());
+                } else {
+                    ++resets;
+                    ARIADNE_TESTING_PROVE(producer.result->kind == Kind::RESET);
+                    ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION);
+                    ARIADNE_TESTING_PROVE(history.parent(id.trajectory) == checkpoint.id.native.trajectory);
+                    ARIADNE_TESTING_REQUIRE(producer.result->event.has_value());
+                    ARIADNE_TESTING_PROVE(*producer.result->event == jump);
+                    ARIADNE_TESTING_PROVE(same(destination.work.time.continuous_time(), producer.work.time.continuous_time()));
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.work.time.discrete_time(), producer.work.time.discrete_time() + Integer(1));
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.work.continuous_step, producer.work.continuous_step);
+                }
+            }
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(flows, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(resets, 1u);
         const auto copy = retained;
         ARIADNE_TESTING_PROVE(copy.history().get<Evolver::EvolutionRun>() == native);
         ARIADNE_TESTING_PROVE(&copy.curves() == &retained.curves());

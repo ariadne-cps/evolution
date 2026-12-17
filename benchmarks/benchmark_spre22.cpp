@@ -28,7 +28,10 @@
  *  at 0b6fcf333ef4018bbca0092dea8e3a6abe0263f1, suite/nln/SPRE22.hpp.
  */
 
+#include <algorithm>
+#include <array>
 #include <cfenv>
+#include <utility>
 #include <cmath>
 #include <exception>
 #include <fstream>
@@ -39,6 +42,8 @@
 #include <vector>
 
 #include "algebra/matrix.hpp"
+#include "evolution/enclosure.hpp"
+#include "evolution/hybrid_enclosure.hpp"
 #include "evolution/enclosure_recombiner.hpp"
 #include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_constraint_set.hpp"
@@ -204,6 +209,9 @@ struct Options {
     unsigned events = 3u, samples = 1u;
     bool recombine = true, require_safe = false, require_recombination = false;
     std::string csv = "spre22.csv";
+    bool compare_models = false;
+    unsigned partition_depth = 2u;
+    double fixed_step = 1.0 / 16.0;
 };
 
 List<ArgumentParser> argument_parsers(Options& options) {
@@ -229,6 +237,16 @@ List<ArgumentParser> argument_parsers(Options& options) {
     };
     count("e", "events", "Maximum discrete events (default: 3)", options.events, true);
     count("n", "samples", "Measured runs (default: 1)", options.samples, false);
+    count("", "partition-depth", "Comparison: bisection levels, alternating x/y (default: 2)", options.partition_depth, true);
+    parsers.append(make_valued_argument_parser("", "fixed-step", "Comparison: prescribed time step (default: 0.0625)",
+        [&options](const String& value) -> VoidFunction {
+            std::size_t used = 0u;
+            const std::string input(value);
+            const double n = std::stod(input, &used);
+            if (used != input.size() || !std::isfinite(n) || n <= 0.0)
+                throw std::invalid_argument("expected a finite positive fixed step");
+            return [&options, n] { options.fixed_step = n; };
+        }));
     auto flag = [&](const String& name, const String& description, bool& setting) {
         parsers.append(make_valued_argument_parser("", name, description,
             [&setting](const String& value) -> VoidFunction {
@@ -238,6 +256,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
                 return [&setting, n] { setting = n == 1u; };
             }));
     };
+    flag("compare-models", "Compare autonomous and shared-model approaching evolution (default: 0)", options.compare_models);
     flag("recombine", "Enable ARCH proximity recombination (default: 1)", options.recombine);
     flag("require-safe", "Return failure if safety is not certified (default: 0)", options.require_safe);
     flag("require-recombination", "Return failure if no replacement is recorded (default: 0)", options.require_recombination);
@@ -274,6 +293,273 @@ void configure(HybridContinuousTimeEvolver<ValidatedTag>& evolver, bool recombin
         evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory(
             admission, NoRecombinationPolicy{}, trigger, ReferenceEnclosureRecombiner{}, context));
     }
+}
+
+// Diagnostic model groups, not production multipatch Enclosures. Each group
+// owns one joint chart and persistent active domains in its original coordinates.
+// Independent groups are executed in parallel; the shared case has one group.
+struct ComparisonGroup {
+    Enclosure model;
+    std::vector<ExactBoxType> domains;
+};
+
+using Widths = std::array<double, 4>;
+using StateAxes = std::array<SizeType, 4>;
+
+struct ModelWork {
+    SizeType flow_calls = 0u, reach_compositions = 0u, endpoint_sections = 0u;
+    double integration_ms = 0.0, composition_ms = 0.0, range_ms = 0.0;
+    Widths endpoint_width{}, reach_width{};
+    double endpoint_error = 0.0;
+    bool guard_inactive = true;
+};
+
+struct ModelComparison {
+    bool completed = false;
+    SizeType models = 0u, materializations = 0u, accepted_steps = 0u;
+    double accepted_time = 0.0, setup_ms = 0.0, total_ms = 0.0;
+    ModelWork work;
+    Widths final_width{};
+    std::string error;
+};
+
+std::vector<ExactBoxType> comparison_partition(const ExactBoxType& original, const StateAxes& axes, unsigned depth) {
+    std::vector<ExactBoxType> domains{original};
+    for (unsigned level = 0u; level < depth; ++level) {
+        std::vector<ExactBoxType> children;
+        children.reserve(2u * domains.size());
+        for (const auto& d: domains) {
+            const auto halves = Ariadne::split(d, axes[level % 2u]);
+            children.push_back(halves.first);
+            children.push_back(halves.second);
+        }
+        domains = std::move(children);
+    }
+    return domains;
+}
+
+void accumulate_widths(Widths& widths, const UpperBoxType& box, const StateAxes& axes) {
+    for (SizeType i = 0u; i < widths.size(); ++i) {
+        const auto& interval = box[axes[i]];
+        const double width = interval.upper_bound().raw().get_d() - interval.lower_bound().raw().get_d();
+        if (!std::isfinite(width) || width < 0.0)
+            throw std::runtime_error("Nonfinite or empty SPRE comparison range");
+        widths[i] = std::max(widths[i], width);
+    }
+}
+
+void merge_widths(Widths& target, const Widths& source) {
+    for (SizeType i = 0u; i < target.size(); ++i)
+        target[i] = std::max(target[i], source[i]);
+}
+
+void compare_model_step(ComparisonGroup& group, const ValidatedVectorMultivariateFunction& field,
+                        const GradedTaylorSeriesIntegrator& integrator, const StepSizeType& h,
+                        const StateAxes& axes, ModelWork& work) {
+    const auto integration_start = Bench::Clock::now();
+    // Native whole-chart composition requires coverage of the entire model
+    // argument range, not just a narrower box obtained from a local domain.
+    const auto box = cast_exact_box(UpperBoxType(group.model.state_function().range()));
+    ++work.flow_calls;
+    const auto flow = integrator.flow_step(field, box, h);
+    const auto integration_stop = Bench::Clock::now();
+    work.integration_ms = Bench::elapsed_ns(integration_start, integration_stop) / 1e6;
+    const auto flow_domain = flow.domain();
+    const auto elapsed = flow_domain[flow_domain.dimension() - 1u];
+    if (!definitely(elapsed.lower_bound() == 0) || !definitely(elapsed.upper_bound() == h))
+        throw std::runtime_error("Integrator did not certify the prescribed duration");
+
+    // One reach composition per model. The endpoint is a time section of
+    // the already composed reach, not a second composition with the source.
+    auto reach = group.model;
+    reach.apply_full_reach_step(flow);
+    ++work.reach_compositions;
+    const auto endpoint = partial_evaluate(reach.state_function(), reach.number_of_parameters() - 1u, h);
+    ++work.endpoint_sections;
+    group.model.apply_parameterised_fixed_evolve_step(endpoint, h);
+    const auto composition_stop = Bench::Clock::now();
+    work.composition_ms = Bench::elapsed_ns(integration_stop, composition_stop) / 1e6;
+
+    const auto reach_view = reach.patches().at(0u);
+    const auto endpoint_view = group.model.patches().at(0u);
+    for (const auto& d: group.domains) {
+        const auto tube = reach_view.restricted(product(d, elapsed)).state_range();
+        const auto endpoint_range = endpoint_view.restricted(d).state_range();
+        // Certify the urgent approaching guard stays inactive throughout
+        // the swept tube. Timeout guards are excluded by duration < 120.
+        if (!definitely(tube[axes[0]].upper_bound() < -100))
+            work.guard_inactive = false;
+        accumulate_widths(work.reach_width, tube, axes);
+        accumulate_widths(work.endpoint_width, endpoint_range, axes);
+    }
+    const auto errors = group.model.state_function().errors();
+    for (SizeType i = 0u; i < errors.size(); ++i) {
+        const double error = errors[i].get(dp).raw().get_d();
+        if (!std::isfinite(error) || error < 0.0)
+            throw std::runtime_error("Nonfinite or invalid SPRE comparison model error");
+        work.endpoint_error = std::max(work.endpoint_error, error);
+    }
+    work.range_ms = Bench::elapsed_ns(composition_stop, Bench::Clock::now()) / 1e6;
+}
+
+ModelComparison measure_model_comparison(const Enclosure& source, const std::vector<ExactBoxType>& domains,
+                                         const ValidatedVectorMultivariateFunction& field,
+                                         const GradedTaylorSeriesIntegrator& integrator,
+                                         const StateAxes& axes, const Options& options, bool shared) {
+    ModelComparison m;
+    m.models = shared ? 1u : domains.size();
+    const auto start = Bench::Clock::now();
+    try {
+        std::vector<ComparisonGroup> groups;
+        groups.reserve(m.models);
+        if (shared) {
+            groups.push_back({source, domains});
+        } else {
+            for (const auto& d: domains) {
+                if (d == source.parameter_domain()) {
+                    groups.push_back({source, {d}});
+                } else {
+                    groups.push_back({restriction(source, d), {d}});
+                    ++m.materializations;
+                }
+            }
+        }
+        m.setup_ms = Bench::elapsed_ns(start, Bench::Clock::now()) / 1e6;
+        const StepSizeType horizon(options.duration), fixed_step(options.fixed_step);
+        StepSizeType time(0u);
+        while (time < horizon) {
+            const StepSizeType remaining = horizon - time;
+            const StepSizeType h = remaining < fixed_step ? remaining : fixed_step;
+            std::vector<ModelWork> work(groups.size());
+            std::vector<std::exception_ptr> errors(groups.size());
+            const int rounding_mode = std::fegetround();
+            const auto run_group = [&](const SizeType& i) {
+                try {
+                    ScopedRoundingMode rounding(rounding_mode);
+                    // The integrator is configured identically for each group;
+                    // avoid sharing any mutable solver state across workers.
+                    const GradedTaylorSeriesIntegrator local(integrator);
+                    compare_model_step(groups[i], field, local, h, axes, work[i]);
+                } catch (...) {
+                    errors[i] = std::current_exception();
+                }
+            };
+            if (groups.size() == 1u) {
+                run_group(0u);
+            } else {
+                StaticWorkload<SizeType> workload(run_group);
+                for (SizeType i = 0u; i < groups.size(); ++i) workload.append(i);
+                workload.process();
+            }
+            Widths step_width{};
+            for (const auto& w: work) {
+                m.work.flow_calls += w.flow_calls;
+                m.work.reach_compositions += w.reach_compositions;
+                m.work.endpoint_sections += w.endpoint_sections;
+                m.work.integration_ms += w.integration_ms;
+                m.work.composition_ms += w.composition_ms;
+                m.work.range_ms += w.range_ms;
+                m.work.guard_inactive = m.work.guard_inactive && w.guard_inactive;
+                merge_widths(step_width, w.endpoint_width);
+                merge_widths(m.work.endpoint_width, w.endpoint_width);
+                merge_widths(m.work.reach_width, w.reach_width);
+                m.work.endpoint_error = std::max(m.work.endpoint_error, w.endpoint_error);
+            }
+            for (const auto& error: errors)
+                if (error) std::rethrow_exception(error);
+            if (!m.work.guard_inactive)
+                throw std::runtime_error("Cannot certify approaching throughout the prescribed reach step");
+
+            // Only a completely certified common step advances the clock.
+            time = time + h;
+            ++m.accepted_steps;
+            m.accepted_time = time.get_d();
+            m.final_width = step_width;
+        }
+        m.completed = true;
+    } catch (const std::exception& error) {
+        m.error = error.what();
+    }
+    m.total_ms = Bench::elapsed_ns(start, Bench::Clock::now()) / 1e6;
+    return m;
+}
+
+template<class ProblemType>
+int run_model_comparison(const ProblemType& problem, const Options& options, Bench::CommandLine& cli) {
+    if (options.duration >= 120.0 || options.fixed_step > 1.0 || options.partition_depth > 8u ||
+        options.duration / options.fixed_step > 100000.0 || options.require_recombination)
+        throw std::invalid_argument("Comparison requires duration < 120, fixed step <= 1, partition depth <= 8, at most 100000 steps and no recombination gate");
+
+    const auto location = problem.initial_set.location();
+    const auto space = problem.system.continuous_state_space(location);
+    const StateAxes axes{space.index(RealVariable("x")), space.index(RealVariable("y")),
+                         space.index(RealVariable("vx")), space.index(RealVariable("vy"))};
+    const ValidatedVectorMultivariateFunction field = problem.system.dynamic_function(location);
+    GradedTaylorSeriesIntegrator integrator(StepMaximumError(8e-5));
+    integrator.set_dynamic_directional_continuation(false);
+    const EnclosureConfiguration config(integrator.function_factory());
+    const HybridEnclosure initial(problem.initial_set, space, config);
+    const auto& source = initial.continuous_set();
+    if (source.state_dimension() != 4u || field.argument_size() != source.state_dimension() ||
+        field.result_size() != source.state_dimension() || source.number_of_parameters() != source.state_dimension())
+        throw std::logic_error("SPRE comparison requires an autonomous equation with the original initial coordinates");
+    const auto domains = comparison_partition(source.parameter_domain(), axes, options.partition_depth);
+
+    std::ofstream csv(options.csv, std::ios::out | std::ios::trunc);
+    if (!csv) throw std::runtime_error("Cannot open SPRE model comparison CSV");
+    csv << std::setprecision(17);
+    csv << "sample,mode,duration,fixed_step,partition_depth,concurrency,completed,accepted_time,accepted_steps,"
+           "domains,models,materializations,flow_calls,reach_compositions,endpoint_sections,setup_ms,total_ms,"
+           "integration_work_ms,composition_work_ms,range_work_ms,max_endpoint_error";
+    for (const char* prefix: {"max_endpoint_width", "max_reach_width", "final_width"})
+        for (const char* component: {"x", "y", "vx", "vy"})
+            csv << ',' << prefix << '_' << component;
+    csv << '\n';
+    Bench::Runner runner(cli);
+    unsigned round = 0u;
+    bool complete = true;
+    ModelComparison autonomous, shared;
+    const auto completed = runner.run("spre22-model-comparison", options.samples, [] {}, [&] {
+        // Alternate order to limit first-run and cache bias.
+        if (round % 2u == 0u) {
+            autonomous = measure_model_comparison(source, domains, field, integrator, axes, options, false);
+            shared = measure_model_comparison(source, domains, field, integrator, axes, options, true);
+        } else {
+            shared = measure_model_comparison(source, domains, field, integrator, axes, options, true);
+            autonomous = measure_model_comparison(source, domains, field, integrator, axes, options, false);
+        }
+    }, [&] {
+        if (round >= cli.warmups()) {
+            const auto write = [&](const char* mode, const ModelComparison& m) {
+                csv << round - cli.warmups() + 1u << ',' << mode << ',' << options.duration << ','
+                    << options.fixed_step << ',' << options.partition_depth << ','
+                    << ThreadManager::instance().concurrency() << ',' << m.completed << ',' << m.accepted_time << ','
+                    << m.accepted_steps << ',' << domains.size() << ',' << m.models << ',' << m.materializations << ','
+                    << m.work.flow_calls << ',' << m.work.reach_compositions << ',' << m.work.endpoint_sections << ','
+                    << std::llround(m.setup_ms) << ',' << std::llround(m.total_ms) << ','
+                    << std::llround(m.work.integration_ms) << ',' << std::llround(m.work.composition_ms) << ','
+                    << std::llround(m.work.range_ms) << ',' << m.work.endpoint_error;
+                for (const auto& widths: {m.work.endpoint_width, m.work.reach_width, m.final_width})
+                    for (const double width: widths) csv << ',' << width;
+                csv << '\n';
+                LOGGING_PRINTLN("SPRE22 model comparison | mode=" << mode << " | complete=" << m.completed
+                    << " | steps=" << m.accepted_steps << " | flow calls=" << m.work.flow_calls
+                    << " | reach compositions=" << m.work.reach_compositions << " | ms=" << std::llround(m.total_ms))
+                if (!m.completed) {
+                    LOGGING_PRINTLN("SPRE22 model comparison failed: " << m.error)
+                }
+                complete = complete && m.completed;
+            };
+            write("autonomous", autonomous);
+            write("shared", shared);
+            csv.flush();
+            if (!csv) throw std::runtime_error("Failed to write SPRE model comparison CSV");
+        }
+        ++round;
+    });
+    if (completed.size() != options.samples)
+        throw std::runtime_error("Incorrect SPRE model comparison sample count");
+    return complete ? 0 : 2;
 }
 
 struct Measurement {
@@ -369,6 +655,7 @@ int main(int argc, const char* argv[]) {
         }
 
         const auto problem = make_space_rendezvous_problem();
+        if (options.compare_models) return run_model_comparison(problem, options, cli);
         HybridContinuousTimeEvolver<ValidatedTag> evolver(problem.system);
         configure(evolver, options.recombine);
         const HybridTime horizon(ExactDouble(options.duration), options.events);

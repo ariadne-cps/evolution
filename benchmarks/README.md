@@ -402,3 +402,59 @@ cmake --build build-release --parallel --target benchmark_spre22
 SPRE defaults to maximum hardware concurrency (the generic threading CLI defaults to zero). Use --concurrency max or a fixed positive worker count. Full-horizon SPRE with recombination enabled is the primary before/after comparison. No-recombination is an optional bounded-horizon diagnostic only; a full run is not required. Use identical hardware, build/compiler, worker count, duration and event limit across revisions. Repeat samples as resources permit. All output paths are overwritten. Default settings match ARCH: graded Taylor series, error 8e-5, symbolic remainder 32, QR preconditioning 8e-5, dynamic directional continuation disabled, max step 1, radius 12, spatial error 1e-2; location admission, proximity distance 12, group cap 512, time distance 12, x/y scaling 12, trigger period 512, reference recombiner context 12. No-recombination mode changes only the grouping policy.
 
 CSV rows are measured samples (warmups excluded). Evolution, lazy orbit projection and safety checking are timed separately. All SPRE CSV timing fields use integer milliseconds (rounded independently); the primary metric is verification_total_ms, measured from the start of orbit computation through completion of the original ARCH property check. Genealogy traversal, reporting and plotting are excluded. The maintainer reported 136 seconds for the original ARCH run with recombination and --concurrency max (24 threads), including property checking; this is a preliminary external reference, not a measured result of this executable. ARCH logging and timing overhead may differ. The first supplied run of this executable is preserved in benchmarks/baselines/spre-baseline.csv (original nanosecond schema); its total is 135933 ms rounded, with 24 threads, recombination enabled and zero possible violations. Use this baseline for preliminary comparisons, retaining the original run conditions; one sample does not quantify variability. Reach counts per location, final and intermediate counts, possible safety violations, checkpoint counts, subdivision and transition edge counts, recombination source edges and replacement checkpoint counts are recorded. Split edges are not split-operation counts, and will not expose future purely internal splitting; add direct numeric counters during S2. Counts and absence of detected safety violations are diagnostics, not proofs of complete coverage or equality between runs. The safety checks use the ARCH predicates: rendezvous cone and velocity bound, and disjointness of at least one abort coordinate from [-1,1]. Optional gates return exit status 2 after writing measurements if a measured run fails certification or records no recombination as requested; unexpected errors return 1. No-recombination mode also rejects any recorded replacement. Benchmark is built by Release CI but not executed by CTest.
+
+
+### SPRE22: prescribed-step autonomous/shared model comparison
+
+The existing executable also supports a controlled comparison of the original
+approaching equation and initial set. No separate benchmark target is needed.
+
+```sh
+# First validate that the common fixed step succeeds in both modes.
+./build-release/benchmarks/benchmark_spre22 --compare-models 1 --duration 1 --fixed-step 0.0625 --partition-depth 2 --concurrency max --samples 1 --warmups 0 --csv spre-model-smoke.csv
+# Short paired measurement; decrease the fixed step for BOTH modes if necessary.
+./build-release/benchmarks/benchmark_spre22 --compare-models 1 --duration 10 --fixed-step 0.0625 --partition-depth 4 --concurrency max --samples 5 --warmups 1 --csv spre-model-comparison.csv
+```
+
+Each measured sample contains an autonomous and a shared row, with alternating
+execution order. The partition is identical in both modes (2^depth boxes,
+bisecting x and y alternately). In the autonomous mode each box has its own
+materialized chart and independently integrated flow. In the shared mode one
+chart and a persistent list of active boxes represent all restrictions. Each
+group computes one validated fixed-duration flow, composes one reach map, and
+extracts the endpoint from that map. The shared restrictions do not re-expand
+the polynomial. Independent groups run through the configured thread manager.
+Both modes follow the same prescribed schedule, clipping only the last step
+to the exact horizon; neither mode may silently shorten an unsuccessful step.
+The common flow must be valid on the whole backing state chart. The swept
+ranges on every active domain must certify x < -100 throughout each accepted
+step. The horizon must be below 120 to exclude timeout/invariant events.
+
+The comparison uses the ordinary fixed-flow GradedTaylorSeriesIntegrator
+kernel with error 8e-5, not the ARCH adaptive symbolic-remainder/QR
+continuation path. There is no adaptive subdivision, recombination,
+reconditioning or hybrid orbit construction in this diagnostic path. This
+isolates the numerical reuse; it is not a measurement of the eventual
+production multipatch Enclosure implementation. The full SPRE default
+behavior, numerical configuration and CSV schema are unchanged.
+`--require-recombination 1` is invalid here. The event limit and recombination
+policy are not used; the approaching-guard certification is mandatory,
+independent of `--require-safe`.
+
+Comparison CSV uses its own schema: accepted time/steps and completion,
+number of active domains and model groups, initial materializations,
+flow calls, reach compositions, endpoint sections, setup/total wall time
+and summed per-group phase times (milliseconds). Summed phase times measure
+work, not CPU time or elapsed wall time; they can exceed total_ms under
+parallel execution. They omit unfinished phases that throw. Counts include
+work performed before failure. The maximum endpoint remainder and maximum
+per-coordinate local widths (over accepted and attempted steps), plus final
+accepted per-coordinate maximum local endpoint widths, provide accuracy
+diagnostics. They are not whole-set equivalence certificates. A failed
+run is written with completed=0, accepted_time/steps for the certified prefix
+and a diagnostic in the log; exit code 2 if either measured mode fails.
+Do not compute a speedup from an incomplete pair or claim a speedup at
+comparable accuracy without inspecting the numerical quality columns.
+Sweep partition depth (including 0 as singleton control), fixed step, and
+worker count on the same hardware. The prescribed step examples have not
+yet been qualified by running them.

@@ -142,10 +142,19 @@ class DiscreteTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInter
     //! \brief Radius limit for optional premature termination of LOWER evolution.
     RealType _maximum_enclosure_radius;
 
+    //! \brief Maximum bisection depth during initial admission; zero disables it.
+    SizeType _initial_subdivision_depth = 0u;
+
     //! \brief Allow premature termination of lower evolution.
     Bool _enable_premature_termination;
 
   public:
+    //! \brief Optional initial partition depth, independent of semantics and LOWER stopping.
+    //! \details Nonzero opts into admission of the original admissible initial source.
+    //! Do not enable this policy for a restart from an already reached enclosure.
+    SizeType initial_subdivision_depth() const { return _initial_subdivision_depth; }
+    Void set_initial_subdivision_depth(SizeType value) { _initial_subdivision_depth = value; }
+
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const RealType value) { _maximum_enclosure_radius = value; }
 

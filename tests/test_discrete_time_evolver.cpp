@@ -208,6 +208,40 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto zero = evolver.evolution_history(initial, Integer(0), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.project_orbit().final().size(), 1u);
         check_projection(zero, Semantics::LOWER, {}, {{-1.0, 1.0}});
+
+        // Explicit initial partition, never a propagation split.
+        evolver.configuration().set_initial_subdivision_depth(1u);
+        const auto partitioned = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
+        const auto partition_root = partitioned.history.root().value();
+        const auto children = partitioned.history.children(partition_root);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        const auto& admission = partitioned.history.object(partition_root).entries;
+        ARIADNE_TESTING_REQUIRE(admission.size() == 1u && admission.front().result.has_value());
+        ARIADNE_TESTING_PROVE(admission.front().result->kind == DiscreteEvolutionStepKind::INITIAL_SUBDIVISION);
+        ARIADNE_TESTING_PROVE(admission.front().result->contributions.empty());
+        ARIADNE_TESTING_REQUIRE(admission.front().result->successors.size() == 2u);
+        for (std::size_t i = 0u; i != children.size(); ++i) {
+            const auto child = children[i];
+            ARIADNE_TESTING_PROVE(admission.front().result->successors[i] == (EvolutionCheckpointId{child, 0u}));
+            ARIADNE_TESTING_PROVE(admission.front().result->genealogy_operation(i) == GenealogyOperation::INITIAL_SUBDIVISION);
+            ARIADNE_TESTING_PROVE(partitioned.history.children(child).empty());
+            const auto& branch = partitioned.history.object(child).entries;
+            ARIADNE_TESTING_REQUIRE(branch.size() == 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL(branch.front().work.tick, Integer(0));
+            ARIADNE_TESTING_EXPECT_EQUAL(branch.back().work.tick, Integer(2));
+            ARIADNE_TESTING_PROVE(partitioned.history.metadata(child).complete);
+        }
+        check_projection(partitioned, Semantics::UPPER, {{0.0, 1.0}, {1.0, 2.0}, {1.0, 2.0}, {2.0, 3.0}}, {{1.0, 2.0}, {2.0, 3.0}});
+        const auto at_initial = evolver.evolution_history(initial, Integer(0), Semantics::UPPER);
+        check_projection(at_initial, Semantics::UPPER, {}, {{-1.0, 0.0}, {0.0, 1.0}});
+        // The actual initial box has admissible states on both halves.
+        // LOWER uses the same initial partition, including at zero horizon.
+        const auto lower_initial = evolver.evolution_history(initial, Integer(0), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_initial.history.children(lower_initial.history.root().value()).size(), 2u);
+        check_projection(lower_initial, Semantics::LOWER, {}, {{-1.0, 0.0}, {0.0, 1.0}});
+        const auto lower_partitioned = evolver.evolution_history(initial, Integer(1), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_partitioned.history.children(lower_partitioned.history.root().value()).size(), 2u);
+        check_projection(lower_partitioned, Semantics::LOWER, {{0.0, 1.0}, {1.0, 2.0}}, {{0.0, 1.0}, {1.0, 2.0}});
     }
 
     Void test_stopping_policies() {

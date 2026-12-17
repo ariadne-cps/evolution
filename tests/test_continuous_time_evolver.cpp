@@ -211,6 +211,74 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(outgoing.front().operation == GenealogyOperation::PROGRESSION);
     }
 
+    Void test_initial_partition_precedes_propagation() {
+        using Evolver = ContinuousTimeEvolver<ValidatedTag>;
+        RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+        Evolver evolver(equation, integrator);
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().set_maximum_enclosure_radius(0.25);
+        evolver.configuration().set_initial_subdivision_depth(1u);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto orbit = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        const auto run = orbit.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(run != nullptr);
+        const auto root = run->history.root().value();
+        const auto children = run->history.children(root);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        const auto& root_entries = run->history.object(root).entries;
+        ARIADNE_TESTING_REQUIRE(root_entries.size() == 1u && root_entries.front().result.has_value());
+        ARIADNE_TESTING_PROVE(root_entries.front().result->kind == Evolver::StepKind::INITIAL_SUBDIVISION);
+        ARIADNE_TESTING_PROVE(root_entries.front().result->contributions.empty());
+        const auto view = orbit.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value() && view->roots().size() == 1u);
+        const auto edges = view->successors(view->roots().front());
+        ARIADNE_TESTING_REQUIRE(edges.size() == 2u);
+        for (std::size_t i = 0u; i != children.size(); ++i) {
+            const auto child = children[i];
+            ARIADNE_TESTING_PROVE(edges[i].operation == GenealogyOperation::INITIAL_SUBDIVISION);
+            ARIADNE_TESTING_PROVE(edges[i].target.native == (EvolutionCheckpointId{child, 0u}));
+            ARIADNE_TESTING_PROVE(run->history.children(child).empty());
+            const auto& branch = run->history.object(child).entries;
+            ARIADNE_TESTING_REQUIRE(branch.size() >= 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL(branch.front().work.first, Dyadic(0u));
+            ARIADNE_TESTING_EXPECT_EQUAL(branch.back().work.first, Dyadic(0.25_x));
+            ARIADNE_TESTING_PROVE(run->history.metadata(child).complete);
+        }
+        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
+        for (std::size_t i = 0u; i != 2u; ++i) {
+            const auto bounds = orbit.final()[i].euclidean_set().bounding_box()[0u];
+            ARIADNE_TESTING_EXPECT_WITHIN(bounds.lower_bound().raw().get_d(), -0.75 + static_cast<double>(i), 1e-8);
+            ARIADNE_TESTING_EXPECT_WITHIN(bounds.upper_bound().raw().get_d(), 0.25 + static_cast<double>(i), 1e-8);
+        }
+        const auto zero = evolver.orbit(initial, Real(0), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(zero.final().size(), 2u);
+        const auto point = evolver.enclosure(ExactBoxType({{0, 0}}));
+        const auto degenerate = evolver.orbit(point, Real(0), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(degenerate.final().size(), 1u);
+        const auto lower_zero = evolver.orbit(initial, Real(0), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_zero.final().size(), 2u);
+        // Keep the genuine initial partition while allowing both exact
+        // half-boxes to evolve under the independent LOWER size policy.
+        evolver.configuration().set_maximum_enclosure_radius(1.0);
+        const auto lower = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(lower.final().size() == 2u);
+        const auto lower_run = lower.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(lower_run != nullptr);
+        const auto lower_children = lower_run->history.children(lower_run->history.root().value());
+        ARIADNE_TESTING_REQUIRE(lower_children.size() == 2u);
+        for (std::size_t i = 0u; i != lower_children.size(); ++i) {
+            ARIADNE_TESTING_PROVE(lower_run->history.children(lower_children[i]).empty());
+            const auto& branch = lower_run->history.object(lower_children[i]).entries;
+            ARIADNE_TESTING_EXPECT_EQUAL(branch.back().work.first, Dyadic(0.25_x));
+            const auto bounds = lower.final()[i].euclidean_set().bounding_box()[0u];
+            ARIADNE_TESTING_EXPECT_WITHIN(bounds.lower_bound().raw().get_d(), -0.75 + static_cast<double>(i), 1e-8);
+            ARIADNE_TESTING_EXPECT_WITHIN(bounds.upper_bound().raw().get_d(), 0.25 + static_cast<double>(i), 1e-8);
+        }
+    }
+
     Void test_adaptive_history_does_not_inherit_subthreshold_steps() {
         const Dyadic cap(0.5_x);
         const Dyadic tiny(1, 30u);
@@ -1061,6 +1129,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_genealogical_unsplit_initial);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_initial_partition_precedes_propagation);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_equation_carried_requests);

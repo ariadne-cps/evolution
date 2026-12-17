@@ -80,7 +80,7 @@ DiscreteEvolutionRun DiscreteTimeInclusionEvolver::evolution_history(
     const auto seed = _prepare_initial(initial, stop, semantics);
     return run_discrete_evolution_history(seed, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
         return _local_step(work, stop, semantics);
-    });
+    }, configuration().initial_subdivision_depth());
 }
 
 DiscreteTimeInclusionEvolver::EnclosureType DiscreteTimeInclusionEvolver::_prepare_initial(

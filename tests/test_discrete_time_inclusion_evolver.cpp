@@ -116,6 +116,27 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         check_collection(projected.reach(), expected);
         check_collection(projected.intermediate(), expected);
         check_collection(projected.final(), expected);
+
+        evolver.configuration().set_initial_subdivision_depth(1u);
+        const auto partitioned = evolver.evolution_history(wide, Integer(1), Semantics::UPPER);
+        const auto partition_root = partitioned.history.root().value();
+        const auto children = partitioned.history.children(partition_root);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        for (const auto child: children) {
+            ARIADNE_TESTING_PROVE(partitioned.history.children(child).empty());
+            const auto& branch = partitioned.history.object(child).entries;
+            ARIADNE_TESTING_REQUIRE(branch.size() == 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(branch[0u].work.enclosure.number_of_parameters(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(branch[1u].work.enclosure.number_of_parameters(), 2u);
+            ARIADNE_TESTING_PROVE(branch[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
+        }
+        const auto pieces = partitioned.project_orbit();
+        check_collection(pieces.final(), {{-2.0, 1.0}, {-1.0, 2.0}});
+        // Both initial halves of this exact box are admissible LOWER sources.
+        const auto lower_partitioned = evolver.evolution_history(wide, Integer(1), Semantics::LOWER);
+        const auto lower_root = lower_partitioned.history.root().value();
+        ARIADNE_TESTING_EXPECT_EQUAL(lower_partitioned.history.children(lower_root).size(), 2u);
+        check_collection(lower_partitioned.project_orbit().final(), {{-2.0, 1.0}, {-1.0, 2.0}});
     }
 
     Void test_full_box_each_tick_and_copy() {

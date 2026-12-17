@@ -34,6 +34,7 @@
 #include "algebra/vector.hpp"
 #include "continuous_integration.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/initial_subdivision.hpp"
 #include "evolution/orbit.hpp"
 #include "evolution_time.hpp"
 #include "function/constraint.hpp"
@@ -201,20 +202,33 @@ auto ContinuousTimeEvolver<ValidatedTag>::evolution_history(
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;
     const auto root = run.history.create_root(std::move(seed), metadata);
+    const auto admitted = EvolutionDetail::publish_initial_admission(
+        run.history, run.publication_order, {root, 0u},
+        configuration().initial_subdivision_depth(),
+        [](const TimedEnclosureType& work) -> std::optional<StepResult> {
+            auto pieces = EvolutionDetail::initial_subdivision_pieces(work.second);
+            if (!pieces)
+                return std::nullopt;
+            StepResult local{StepKind::INITIAL_SUBDIVISION, {}, {}};
+            for (const auto& piece: *pieces)
+                local.successors.emplace_back(work.first, piece);
+            return local;
+        });
     SizeType reach_count = 0u;
-    EvolutionCheckpointId id{root, 0u};
-    for (;;) {
-        const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
-        auto local = _local_step(work, time, semantics, reach_count);
-        if (local.successors.size() > 1u)
-            throw std::logic_error("Ordinary continuous evolution cannot branch");
-        for (const auto& contribution: local.contributions)
-            if (contribution.kind == EvolutionSetKind::REACH)
-                ++reach_count;
-        const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(local), false);
-        if (next.empty())
-            break;
-        id = next.front();
+    for (auto id: admitted) {
+        for (;;) {
+            const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
+            auto local = _local_step(work, time, semantics, reach_count);
+            if (local.successors.size() > 1u || local.kind == StepKind::INITIAL_SUBDIVISION)
+                throw std::logic_error("Ordinary continuous propagation cannot subdivide");
+            for (const auto& contribution: local.contributions)
+                if (contribution.kind == EvolutionSetKind::REACH)
+                    ++reach_count;
+            const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(local), false);
+            if (next.empty())
+                break;
+            id = next.front();
+        }
     }
     return run;
 }
@@ -481,6 +495,7 @@ OutputStream&
        << "\n maximum_step_size=" << maximum_step_size()
        << ",\n enable_adaptive_step_proposal=" << enable_adaptive_step_proposal()
        << ",\n coordinated_accuracy=" << coordinated_accuracy().has_value()
+       << ",\n initial_subdivision_depth=" << initial_subdivision_depth()
        << ",\n maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n maximum_spacial_error=" << maximum_spacial_error()
        << ",\n enable_reconditioning=" << enable_reconditioning()

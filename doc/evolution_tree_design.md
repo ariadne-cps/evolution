@@ -1909,3 +1909,27 @@ Next implement optional initial admission, finish canonical ownership for
 all families, and generalize recombination to ordinary histories. The common
 read-only STL genealogy remains the public observation contract. This change
 does not yet implement initial partitioning or ordinary recombination.
+
+## Optional ordinary initial admission (UPPER and LOWER)
+
+Introduce a shared bounded initial partition helper and the explicit
+`initial_subdivision_depth` option (default zero) on ordinary validated
+continuous and discrete configurations, including inclusions. The initial
+source must be the actual admissible initial set for either semantics.
+Already reached enclosures are never partitioned. Enabling the policy is
+an explicit caller declaration of this initial-source contract; an arbitrary
+enclosure cannot establish its own origin merely from its clock or chart.
+A caller restarting from reached work must keep the policy disabled.
+
+Restrict copies of the prepared initial chart to closed parameter subdomains,
+retaining constraints, time and constant parameter maps. Drop only proved-empty
+pieces; stop bisection on a degenerate domain. Record INITIAL_SUBDIVISION edges
+and canonical successor identities before numerical propagation starts.
+Each admitted leaf then executes a linear sequence, without consulting the
+partition policy again. The original source stays at the root and zero-horizon
+runs use the same admission policy. No semantics-specific partition gate is
+needed. The partition itself is not a certificate that every constrained
+piece is nonempty; STL still needs admissible witness evidence for existential
+conclusions. This is not a reason to forbid LOWER initial partitioning.
+No runtime splitting or ordinary recombination is introduced. Hybrid initial
+admission remains subsequent work.

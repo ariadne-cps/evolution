@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "evolution/evolution_history.hpp"
+#include "evolution/initial_subdivision.hpp"
 #include "evolution/genealogy_operation.hpp"
 #include "evolution/genealogy_observation.hpp"
 #include "evolution/orbit.hpp"
@@ -56,6 +57,7 @@ struct DiscreteEvolutionCheckpoint {
 /** @brief Local computation kind, not a coverage claim. */
 enum class DiscreteEvolutionStepKind : std::uint8_t {
     ADVANCE,
+    INITIAL_SUBDIVISION,
     HORIZON,
     LOWER_SIZE_LIMIT
 };
@@ -76,6 +78,7 @@ struct DiscreteEvolutionResult {
         (void)successors.at(ordinal);
         switch (kind) {
             case DiscreteEvolutionStepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
+            case DiscreteEvolutionStepKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
             default: return GenealogyOperation::UNKNOWN;
         }
     }
@@ -125,13 +128,13 @@ struct DiscreteEvolutionRun {
     }
 };
 
-/** @brief Execute an ordinary discrete evolution as a single checkpoint sequence.
- *  @details Each successful step has at most one successor. Failed callbacks
+/** @brief Admit optional pieces of the original initial source, then execute each as a linear sequence.
+ *  @details Each propagation step has at most one successor. Failed callbacks
  *  throw without returning a successful run. A size-limit stop is not horizon coverage.
  */
 template<class Advance>
 DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& initial, Semantics semantics,
-                                                    Advance advance) {
+                                                    Advance advance, std::size_t initial_subdivision_depth = 0u) {
     DiscreteEvolutionRun run{semantics, {}, {}};
     using Trajectory = EvolutionTrajectory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
     Trajectory seed;
@@ -139,16 +142,29 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;
     const auto root = run.history.create_root(std::move(seed), metadata);
-    EvolutionCheckpointId id{root, 0u};
-    for (;;) {
-        const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
-        auto result = advance(work);
-        if (result.successors.size() > 1u)
-            throw std::logic_error("Ordinary discrete evolution cannot branch");
-        const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(result), false);
-        if (next.empty())
-            break;
-        id = next.front();
+    const auto admitted = EvolutionDetail::publish_initial_admission(
+        run.history, run.publication_order, {root, 0u},
+        initial_subdivision_depth,
+        [](const DiscreteEvolutionCheckpoint& work) -> std::optional<DiscreteEvolutionStepResult> {
+            auto pieces = EvolutionDetail::initial_subdivision_pieces(work.enclosure);
+            if (!pieces)
+                return std::nullopt;
+            DiscreteEvolutionStepResult local{DiscreteEvolutionStepKind::INITIAL_SUBDIVISION, {}, {}};
+            for (auto& piece: *pieces)
+                local.successors.push_back({work.tick, std::move(piece)});
+            return local;
+        });
+    for (auto id: admitted) {
+        for (;;) {
+            const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
+            auto result = advance(work);
+            if (result.successors.size() > 1u || result.kind == DiscreteEvolutionStepKind::INITIAL_SUBDIVISION)
+                throw std::logic_error("Ordinary discrete propagation cannot subdivide");
+            const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(result), false);
+            if (next.empty())
+                break;
+            id = next.front();
+        }
     }
     return run;
 }

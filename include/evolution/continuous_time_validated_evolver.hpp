@@ -123,7 +123,7 @@ class ContinuousTimeEvolver<ValidatedTag>
 
     /** @brief Local continuous computation kind, independent of coverage. */
     enum class StepKind : std::uint8_t {
-        ADVANCE, RECONDITIONING, HORIZON, LOWER_SIZE_LIMIT
+        ADVANCE, INITIAL_SUBDIVISION, RECONDITIONING, HORIZON, LOWER_SIZE_LIMIT
     };
 
     /** @brief Actual local contributions and ordered successors.
@@ -141,6 +141,7 @@ class ContinuousTimeEvolver<ValidatedTag>
             (void)successors.at(ordinal);
             switch (kind) {
                 case StepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
+                case StepKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
                 case StepKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
                 default: return GenealogyOperation::UNKNOWN;
             }
@@ -305,6 +306,9 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Radius limit for premature termination of LOWER evolution.
     RealType _maximum_enclosure_radius;
 
+    //! \brief Maximum bisection depth during initial admission; zero disables it.
+    SizeType _initial_subdivision_depth = 0u;
+
     //! \brief The maximum allowable approximation error in the parameter-to-space mapping of an enclosure set.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
     RealType _maximum_spacial_error;
@@ -338,6 +342,12 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! or default is changed.
     const std::optional<SizeType>& maximum_reconditioning_parameters() const { return _maximum_reconditioning_parameters; }
     Void set_maximum_reconditioning_parameters(std::optional<SizeType> value) { _maximum_reconditioning_parameters = value; }
+
+    //! \brief Optional initial partition depth, independent of semantics and LOWER stopping.
+    //! \details Nonzero opts into admission of the original admissible initial source.
+    //! Do not enable this policy for a restart from an already reached enclosure.
+    SizeType initial_subdivision_depth() const { return _initial_subdivision_depth; }
+    Void set_initial_subdivision_depth(SizeType value) { _initial_subdivision_depth = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

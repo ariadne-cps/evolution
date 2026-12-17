@@ -80,6 +80,46 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         return HybridEnclosure(HybridExactBox(mode, RealSpace({x}), box), configuration());
     }
 
+    /** @brief Check canonical destinations against the uniform genealogy and native branch records. */
+    Void check_committed_successors(const Orbit<HybridEnclosure>& orbit) {
+        const auto run = orbit.history().get<HybridDiscreteEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(run != nullptr);
+        const auto view = orbit.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+            const auto& current = run->history.object(entry.id.native.trajectory).entries.at(entry.id.native.entry);
+            ARIADNE_TESTING_REQUIRE(current.result.has_value());
+            const auto local = view->local_result(entry.id);
+            ARIADNE_TESTING_REQUIRE(local.has_value());
+            ARIADNE_TESTING_PROVE(local->native.get<HybridDiscreteEvolutionCommittedResult>().get() == &*current.result);
+            ARIADNE_TESTING_REQUIRE(local->successor_count.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(*local->successor_count, current.result->successors.size());
+            const auto outgoing = view->successors(entry.id);
+            ARIADNE_TESTING_REQUIRE(outgoing.size() == current.result->successors.size());
+            for (const auto& edge: outgoing) {
+                ARIADNE_TESTING_REQUIRE(edge.successor_ordinal.has_value());
+                const auto ordinal = *edge.successor_ordinal;
+                ARIADNE_TESTING_REQUIRE(ordinal < current.result->successors.size());
+                const auto target = current.result->successors[ordinal];
+                ARIADNE_TESTING_PROVE(edge.target.native == target);
+                const auto& destination = run->history.object(target.trajectory).entries.at(target.entry).work;
+                ARIADNE_TESTING_REQUIRE(destination.incoming_branch.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(destination.index, current.work.index + Integer(1));
+                const auto observation = view->observation(edge.target);
+                ARIADNE_TESTING_PROVE(observation.native_checkpoint.get<HybridDiscreteEvolutionCheckpoint>().get() == &destination);
+                const auto& branch = *destination.incoming_branch;
+                if (branch.kind == HybridDiscreteTimeBranchKind::TRANSITION) {
+                    ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION);
+                    ARIADNE_TESTING_PROVE(branch.event.has_value());
+                } else {
+                    ARIADNE_TESTING_PROVE(branch.kind == HybridDiscreteTimeBranchKind::PROGRESSION);
+                    ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION);
+                    ARIADNE_TESTING_PROVE(!branch.event.has_value());
+                }
+            }
+        });
+    }
+
     Void expect_uncertified_root(const Evolver& evolver, const HybridEnclosure& source,
                                  const Termination& termination) {
         const auto tree = evolver.explore_lower(source, termination);
@@ -101,6 +141,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto lower = evolver.orbit(source, termination, Semantics::LOWER);
         ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
         ARIADNE_TESTING_PROVE(lower.has_history());
+        check_committed_successors(lower);
         const auto retained = lower.history().get<HybridDiscreteEvolutionRun>();
         ARIADNE_TESTING_REQUIRE(retained != nullptr);
         ARIADNE_TESTING_PROVE(retained->semantics == Semantics::LOWER);
@@ -131,6 +172,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(tree.nodes[1u].incoming_branch.has_value());
         ARIADNE_TESTING_PROVE(tree.nodes[1u].incoming_branch->event.has_value());
         ARIADNE_TESTING_PROVE(*tree.nodes[1u].incoming_branch->event == event);
+        check_committed_successors(orbit);
         ARIADNE_TESTING_EXPECT_EQUAL(
             evolver.orbit_with_blocked(source, Termination(Integer(0), Integer(1)),
                                        Semantics::UPPER)
@@ -151,6 +193,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(zero.time_domain_type() == evolver.time_domain_type());
         ARIADNE_TESTING_PROVE(zero.semantics() == Semantics::UPPER);
         ARIADNE_TESTING_PROVE(zero.has_history());
+        check_committed_successors(zero);
         const auto retained = zero.history().get<HybridDiscreteEvolutionRun>();
         ARIADNE_TESTING_REQUIRE(retained != nullptr);
         const auto view = zero.history().genealogy();
@@ -208,6 +251,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto resumed = copy->orbit(shifted, Termination(Integer(2), Integer(4)), Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(resumed.final().size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(resumed.final().front().time_range().lower_bound().raw().get_d(), 4.0);
+        check_committed_successors(resumed);
         const auto view = resumed.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
         std::size_t outputs = 0u;
@@ -492,7 +536,11 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto root = run.history.root().value();
         const auto children = run.history.children(root);
         ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        const auto& root_result = run.history.object(root).entries.at(0u).result;
+        ARIADNE_TESTING_REQUIRE(root_result.has_value());
+        ARIADNE_TESTING_REQUIRE(root_result->successors.size() == children.size());
         for (SizeType i = 0u; i != children.size(); ++i) {
+            ARIADNE_TESTING_PROVE(root_result->successors[i] == (EvolutionCheckpointId{children[i], 0u}));
             const auto& metadata = run.history.metadata(children[i]);
             ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, i);
@@ -502,6 +550,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(entry.work.enclosure.location() == tree.nodes[i + 1u].enclosure.location());
             ARIADNE_TESTING_REQUIRE(entry.result.has_value());
             ARIADNE_TESTING_PROVE(entry.result->kind == HybridDiscreteEvolutionStepKind::HORIZON);
+            ARIADNE_TESTING_PROVE(entry.result->successors.empty());
         }
         const auto history_orbit = run.project_orbit();
         ARIADNE_TESTING_PROVE(history_orbit.semantics() == Semantics::LOWER);
@@ -513,6 +562,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             source, Termination(Integer(0), Integer(1)), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 2u);
+        check_committed_successors(orbit);
         ARIADNE_TESTING_EXPECT_EQUAL(source.previous_events().size(), 0u);
 
         // An unresolved urgent boundary has no proven LOWER alternative,

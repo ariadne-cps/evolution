@@ -1800,3 +1800,36 @@ This second migration uses the same publisher, without a new scheduler.
 Remaining families still use their earlier retained result type until
 migrated. Native typed results now distinguish StepResult (transient)
 from CommittedResult (retained), just as for ordinary discrete.
+
+## Canonical checkpoint ownership: hybrid VALIDATED discrete
+
+Use the common transient-to-committed publisher for the shared UPPER
+and LOWER breadth-first traversal. HybridDiscreteEvolutionResult<Successor>
+specializes as HybridDiscreteEvolutionStepResult (owning generated work)
+and HybridDiscreteEvolutionCommittedResult (retaining ordered IDs).
+The canonical destination owns the enclosure, absolute tick and entire
+incoming planned branch, including event and predicate evidence.
+Do not duplicate the branch metadata in the predecessor.
+
+Extend the type-erased genealogy adapter to accept a tree-aware native
+genealogy_operation(ordinal, history), falling back to the existing
+one-argument operation for other result types. The hybrid discrete
+committed result resolves the successor ID and derives the operation
+from the actual incoming branch of that checkpoint. The transient
+result uses the same branch classification on its generated work.
+Neither the view's public interface nor the operation enum changes.
+No lookup scans the tree: the destination is addressed by its ID.
+
+Preserve branch admission, global breadth-first order, tick checks,
+budget accounting, terminal classifications and existing indexed
+exploration/Orbit projections. Contributions remain unchanged.
+The historical indexed exploration is still an explicit copied
+projection; eliminating that compatibility representation is not part
+of this change.
+
+Extend regressions for UPPER progression/transition alternatives,
+resumed absolute clocks, zero horizon, and LOWER alternatives and
+uncertified termination. Verify native result aliases, successor counts,
+ordered IDs, destination observation identity and edge operation
+against the canonical branch. Preserve independent existing numerical
+and event-history checks. No new publisher or scheduler is introduced.

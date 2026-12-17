@@ -32,6 +32,9 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "evolution/evolution_history.hpp"
@@ -75,6 +78,17 @@ struct HybridDiscreteEvolutionCheckpoint {
         return GenealogyObservation::make(owner, GenealogyStateKind::HYBRID_ENCLOSURE, enclosure,
                                           GenealogyClockKind::INTEGER_TICK, index);
     }
+
+    /** @brief Meaning of the incoming branch, independent of edge topology. */
+    GenealogyOperation incoming_operation() const {
+        if (!incoming_branch)
+            return GenealogyOperation::UNKNOWN;
+        switch (incoming_branch->kind) {
+            case HybridDiscreteTimeBranchKind::PROGRESSION: return GenealogyOperation::PROGRESSION;
+            case HybridDiscreteTimeBranchKind::TRANSITION: return GenealogyOperation::TRANSITION;
+            default: return GenealogyOperation::UNKNOWN;
+        }
+    }
 };
 
 /** @brief A computation's local result, independent of global coverage. */
@@ -85,28 +99,48 @@ enum class HybridDiscreteEvolutionStepKind : std::uint8_t {
     UNCERTIFIED
 };
 
-/** @brief Committed outputs and actual successors of one hybrid tick. */
-struct HybridDiscreteEvolutionStepResult {
+/** @brief Local outputs and ordered successors of one hybrid tick.
+ *  @details The transient specialization owns generated work. The retained
+ *  specialization stores only successor IDs; the incoming branch belongs
+ *  to the canonical destination checkpoint.
+ */
+template<class Successor>
+struct HybridDiscreteEvolutionResult {
     HybridDiscreteEvolutionStepKind kind;
     std::vector<EvolutionContribution<HybridEnclosure>> contributions;
-    std::vector<HybridDiscreteEvolutionCheckpoint> successors;
+    std::vector<Successor> successors;
     std::optional<Integer> contribution_tick = std::nullopt; //!< Common absolute index of all local outputs, if any.
 
-    /** @brief Numerical meaning of this particular next-index branch. */
-    GenealogyOperation genealogy_operation(std::size_t ordinal) const {
-        const auto& branch = successors.at(ordinal).incoming_branch;
-        if (!branch)
-            return GenealogyOperation::UNKNOWN;
-        switch (branch->kind) {
-            case HybridDiscreteTimeBranchKind::PROGRESSION: return GenealogyOperation::PROGRESSION;
-            case HybridDiscreteTimeBranchKind::TRANSITION: return GenealogyOperation::TRANSITION;
-            default: return GenealogyOperation::UNKNOWN;
-        }
+    /** @brief Numerical meaning of a transient next-index branch. */
+    GenealogyOperation genealogy_operation(std::size_t ordinal) const
+        requires std::is_same_v<Successor, HybridDiscreteEvolutionCheckpoint> {
+        return successors.at(ordinal).incoming_operation();
+    }
+
+    /** @brief Resolve committed branch provenance through its canonical destination. */
+    template<class History>
+    GenealogyOperation genealogy_operation(std::size_t ordinal, const History& history) const
+        requires std::is_same_v<Successor, EvolutionCheckpointId> {
+        const auto& target = successors.at(ordinal);
+        return history.object(target.trajectory).entries.at(target.entry).work.incoming_operation();
+    }
+
+    /** @brief Consume the transient outputs after the successor work is installed. */
+    auto commit(const std::vector<EvolutionCheckpointId>& ids) && {
+        if (ids.size() != successors.size())
+            throw std::logic_error("Successor publication count mismatch");
+        return HybridDiscreteEvolutionResult<EvolutionCheckpointId>{
+            kind, std::move(contributions), ids, std::move(contribution_tick)};
     }
 };
 
+/** @brief Numerical step output before publication. */
+using HybridDiscreteEvolutionStepResult = HybridDiscreteEvolutionResult<HybridDiscreteEvolutionCheckpoint>;
+/** @brief Retained local output with ordered canonical successor IDs. */
+using HybridDiscreteEvolutionCommittedResult = HybridDiscreteEvolutionResult<EvolutionCheckpointId>;
+
 /** @brief Shared genealogy instantiated for native discrete hybrid evolution. */
-using HybridDiscreteEvolutionHistory = EvolutionHistory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionStepResult>;
+using HybridDiscreteEvolutionHistory = EvolutionHistory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionCommittedResult>;
 
 /** @brief Completed discrete hybrid run with stable checkpoint identities. */
 struct HybridDiscreteEvolutionRun {

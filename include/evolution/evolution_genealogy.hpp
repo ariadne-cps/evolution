@@ -230,11 +230,16 @@ class EvolutionGenealogyView {
     EvolutionGenealogyView(std::shared_ptr<const void> owner, Semantics semantics, TimeDomainType domain)
         : _owner(std::move(owner)), _semantics(semantics), _time_domain(domain) {}
 
-    /** @brief Resolve native meaning through the producing result, not edge topology. */
+    /** @brief Resolve native meaning through the producing result, not edge topology.
+     *  @details Results can resolve canonical successor IDs in their owning tree.
+     */
     template<class Tree>
     static GenealogyOperation operation(const Tree& tree, EvolutionCheckpointId source, std::size_t ordinal) {
         const auto& result = tree.object(source.trajectory).entries.at(source.entry).result;
-        if constexpr (requires { static_cast<GenealogyOperation>(result->genealogy_operation(ordinal)); }) {
+        if constexpr (requires { static_cast<GenealogyOperation>(result->genealogy_operation(ordinal, tree)); }) {
+            if (result)
+                return result->genealogy_operation(ordinal, tree);
+        } else if constexpr (requires { static_cast<GenealogyOperation>(result->genealogy_operation(ordinal)); }) {
             if (result)
                 return result->genealogy_operation(ordinal);
         }

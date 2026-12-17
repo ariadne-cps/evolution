@@ -90,7 +90,7 @@ Exploration traverse_discrete_hybrid(
         automaton, initial, initial_index, termination_index, maximum_nodes);
     auto run = std::make_shared<HybridDiscreteEvolutionRun>();
     run->semantics = semantics;
-    EvolutionTrajectory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionStepResult> seed;
+    EvolutionTrajectory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionCommittedResult> seed;
     seed.entries.push_back({{initial_index, std::move(prepared), std::nullopt}, std::nullopt, std::nullopt});
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;

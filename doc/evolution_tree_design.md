@@ -1977,3 +1977,20 @@ before the first callback, that admission contributes no processed time,
 and that exactly the four admitted leaves are executed.
 The hybrid continuous committed result still stores successor work by value;
 its existing canonical ownership migration remains to be completed.
+
+## Canonical successor ownership for ordinary approximate discrete evolution
+
+Resume the canonical ownership migration after the initial-only subdivision
+changes. Ordinary approximate discrete equations and inclusions now use
+LocalResult<Checkpoint> for transient work and LocalResult<EvolutionCheckpointId>
+for committed results. The common publisher transfers each generated sample,
+including its actual sampled inputs and auxiliary values, into the next
+canonical entry. The producing result retains only ordered successor IDs.
+The independent sampled roots, all-initial-inputs-first ordering, exact
+integer indices, per-path input sampling and Orbit projection remain unchanged.
+The regression verifies the committed payload type, native successor IDs,
+reverse origins, public genealogy edges and pointer identity of observations,
+in addition to the preexisting analytic sample and input-order assertions.
+Zero horizon, empty sampling, invalid samples and projection without
+resampling remain covered. This is a storage migration, not a change to the
+approximate semantics or a new numerical branching policy.

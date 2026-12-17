@@ -192,7 +192,7 @@ auto DiscreteTimeEvolver<ApproximateTag>::evolution_history(
     run.forest.roots.reserve(prepared.size());
     for (SizeType trajectory = 0u; trajectory != prepared.size(); ++trajectory) {
         auto& root_run = run.forest.roots.emplace_back();
-        EvolutionTrajectory<Checkpoint, StepResult> seed;
+        EvolutionTrajectory<Checkpoint, CommittedResult> seed;
         seed.entries.push_back({std::move(prepared[trajectory]), std::nullopt, std::nullopt});
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;

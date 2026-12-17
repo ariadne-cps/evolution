@@ -30,7 +30,9 @@
 #define ARIADNE_DISCRETE_TIME_APPROXIMATE_EVOLVER_HPP
 
 #include <memory>
+#include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "drawing/labelled_point.hpp"
 #include "evolution/configuration_interface.hpp"
@@ -125,19 +127,35 @@ class DiscreteTimeEvolver<ApproximateTag>
         }
     };
 
-    /** @brief Local sampled progression; an empty successor list terminates at the horizon. */
-    struct StepResult {
-        std::vector<Checkpoint> successors;
+    /** @brief Local sampled progression; an empty successor list terminates at the horizon.
+     *  @details The transient result owns generated work; the retained result
+     *  names the installed canonical checkpoint by identity.
+     */
+    template<class Successor>
+    struct LocalResult {
+        std::vector<Successor> successors;
 
         /** @brief A recorded ordinary sampled progression. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
             (void)successors.at(ordinal);
             return GenealogyOperation::PROGRESSION;
         }
+
+        /** @brief Commit the ordered identities after transferring successor work. */
+        auto commit(const std::vector<EvolutionCheckpointId>& ids) && {
+            if (ids.size() != successors.size())
+                throw std::logic_error("Successor publication count mismatch");
+            return LocalResult<EvolutionCheckpointId>{ids};
+        }
     };
 
+    /** @brief Transient numerical result before publication. */
+    using StepResult = LocalResult<Checkpoint>;
+    /** @brief Retained local result with no copied successor samples or inputs. */
+    using CommittedResult = LocalResult<EvolutionCheckpointId>;
+
     /** @brief Independent sampled roots, using the common genealogy storage. */
-    using Forest = EvolutionForest<Checkpoint, StepResult>;
+    using Forest = EvolutionForest<Checkpoint, CommittedResult>;
 
     /** @brief Retained sampled run; genealogy does not imply validated set semantics. */
     struct EvolutionRun {

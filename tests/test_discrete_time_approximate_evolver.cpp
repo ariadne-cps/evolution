@@ -104,6 +104,10 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
     using Testing::ContextFixture::ContextFixture;
 
     Void test_genealogical_sampled_inclusion() {
+        static_assert(std::is_same_v<decltype(Evolver::StepResult::successors),
+                                     std::vector<Evolver::Checkpoint>>);
+        static_assert(std::is_same_v<decltype(Evolver::CommittedResult::successors),
+                                     std::vector<EvolutionCheckpointId>>);
         const RealVariable x("x"), a("a"), u("u");
         const DifferenceAlgebraicInclusion inclusion(
             {next(x) = x + u}, {let(a) = x + u}, RealVariablesBox({-1 <= u <= 1}));
@@ -151,6 +155,27 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(observed_local.has_value());
         ARIADNE_TESTING_PROVE(observed_local->successor_count.has_value());
         ARIADNE_TESTING_PROVE(observed_local->contributions.empty());
+        // Every public edge resolves the actual installed sample and its
+        // clock, rather than a second copy embedded in its producer result.
+        view->visit_checkpoints([&](const GenealogyCheckpoint& checkpoint) {
+            const auto& tree = native->forest.roots.at(checkpoint.id.root_index).history;
+            const auto& source = tree.object(checkpoint.id.native.trajectory).entries.at(checkpoint.id.native.entry);
+            ARIADNE_TESTING_REQUIRE(source.result.has_value());
+            const auto edges = view->successors(checkpoint.id);
+            ARIADNE_TESTING_REQUIRE(edges.size() == source.result->successors.size());
+            for (std::size_t ordinal = 0u; ordinal != edges.size(); ++ordinal) {
+                const auto& edge = edges[ordinal];
+                const auto target = source.result->successors[ordinal];
+                ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION);
+                ARIADNE_TESTING_EXPECT_EQUAL(edge.target.root_index, checkpoint.id.root_index);
+                ARIADNE_TESTING_PROVE(edge.target.native == target);
+                const auto& destination = tree.object(target.trajectory).entries.at(target.entry).work;
+                const auto observed = view->observation(edge.target);
+                ARIADNE_TESTING_PROVE(observed.state.get<decltype(destination.point)>().get() == &destination.point);
+                ARIADNE_TESTING_PROVE(observed.clock.get<Integer>().get() == &destination.index);
+                ARIADNE_TESTING_EXPECT_EQUAL(destination.index, source.work.index + Integer(1));
+            }
+        });
         const auto retained_copy = retained;
         ARIADNE_TESTING_PROVE(retained_copy.history().get<Evolver::EvolutionRun>() == native);
         ARIADNE_TESTING_PROVE(&retained_copy.curves() == &retained.curves());
@@ -183,6 +208,14 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(entry.work.inputs[0u].raw().get_d(), sign);
                 ARIADNE_TESTING_REQUIRE(entry.result.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(entry.result->successors.size(), i == 2u ? 0u : 1u);
+                if (i + 1u != entries.size()) {
+                    ARIADNE_TESTING_REQUIRE(entry.result->successors.size() == 1u);
+                    const auto successor = entry.result->successors.front();
+                    ARIADNE_TESTING_PROVE(successor == (EvolutionCheckpointId{root, i + 1u}));
+                    ARIADNE_TESTING_PROVE(&tree.history.object(successor.trajectory).entries.at(successor.entry).work ==
+                                          &entries[i + 1u].work);
+                    ARIADNE_TESTING_PROVE(entry.result->genealogy_operation(0u) == GenealogyOperation::PROGRESSION);
+                }
                 ARIADNE_TESTING_PROVE(tree.publication_order[i].trajectory == root);
                 ARIADNE_TESTING_EXPECT_EQUAL(tree.publication_order[i].entry, i);
                 if (i != 0u) {

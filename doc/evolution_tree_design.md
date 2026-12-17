@@ -1933,3 +1933,23 @@ piece is nonempty; STL still needs admissible witness evidence for existential
 conclusions. This is not a reason to forbid LOWER initial partitioning.
 No runtime splitting or ordinary recombination is introduced. Hybrid initial
 admission remains subsequent work.
+
+## Optional initial admission for validated hybrid discrete evolution
+
+Extend the common partition helper to hybrid enclosures by restricting the
+continuous chart of each copy, preserving location, event history and the
+other labelled maps. The same initial_subdivision_depth option is available
+for both semantics; default zero preserves existing indexed explorations.
+Forbid opt-in initial subdivision of an enclosure with prior discrete events;
+absence of events is not itself proof of original initial-source provenance.
+The caller still must not request subdivision of already reached work.
+Admission publishes INITIAL_SUBDIVISION edges, at the same integer index,
+with no incoming physical branch and no reach or intermediate contribution.
+All admission nodes count against maximum_nodes before any tick runs; budget
+exhaustion throws instead of dropping an initial piece. Preserve the indexed
+breadth-first projection by recording admission nodes before subsequent
+numerical work and excluding them from propagated outputs. Physical tick
+branches and LOWER whole-source branch certification are unchanged. Test two
+levels of subdivision, exact translated endpoints, zero horizon, cloned
+configuration, native edge identities, budget exhaustion and both semantics.
+Hybrid continuous admission remains a separate subsequent integration.

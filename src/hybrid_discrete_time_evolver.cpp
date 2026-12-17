@@ -92,7 +92,7 @@ Void HybridDiscreteTimeEvolverConfiguration<ValidatedTag>::set_maximum_nodes(Siz
 
 OutputStream& HybridDiscreteTimeEvolverConfiguration<ValidatedTag>::_write(OutputStream& os) const {
     return os << "HybridDiscreteTimeEvolverConfiguration<ValidatedTag>(maximum_nodes="
-              << _maximum_nodes << ")";
+              << _maximum_nodes << ", initial_subdivision_depth=" << _initial_subdivision_depth << ")";
 }
 
 HybridDiscreteTimeEvolver<ValidatedTag>::HybridDiscreteTimeEvolver(const SystemType& system)
@@ -103,6 +103,7 @@ HybridDiscreteTimeEvolver<ValidatedTag>::HybridDiscreteTimeEvolver(
     : _system(other._system->clone()),
       _configuration(std::make_shared<ConfigurationType>()) {
     _configuration->set_maximum_nodes(other.configuration().maximum_nodes());
+    _configuration->set_initial_subdivision_depth(other.configuration().initial_subdivision_depth());
 }
 
 HybridDiscreteTimeEvolver<ValidatedTag>* HybridDiscreteTimeEvolver<ValidatedTag>::clone() const {
@@ -115,7 +116,8 @@ HybridDiscreteTimeUpperExploration HybridDiscreteTimeEvolver<ValidatedTag>::expl
         throw std::invalid_argument("This typed exploration requires UPPER; use explore_lower for LOWER");
     return HybridDiscreteTimeUpperScheduler::evolve(
         this->system(), initial, termination.initial_index(),
-        termination.termination_index(), this->configuration().maximum_nodes());
+        termination.termination_index(), this->configuration().maximum_nodes(),
+        this->configuration().initial_subdivision_depth());
 }
 
 HybridDiscreteTimeUpperOrbitProjection HybridDiscreteTimeEvolver<ValidatedTag>::orbit_with_blocked(
@@ -148,7 +150,7 @@ HybridDiscreteTimeLowerExploration HybridDiscreteTimeEvolver<ValidatedTag>::expl
                 step.successors.push_back({choice, std::move(successor)});
             }
             return step;
-        });
+        }, this->configuration().initial_subdivision_depth());
 }
 
 Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(

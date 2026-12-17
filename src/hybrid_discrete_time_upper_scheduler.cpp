@@ -37,14 +37,15 @@ HybridDiscreteTimeUpperExploration HybridDiscreteTimeUpperScheduler::evolve(
     const HybridEnclosure& initial,
     Integer initial_index,
     Integer termination_index,
-    SizeType maximum_nodes) {
+    SizeType maximum_nodes,
+    SizeType initial_subdivision_depth) {
     return EvolutionDetail::traverse_discrete_hybrid<HybridDiscreteTimeUpperExploration>(
         automaton, initial, initial_index, termination_index, maximum_nodes,
         HybridDiscreteTimeUpperTerminalKind::HORIZON,
         HybridDiscreteTimeUpperTerminalKind::BLOCKED, Semantics::UPPER,
         [&](const HybridEnclosure& source, const Integer& index, SizeType) {
             return HybridDiscreteTimeStepExecutor::execute_certified(automaton, source, index);
-        });
+        }, initial_subdivision_depth);
 }
 
 HybridDiscreteTimeUpperOrbitProjection HybridDiscreteTimeUpperScheduler::project_orbit(

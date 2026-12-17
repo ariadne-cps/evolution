@@ -29,6 +29,8 @@
 #define ARIADNE_INITIAL_SUBDIVISION_HPP
 
 #include <cstddef>
+#include <limits>
+#include <stdexcept>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -46,23 +48,33 @@ namespace Ariadne::EvolutionDetail {
  *  an actual admissible initial source, not a reached outer enclosure.
  *  Neither the partition nor unresolved nonemptiness is a witness certificate.
  */
-inline std::optional<std::vector<LabelledEnclosure>>
-initial_subdivision_pieces(const LabelledEnclosure& initial) {
+template<class E, class ContinuousChart>
+std::optional<std::vector<E>>
+initial_subdivision_pieces(const E& initial, ContinuousChart continuous_chart) {
     auto source = initial;
-    if (source.number_of_parameters() == 0u || definitely(source.is_empty()))
+    const auto& chart = continuous_chart(source);
+    if (chart.number_of_parameters() == 0u || definitely(chart.is_empty()))
         return std::nullopt;
-    const auto domain = source.reduced_domain();
-    const auto subdomains = source.splitting_subdomains_zeroth_order();
+    const auto domain = chart.reduced_domain();
+    const auto subdomains = chart.splitting_subdomains_zeroth_order();
     if (subdomains.size() != 2u || same(subdomains[0u], domain) || same(subdomains[1u], domain))
         return std::nullopt;
-    std::vector<LabelledEnclosure> pieces;
+    std::vector<E> pieces;
     for (const auto& subdomain: subdomains) {
         auto piece = source;
         piece.restrict(subdomain);
-        if (!definitely(piece.is_empty()))
+        if (!definitely(continuous_chart(piece).is_empty()))
             pieces.push_back(std::move(piece));
     }
     return pieces;
+}
+
+/** @brief Partition an ordinary labelled initial source. */
+inline std::optional<std::vector<LabelledEnclosure>>
+initial_subdivision_pieces(const LabelledEnclosure& initial) {
+    return initial_subdivision_pieces(initial, [](const LabelledEnclosure& enclosure) -> const Enclosure& {
+        return enclosure.euclidean_set();
+    });
 }
 
 /** @brief Commit all initial partition operations before scheduling numerical propagation.
@@ -74,7 +86,11 @@ initial_subdivision_pieces(const LabelledEnclosure& initial) {
 template<class W, class R, class M, class Partition>
 std::vector<EvolutionCheckpointId> publish_initial_admission(
     EvolutionHistory<W, R, M>& history, std::vector<EvolutionCheckpointId>& publication_order,
-    EvolutionCheckpointId root, std::size_t depth, Partition partition) {
+    EvolutionCheckpointId root, std::size_t depth, Partition partition,
+    std::size_t maximum_checkpoints = std::numeric_limits<std::size_t>::max()) {
+    if (maximum_checkpoints == 0u)
+        throw std::invalid_argument("Initial admission requires a positive checkpoint budget");
+    std::size_t created = 1u;
     std::vector<EvolutionCheckpointId> admitted;
     std::vector<std::pair<EvolutionCheckpointId, std::size_t>> pending{{root, depth}};
     while (!pending.empty()) {
@@ -83,7 +99,10 @@ std::vector<EvolutionCheckpointId> publish_initial_admission(
         if (remaining != 0u) {
             const auto& work = history.object(id.trajectory).entries.at(id.entry).work;
             if (auto local = partition(work)) {
+                if (local->successors.size() > maximum_checkpoints - created)
+                    throw std::length_error("Initial subdivision exceeds checkpoint budget");
                 const auto next = publish_evolution_step(history, publication_order, id, std::move(*local), true);
+                created += next.size();
                 for (auto it = next.rbegin(); it != next.rend(); ++it)
                     pending.emplace_back(*it, remaining - 1u);
                 continue;

@@ -478,6 +478,8 @@ Void export_hybrid_discrete_evolution(pybind11::module& module) {
     pybind11::class_<ValidatedConfiguration>(module, "HybridDiscreteTimeValidatedEvolverConfiguration")
         .def("maximum_nodes", &ValidatedConfiguration::maximum_nodes)
         .def("set_maximum_nodes", &ValidatedConfiguration::set_maximum_nodes)
+        .def("initial_subdivision_depth", &ValidatedConfiguration::initial_subdivision_depth)
+        .def("set_initial_subdivision_depth", &ValidatedConfiguration::set_initial_subdivision_depth)
         .def("__repr__", &__cstr__<ValidatedConfiguration>);
 
     pybind11::class_<Approximate>(module, "HybridDiscreteTimeApproximateEvolver")

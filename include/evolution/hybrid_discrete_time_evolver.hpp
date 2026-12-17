@@ -61,7 +61,7 @@ struct HybridDiscreteTimeLowerNode {
     Integer index;
     HybridEnclosure enclosure;
     std::optional<SizeType> parent;
-    std::optional<HybridDiscreteTimePlannedBranch> incoming_branch;
+    std::optional<HybridDiscreteTimePlannedBranch> incoming_branch; //!< Absent on initial admission edges.
 };
 
 //! \brief Whether a LOWER branch reached the horizon or lacks a continuation.
@@ -97,10 +97,15 @@ class HybridDiscreteTimeEvolverConfiguration<ValidatedTag> : public Configuratio
     HybridDiscreteTimeEvolverConfiguration();
     SizeType maximum_nodes() const { return _maximum_nodes; }
     Void set_maximum_nodes(SizeType value);
+    //! \brief Optional bisection depth of the actual initial source; zero disables it.
+    //! \details Never enable for a restart from an already reached enclosure.
+    SizeType initial_subdivision_depth() const { return _initial_subdivision_depth; }
+    Void set_initial_subdivision_depth(SizeType value) { _initial_subdivision_depth = value; }
     OutputStream& _write(OutputStream& os) const override;
 
   private:
     SizeType _maximum_nodes;
+    SizeType _initial_subdivision_depth = 0u;
 };
 
 //! \brief Validated hybrid discrete-time evolution with UPPER branching
@@ -124,13 +129,13 @@ class HybridDiscreteTimeEvolverConfiguration<ValidatedTag> : public Configuratio
 //! LOWER is available through orbit() for equation and bounded-input
 //! inclusion modes. Both semantics use the same validated set-image map;
 //! a full independent input box is preserved at every discrete tick.
-//! LOWER never splits an outer enclosure into independently published
-//! children, since its reachable subset could be lost. This follows
-//! the existing hybrid-continuous LOWER contract. Every hybrid branch
+//! Both semantics may partition the actual admissible initial source before
+//! the first tick. Neither splits already reached outer enclosures into
+//! independently published children. Every hybrid branch
 //! that is certainly admissible on the WHOLE current LOWER enclosure
 //! advances separately, retaining its own location and event history.
 //! All such branch images are aggregated, with no event priority and
-//! no splitting of a numerical enclosure into arbitrary children.
+//! no splitting of an evolving numerical enclosure into arbitrary children.
 //! PERMISSIVE reset and uninterrupted progression are independent:
 //! each is returned when its own preconditions are certain. UNKNOWN
 //! guard or invariant evidence never becomes a certain branch;

@@ -94,6 +94,7 @@ struct HybridDiscreteEvolutionCheckpoint {
 /** @brief A computation's local result, independent of global coverage. */
 enum class HybridDiscreteEvolutionStepKind : std::uint8_t {
     ADVANCE,
+    INITIAL_SUBDIVISION,
     HORIZON,
     BLOCKED,
     UNCERTIFIED
@@ -114,7 +115,9 @@ struct HybridDiscreteEvolutionResult {
     /** @brief Numerical meaning of a transient next-index branch. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const
         requires std::is_same_v<Successor, HybridDiscreteEvolutionCheckpoint> {
-        return successors.at(ordinal).incoming_operation();
+        const auto& destination = successors.at(ordinal);
+        return kind == HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION
+            ? GenealogyOperation::INITIAL_SUBDIVISION : destination.incoming_operation();
     }
 
     /** @brief Resolve committed branch provenance through its canonical destination. */
@@ -122,6 +125,8 @@ struct HybridDiscreteEvolutionResult {
     GenealogyOperation genealogy_operation(std::size_t ordinal, const History& history) const
         requires std::is_same_v<Successor, EvolutionCheckpointId> {
         const auto& target = successors.at(ordinal);
+        if (kind == HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION)
+            return GenealogyOperation::INITIAL_SUBDIVISION;
         return history.object(target.trajectory).entries.at(target.entry).work.incoming_operation();
     }
 
@@ -166,8 +171,10 @@ struct HybridDiscreteEvolutionRun {
 };
 
 //! \brief All explored branches, preserving event labels and parentage.
-//! \details The initial enclosure is nodes[0]. Every later node has an
-//! incoming branch and an earlier parent; every terminal references a node.
+//! \details The original initial enclosure is nodes[0]. Every later node has
+//! an earlier parent. Initial partition nodes have the initial index and no
+//! incoming tick branch; propagated nodes have an incoming branch.
+//! Every terminal references a node.
 //! These are UPPER enclosures, not a certificate of LOWER reachability.
 struct HybridDiscreteTimeUpperExploration {
     Integer initial_index;
@@ -178,8 +185,8 @@ struct HybridDiscreteTimeUpperExploration {
 };
 
 //! \brief A projection of a discrete exploration into the existing hybrid orbit.
-//! \details reach contains each non-root reached node; intermediate contains
-//! non-horizon reached nodes (including blocked leaves); final contains only
+//! \details reach contains each node reached after the initial index; intermediate
+//! contains non-horizon reached nodes (including blocked leaves); final contains only
 //! leaves at the requested horizon. Blocked leaves are also reported separately
 //! so they are never mistaken for horizon results. Parentage and event history
 //! remain available in the original exploration, not in Orbit.
@@ -189,7 +196,9 @@ struct HybridDiscreteTimeUpperOrbitProjection {
 };
 
 //! \brief Explore all possible equation/inclusion hybrid successors up to an index.
-//! \details Each branch consumes one tick. Uncertain guard and invariant
+//! \details Each propagation branch consumes one tick. Optional initial
+//! subdivision happens before propagation and consumes no tick.
+//! Uncertain guard and invariant
 //! evidence always retains every possibly admissible successor. The complete
 //! source is copied independently for each branch and restricted only by
 //! necessary closed pre-state conditions (UPPER semantics).
@@ -209,7 +218,8 @@ class HybridDiscreteTimeUpperScheduler {
         const HybridEnclosure& initial,
         Integer initial_index,
         Integer termination_index,
-        SizeType maximum_nodes);
+        SizeType maximum_nodes,
+        SizeType initial_subdivision_depth = 0u);
 
     //! \brief Project the explored tree without merging independent branches.
     //! \details Only HORIZON terminals contribute to orbit.final().

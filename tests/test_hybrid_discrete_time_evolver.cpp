@@ -26,6 +26,7 @@
  *  @brief Public validated discrete hybrid evolver contracts.
  */
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
@@ -103,10 +104,16 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 const auto target = current.result->successors[ordinal];
                 ARIADNE_TESTING_PROVE(edge.target.native == target);
                 const auto& destination = run->history.object(target.trajectory).entries.at(target.entry).work;
-                ARIADNE_TESTING_REQUIRE(destination.incoming_branch.has_value());
-                ARIADNE_TESTING_EXPECT_EQUAL(destination.index, current.work.index + Integer(1));
                 const auto observation = view->observation(edge.target);
                 ARIADNE_TESTING_PROVE(observation.native_checkpoint.get<HybridDiscreteEvolutionCheckpoint>().get() == &destination);
+                if (current.result->kind == HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION) {
+                    ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::INITIAL_SUBDIVISION);
+                    ARIADNE_TESTING_PROVE(!destination.incoming_branch.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.index, current.work.index);
+                    continue;
+                }
+                ARIADNE_TESTING_REQUIRE(destination.incoming_branch.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(destination.index, current.work.index + Integer(1));
                 const auto& branch = *destination.incoming_branch;
                 if (branch.kind == HybridDiscreteTimeBranchKind::TRANSITION) {
                     ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION);
@@ -1183,6 +1190,139 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             optional_reset_bounds.lower_bound().raw().get_d() <= 2.0);
         ARIADNE_TESTING_PROVE(
             optional_reset_bounds.upper_bound().raw().get_d() >= 6.0);
+    }
+
+    Void test_initial_partition_certifies_only_admissible_guard_branches() {
+        const RealVariable x("x");
+        const DiscreteLocation source_mode(1), target_mode(2);
+        const DiscreteEvent event("initial_partition_guard");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(source_mode, DifferenceAlgebraicEquation(
+                                         List<PrimedRealAssignment>{next(x) = x + 1}));
+        system.new_mode(target_mode, DifferenceAlgebraicEquation(
+                                         List<PrimedRealAssignment>{next(x) = x}));
+        // The guard is strictly separated from three of the four initial
+        // quarter-boxes and undecided on [1/2,3/4].
+        system.new_urgent_transition(source_mode, event, target_mode,
+                                     {next(x) = x + 3}, x >= 5 / 8_q);
+        Evolver evolver(system);
+        const auto source = initial(source_mode);
+        const Termination termination(Integer(0), Integer(1));
+        ARIADNE_TESTING_PROVE(evolver.orbit(source, termination, Semantics::LOWER).final().empty());
+
+        evolver.configuration().set_initial_subdivision_depth(2u);
+        const auto exploration = evolver.explore_lower(source, termination);
+        std::size_t uncertified = 0u;
+        for (const auto& terminal: exploration.terminals) {
+            if (terminal.kind != HybridDiscreteTimeLowerTerminalKind::UNCERTIFIED)
+                continue;
+            ++uncertified;
+            const auto& node = exploration.nodes.at(terminal.node_index);
+            ARIADNE_TESTING_EXPECT_EQUAL(node.index, Integer(0));
+            ARIADNE_TESTING_PROVE(!node.incoming_branch.has_value());
+            const auto box = node.enclosure.state_bounding_box();
+            ARIADNE_TESTING_EXPECT_WITHIN(box[0u].lower_bound().raw().get_d(), 0.5, 1e-12);
+            ARIADNE_TESTING_EXPECT_WITHIN(box[0u].upper_bound().raw().get_d(), 0.75, 1e-12);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(uncertified, 1u);
+        const auto lower = evolver.orbit(source, termination, Semantics::LOWER);
+        check_committed_successors(lower);
+        ARIADNE_TESTING_REQUIRE(lower.final().size() == 3u);
+        std::vector<std::pair<double, double>> progression_bounds;
+        std::size_t resets = 0u;
+        for (const auto& endpoint: lower.final()) {
+            const auto box = endpoint.state_bounding_box();
+            if (endpoint.location() == source_mode) {
+                ARIADNE_TESTING_PROVE(endpoint.previous_events().empty());
+                progression_bounds.emplace_back(box[0u].lower_bound().raw().get_d(),
+                                                box[0u].upper_bound().raw().get_d());
+            } else {
+                ++resets;
+                ARIADNE_TESTING_PROVE(endpoint.location() == target_mode);
+                ARIADNE_TESTING_REQUIRE(endpoint.previous_events().size() == 1u);
+                ARIADNE_TESTING_PROVE(endpoint.previous_events()[0u] == event);
+                ARIADNE_TESTING_EXPECT_WITHIN(box[0u].lower_bound().raw().get_d(), 3.75, 1e-12);
+                ARIADNE_TESTING_EXPECT_WITHIN(box[0u].upper_bound().raw().get_d(), 4.0, 1e-12);
+                // Restarting an already reached post-reset enclosure must
+                // not turn it into a fresh independently partitioned source.
+                ARIADNE_TESTING_EXPECT_EXCEPTION(
+                    evolver.orbit(endpoint, Termination(Integer(1), Integer(2)), Semantics::LOWER));
+            }
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL(resets, 1u);
+        ARIADNE_TESTING_REQUIRE(progression_bounds.size() == 2u);
+        std::sort(progression_bounds.begin(), progression_bounds.end());
+        for (std::size_t i = 0u; i != progression_bounds.size(); ++i) {
+            const double left = 1.0 + 0.25 * static_cast<double>(i);
+            ARIADNE_TESTING_EXPECT_WITHIN(progression_bounds[i].first, left, 1e-12);
+            ARIADNE_TESTING_EXPECT_WITHIN(progression_bounds[i].second, left + 0.25, 1e-12);
+        }
+
+        // UPPER must additionally retain both possible outcomes of the
+        // undecided quarter, rather than silently dropping it.
+        const auto upper = evolver.orbit(source, termination, Semantics::UPPER);
+        check_committed_successors(upper);
+        ARIADNE_TESTING_REQUIRE(upper.final().size() == 5u);
+        std::size_t upper_resets = 0u;
+        for (const auto& endpoint: upper.final())
+            if (endpoint.location() == target_mode)
+                ++upper_resets;
+        ARIADNE_TESTING_EXPECT_EQUAL(upper_resets, 2u);
+    }
+
+    Void test_initial_partition_uses_no_tick_and_preserves_budget() {
+        const RealVariable x("x");
+        const DiscreteLocation mode(1);
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x + 1}));
+        Evolver evolver(system);
+        const auto source = initial(mode);
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.configuration().initial_subdivision_depth(), 0u);
+        evolver.configuration().set_initial_subdivision_depth(2u);
+        const std::unique_ptr<Evolver> copy(evolver.clone());
+        ARIADNE_TESTING_EXPECT_EQUAL(copy->configuration().initial_subdivision_depth(), 2u);
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto zero = evolver.orbit(source, Termination(Integer(0), Integer(0)), semantics);
+            ARIADNE_TESTING_PROVE(zero.reach().empty());
+            ARIADNE_TESTING_PROVE(zero.intermediate().empty());
+            ARIADNE_TESTING_REQUIRE(zero.final().size() == 4u);
+            check_committed_successors(zero);
+            const auto orbit = evolver.orbit(source, Termination(Integer(0), Integer(2)), semantics);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 8u);
+            ARIADNE_TESTING_EXPECT_EQUAL(orbit.intermediate().size(), 4u);
+            ARIADNE_TESTING_REQUIRE(orbit.final().size() == 4u);
+            check_committed_successors(orbit);
+            for (std::size_t i = 0u; i != 4u; ++i) {
+                const auto& endpoint = orbit.final()[i];
+                ARIADNE_TESTING_PROVE(endpoint.previous_events().empty());
+                ARIADNE_TESTING_EXPECT_WITHIN(endpoint.time_range().lower_bound().raw().get_d(), 2.0, 1e-12);
+                const auto bounds = endpoint.state_bounding_box()[0u];
+                ARIADNE_TESTING_EXPECT_WITHIN(bounds.lower_bound().raw().get_d(), 2.0 + 0.25 * static_cast<double>(i), 1e-12);
+                ARIADNE_TESTING_EXPECT_WITHIN(bounds.upper_bound().raw().get_d(), 2.25 + 0.25 * static_cast<double>(i), 1e-12);
+            }
+            const auto run = orbit.history().get<HybridDiscreteEvolutionRun>();
+            ARIADNE_TESTING_REQUIRE(run != nullptr);
+            ARIADNE_TESTING_EXPECT_EQUAL(run->history.size(), 7u);
+            ARIADNE_TESTING_EXPECT_EQUAL(run->publication_order.size(), 15u);
+        }
+        // The indexed UPPER projection retains the same results without
+        // presenting partition nodes as reach or intermediate outputs.
+        const auto explored = evolver.explore(source, Termination(Integer(0), Integer(2)), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(explored.nodes.size(), 15u);
+        const auto projected = HybridDiscreteTimeUpperScheduler::project_orbit(explored);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.reach().size(), 8u);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.intermediate().size(), 4u);
+        ARIADNE_TESTING_EXPECT_EQUAL(projected.orbit.final().size(), 4u);
+        ARIADNE_TESTING_PROVE(projected.blocked.empty());
+        // Seven initial checkpoints are required, even for zero horizon.
+        evolver.configuration().set_maximum_nodes(6u);
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER})
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.orbit(source, Termination(Integer(0), Integer(0)), semantics));
+        evolver.configuration().set_maximum_nodes(7u);
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(source, Termination(Integer(0), Integer(0)), semantics).final().size(), 4u);
+            ARIADNE_TESTING_EXPECT_EXCEPTION(evolver.orbit(source, Termination(Integer(0), Integer(1)), semantics));
+        }
     }
 
     Void test_lower_event_free_equation_witness() {
@@ -2499,6 +2639,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_public_reset_into_inclusion_with_auxiliary_and_continue);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_inclusion_preserves_full_input_without_splitting);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_uniform_auxiliary_guard_over_full_input_box);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_initial_partition_certifies_only_admissible_guard_branches);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_initial_partition_uses_no_tick_and_preserves_budget);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_event_free_equation_witness);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_constrained_point_witness);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_lower_forced_urgent_jump_and_disabled_progression);

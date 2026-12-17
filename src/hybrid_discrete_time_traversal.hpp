@@ -34,6 +34,7 @@
 
 #include "evolution/hybrid_discrete_time_upper_scheduler.hpp"
 #include "evolution/hybrid_orbit.hpp"
+#include "evolution/initial_subdivision.hpp"
 #include "hybrid_discrete_time_inclusion_capability.hpp"
 
 namespace Ariadne::EvolutionDetail {
@@ -85,7 +86,8 @@ Exploration traverse_discrete_hybrid(
     const DiscreteTimeHybridAutomatonInterface& automaton,
     const HybridEnclosure& initial, const Integer& initial_index,
     const Integer& termination_index, SizeType maximum_nodes,
-    TerminalKind horizon, TerminalKind stopped, Semantics semantics, ExecuteStep execute_step) {
+    TerminalKind horizon, TerminalKind stopped, Semantics semantics, ExecuteStep execute_step,
+    SizeType initial_subdivision_depth = 0u) {
     auto prepared = prepare_discrete_hybrid_initial(
         automaton, initial, initial_index, termination_index, maximum_nodes);
     auto run = std::make_shared<HybridDiscreteEvolutionRun>();
@@ -96,21 +98,52 @@ Exploration traverse_discrete_hybrid(
     metadata.pending_entries = 1u;
     const auto root = run->history.create_root(std::move(seed), metadata);
 
-    // Keep breadth-first execution and the original budget in units of
-    // computational checkpoints, not genealogy trajectory nodes.
+    // Admit the original initial pieces before any tick callback. Count all
+    // admission checkpoints in the existing hard budget, including the root.
+    if (initial_subdivision_depth != 0u && !initial.previous_events().empty())
+        throw std::invalid_argument("Initial subdivision cannot partition an enclosure with prior events");
+    (void)publish_initial_admission(
+        run->history, run->publication_order, {root, 0u}, initial_subdivision_depth,
+        [](const HybridDiscreteEvolutionCheckpoint& work) -> std::optional<HybridDiscreteEvolutionStepResult> {
+            auto pieces = initial_subdivision_pieces(work.enclosure, [](const HybridEnclosure& enclosure) -> const Enclosure& {
+                return enclosure.continuous_set();
+            });
+            if (!pieces)
+                return std::nullopt;
+            HybridDiscreteEvolutionStepResult local{HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION, {}, {}};
+            for (auto& piece: *pieces)
+                local.successors.push_back({work.index, std::move(piece), std::nullopt});
+            return local;
+        }, maximum_nodes);
+
+    // Keep breadth-first indexed projection and numerical execution. Initial
+    // partition edges belong to the projection but their sources are already
+    // committed, so only admitted leaves enter the propagation queue.
     struct Pending {
         EvolutionCheckpointId id;
         std::optional<SizeType> parent;
     };
     std::vector<Pending> pending{{{root, 0u}, std::nullopt}};
+    std::vector<SizeType> ready;
     for (SizeType position = 0u; position < pending.size(); ++position) {
+        const auto id = pending[position].id;
+        const auto& entry = run->history.object(id.trajectory).entries.at(id.entry);
+        if (entry.result) {
+            for (const auto child: entry.result->successors)
+                pending.push_back({child, position});
+        } else {
+            ready.push_back(position);
+        }
+    }
+    for (SizeType cursor = 0u; cursor < ready.size(); ++cursor) {
+        const SizeType position = ready[cursor];
         const auto id = pending[position].id;
         const auto work = run->history.object(id.trajectory).entries.at(id.entry).work;
         const auto& index = work.index;
         const auto& source = work.enclosure;
         check_discrete_hybrid_index(source, index);
         HybridDiscreteEvolutionStepResult local{HybridDiscreteEvolutionStepKind::ADVANCE, {}, {}};
-        if (position != 0u) {
+        if (index != initial_index) {
             local.contributions.push_back({source, EvolutionSetKind::REACH});
             if (index < termination_index)
                 local.contributions.push_back({source, EvolutionSetKind::INTERMEDIATE});
@@ -144,8 +177,10 @@ Exploration traverse_discrete_hybrid(
             (local.successors.size() == 1u &&
              local.successors[0u].incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION);
         const auto next = publish_evolution_step(run->history, run->publication_order, id, std::move(local), branches);
-        for (const auto child: next)
+        for (const auto child: next) {
+            ready.push_back(pending.size());
             pending.push_back({child, position});
+        }
     }
 
     // The historical indexed API is a breadth-first projection of the
@@ -159,6 +194,7 @@ Exploration traverse_discrete_hybrid(
         result.nodes.push_back({work.index, work.enclosure, item.parent, work.incoming_branch});
         switch (entry.result.value().kind) {
             case HybridDiscreteEvolutionStepKind::ADVANCE:
+            case HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION:
                 break;
             case HybridDiscreteEvolutionStepKind::HORIZON:
                 result.terminals.push_back({position, horizon});
@@ -185,6 +221,8 @@ Orbit<HybridEnclosure> project_discrete_hybrid_orbit(
     Orbit<HybridEnclosure> orbit(exploration.nodes.front().enclosure, evolution_time_domain_type<DiscreteTimeHybridAutomatonInterface>, semantics);
     for (SizeType position = 1u; position < exploration.nodes.size(); ++position) {
         const auto& node = exploration.nodes[position];
+        if (node.index == exploration.initial_index && !node.incoming_branch)
+            continue; // Admission is not a reached propagation output.
         orbit.adjoin_reach(node.enclosure);
         if (node.index < exploration.termination_index)
             orbit.adjoin_intermediate(node.enclosure);

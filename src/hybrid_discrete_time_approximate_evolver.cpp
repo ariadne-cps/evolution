@@ -274,7 +274,7 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
     std::vector<PathCheckpoint> pending;
     for (SizeType i = 0u; i != prepared.size(); ++i) {
         auto& tree = run.forest.roots[i];
-        EvolutionTrajectory<Checkpoint, StepResult> seed;
+        EvolutionTrajectory<Checkpoint, CommittedResult> seed;
         seed.entries.push_back({std::move(prepared[i]), std::nullopt, std::nullopt});
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;

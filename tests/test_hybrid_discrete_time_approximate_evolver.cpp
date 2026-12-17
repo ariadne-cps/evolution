@@ -48,6 +48,10 @@ using Evolver = HybridDiscreteTimeEvolver<ApproximateTag>;
 using Orbit = HybridDiscreteTimeApproximateOrbit;
 
 static_assert(std::is_same_v<Evolver::ResultType, Orbit>);
+static_assert(std::is_same_v<decltype(Evolver::StepResult::successors),
+                             std::vector<Evolver::Checkpoint>>);
+static_assert(std::is_same_v<decltype(Evolver::CommittedResult::successors),
+                             std::vector<EvolutionCheckpointId>>);
 static_assert(std::is_same_v<Evolver::Paradigm, ApproximateTag>);
 static_assert(!std::is_same_v<Evolver::ResultType, HybridDiscreteTimeEvolver<ValidatedTag>::ResultType>);
 
@@ -172,6 +176,38 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_REQUIRE(observed_local.has_value());
         ARIADNE_TESTING_PROVE(observed_local->successor_count.has_value());
         ARIADNE_TESTING_PROVE(observed_local->contributions.empty());
+        // Compare each ordered native successor with its public edge and
+        // actual destination, including both same-node and child origins.
+        view->visit_checkpoints([&](const GenealogyCheckpoint& checkpoint) {
+            const auto& tree = native->forest.roots.at(checkpoint.id.root_index).history;
+            const auto& producer = tree.object(checkpoint.id.native.trajectory).entries.at(checkpoint.id.native.entry);
+            ARIADNE_TESTING_REQUIRE(producer.result.has_value());
+            const auto edges = view->successors(checkpoint.id);
+            ARIADNE_TESTING_REQUIRE(edges.size() == producer.result->successors.size());
+            for (std::size_t ordinal = 0u; ordinal != edges.size(); ++ordinal) {
+                const auto& edge = edges[ordinal];
+                const auto id = producer.result->successors[ordinal];
+                ARIADNE_TESTING_EXPECT_EQUAL(edge.target.root_index, checkpoint.id.root_index);
+                ARIADNE_TESTING_PROVE(edge.target.native == id);
+                ARIADNE_TESTING_PROVE(edge.operation == producer.result->genealogy_operation(ordinal, tree));
+                const auto& destination = tree.object(id.trajectory).entries.at(id.entry);
+                const auto observed = view->observation(edge.target);
+                ARIADNE_TESTING_PROVE(observed.state.get<decltype(destination.work.point)>().get() == &destination.work.point);
+                ARIADNE_TESTING_PROVE(observed.clock.get<Integer>().get() == &destination.work.index);
+                ARIADNE_TESTING_EXPECT_EQUAL(destination.work.index, producer.work.index + Integer(1));
+                if (id.trajectory == checkpoint.id.native.trajectory) {
+                    ARIADNE_TESTING_REQUIRE(destination.origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->entry, checkpoint.id.native.entry);
+                    ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->successor, ordinal);
+                } else {
+                    ARIADNE_TESTING_PROVE(tree.parent(id.trajectory) == checkpoint.id.native.trajectory);
+                    const auto& origin = tree.metadata(id.trajectory).origin;
+                    ARIADNE_TESTING_REQUIRE(origin.has_value());
+                    ARIADNE_TESTING_EXPECT_EQUAL(origin->entry, checkpoint.id.native.entry);
+                    ARIADNE_TESTING_EXPECT_EQUAL(origin->successor, ordinal);
+                }
+            }
+        });
         std::size_t transitions = 0u, progressions = 0u;
         view->visit_edges([&](const GenealogyEdge& edge) {
             const auto& tree = native->forest.roots.at(edge.target.root_index).history;
@@ -245,7 +281,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
             ARIADNE_TESTING_REQUIRE(seed.work.inputs.size() == 1u);
             ARIADNE_TESTING_EXPECT_EQUAL(seed.work.inputs[0u].raw().get_d(), i == 0u ? 1.0 : -1.0);
             ARIADNE_TESTING_REQUIRE(seed.result.has_value());
-            ARIADNE_TESTING_EXPECT_EQUAL(seed.result->successors.size(), 2u);
+            ARIADNE_TESTING_REQUIRE(seed.result->successors.size() == 2u);
             ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
             const auto children = tree.history.children(root);
             ARIADNE_TESTING_REQUIRE(children.size() == 2u);
@@ -254,7 +290,10 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
                 ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);
                 ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, j);
+                const auto id = seed.result->successors[j];
+                ARIADNE_TESTING_PROVE(id == (EvolutionCheckpointId{children[j], 0u}));
                 const auto& entry = tree.history.object(children[j]).entries.at(0u);
+                ARIADNE_TESTING_PROVE(&tree.history.object(id.trajectory).entries.at(id.entry).work == &entry.work);
                 ARIADNE_TESTING_EXPECT_EQUAL(entry.work.index, Integer(1));
                 ARIADNE_TESTING_EXPECT_EQUAL(entry.work.sampling_path, 2u * i + j);
                 ARIADNE_TESTING_REQUIRE(entry.work.incoming_branch.has_value());
@@ -473,6 +512,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         const auto& entry = tree.history.object(root).entries.at(0u);
         ARIADNE_TESTING_REQUIRE(entry.result.has_value());
         ARIADNE_TESTING_PROVE(entry.result->kind == Evolver::StepKind::BLOCKED);
+        ARIADNE_TESTING_PROVE(entry.result->successors.empty());
         ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
         const auto projected = run.project_orbit();
         ARIADNE_TESTING_REQUIRE(projected.number_of_trajectories() == 1u);

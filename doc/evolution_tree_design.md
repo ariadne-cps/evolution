@@ -2012,3 +2012,19 @@ the public genealogy. The inclusion regression checks the same identities
 and clock difference against the existing alternating input and duration
 expectations at both supported concurrency settings, without resampling.
 Zero horizon retains a terminal entry without successor, duration or input.
+
+## Canonical successor ownership for approximate discrete hybrid evolution
+
+Separate transient LocalResult<Checkpoint> from committed
+LocalResult<EvolutionCheckpointId>. The common publisher transfers each
+sampled successor, including its state, sampled inputs, path index and
+incoming planned branch, into the canonical destination entry. Resolve
+committed genealogy operations through that destination using the tree-aware
+operation accessor already used by validated discrete hybrid evolution.
+No duplicate successor sample or branch is retained by the producer.
+The global breadth-first frontier, branch ordering, sampling contexts,
+path budget, stopped and horizon terminals, and lazy path projection remain
+unchanged. Regression checks cover ordered native IDs, public edge and
+observation identity, tick advancement, child and same-node origins, and
+blocked results without successors. Existing analytical paths and recorded
+input calls continue to exercise competing resets and progression.

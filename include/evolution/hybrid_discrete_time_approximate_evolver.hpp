@@ -31,6 +31,7 @@
 
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -191,13 +192,39 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
     /** @brief A local sampled decision, including stopped paths. */
     enum class StepKind : std::uint8_t { ADVANCE, HORIZON, BLOCKED };
 
-    struct StepResult {
+    /** @brief Transient or committed sampled decision, with ordered successors.
+     *  @details The canonical destination owns the incoming branch and all
+     *  numerical work. Committed results retain only successor identities.
+     */
+    template<class Successor>
+    struct LocalResult {
         StepKind kind;
-        std::vector<Checkpoint> successors;
+        std::vector<Successor> successors;
 
-        /** @brief Numerical meaning of this particular sampled next-index branch. */
-        GenealogyOperation genealogy_operation(std::size_t ordinal) const {
-            const auto& branch = successors.at(ordinal).incoming_branch;
+        /** @brief Numerical meaning of a transient next-index branch. */
+        GenealogyOperation genealogy_operation(std::size_t ordinal) const
+            requires std::is_same_v<Successor, Checkpoint> {
+            return incoming_operation(successors.at(ordinal));
+        }
+
+        /** @brief Resolve the branch from its canonical destination checkpoint. */
+        template<class History>
+        GenealogyOperation genealogy_operation(std::size_t ordinal, const History& history) const
+            requires std::is_same_v<Successor, EvolutionCheckpointId> {
+            const auto& target = successors.at(ordinal);
+            return incoming_operation(history.object(target.trajectory).entries.at(target.entry).work);
+        }
+
+        /** @brief Commit ordered identities after transferring successor work. */
+        auto commit(const std::vector<EvolutionCheckpointId>& ids) && {
+            if (ids.size() != successors.size())
+                throw std::logic_error("Successor publication count mismatch");
+            return LocalResult<EvolutionCheckpointId>{kind, ids};
+        }
+
+      private:
+        static GenealogyOperation incoming_operation(const Checkpoint& destination) {
+            const auto& branch = destination.incoming_branch;
             if (!branch)
                 return GenealogyOperation::UNKNOWN;
             switch (branch->kind) {
@@ -208,7 +235,12 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
         }
     };
 
-    using Forest = EvolutionForest<Checkpoint, StepResult>;
+    /** @brief Generated numerical work before publication. */
+    using StepResult = LocalResult<Checkpoint>;
+    /** @brief Retained decision referring to the canonical destination entries. */
+    using CommittedResult = LocalResult<EvolutionCheckpointId>;
+
+    using Forest = EvolutionForest<Checkpoint, CommittedResult>;
 
     /** @brief A checkpoint identity scoped to its independent physical root. */
     struct PathCheckpoint {

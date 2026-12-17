@@ -618,3 +618,31 @@ Actual image rendering is outside the numerical total_ms (comparison)
 or verification_total_ms (full benchmark), but retaining comparison
 maps incurs time and memory overhead. Use plot-disabled runs for
 performance measurements. No image output is expected without the flag.
+
+### CVDP23 autonomous/shared comparison
+
+Original ARCH CVDP23 equations, initial box, GradedTaylorSeriesIntegrator,
+fixed spatial and temporal orders 5, step maximum error 1e-7, QR,
+maximum step 0.02 and default interval remainder policy. No further
+splitting during evolution, matching ARCH. The default initial partition
+uses the original radius 0.08 admission rule. An explicit
+`--partition-depth` overrides only that initial partition with cyclic
+bisections of x1,y1,x2,y2,b. Both modes use the same domains. Autonomous
+materializes separate charts; shared retains one chart and evaluates
+local restrictions. Affine continuation is carried intact. The original
+spatial-error setting 2e-6 does not trigger legacy reconditioning on
+the affine path. This diagnostic uses common one-second observation
+windows, not the original evolver scheduling. Safety (y1,y2 < 2.75)
+is checked over every reach slab and reported separately from completion.
+The violation counter counts native steps with any possible violation,
+not the original ARCH count of component violations per reach set.
+
+```sh
+./benchmarks/benchmark_cvdp23 --duration 1 --partition-depth 5 --concurrency 16 --samples 1 --warmups 0 --plot 0 --csv cvdp-t1-d5-c16.csv
+```
+
+Default horizon is 7; start at 1 for diagnostic runs. Omit the depth
+option to reproduce ARCH initial radius admission, or use depth 0 for
+an unsplit initial domain. Optional native plotting uses the original
+x1/y1 axes and orange colour. Rendering is outside numerical timing;
+retaining maps has overhead. No automatic benchmark execution in CI.

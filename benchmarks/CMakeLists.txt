@@ -14,3 +14,8 @@ add_executable(benchmark_spre22 benchmark_spre22.cpp)
 target_link_libraries(benchmark_spre22 PRIVATE
     ariadne-evolution evolution ariadne-benchmarking)
 add_dependencies(benchmarks benchmark_spre22)
+
+add_executable(benchmark_cvdp23 benchmark_cvdp23.cpp)
+target_link_libraries(benchmark_cvdp23 PRIVATE
+    ariadne-evolution evolution ariadne-benchmarking)
+add_dependencies(benchmarks benchmark_cvdp23)

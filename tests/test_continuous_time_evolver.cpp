@@ -97,7 +97,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_REQUIRE(root_entry.result.has_value());
             ARIADNE_TESTING_PROVE(root_entry.result->kind == Evolver::StepKind::INITIAL_SUBDIVISION);
             ARIADNE_TESTING_PROVE(root_entry.result->contributions.empty());
+            ARIADNE_TESTING_REQUIRE(root_entry.result->successors.size() == children.size());
             for (std::size_t i = 0u; i != children.size(); ++i) {
+                ARIADNE_TESTING_PROVE(root_entry.result->successors[i] == (EvolutionCheckpointId{children[i], 0u}));
                 const auto& metadata = upper.history.metadata(children[i]);
                 ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);
@@ -107,6 +109,10 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(entries.size() == 2u);
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[0u].work.first, Dyadic(0u));
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[1u].work.first, Dyadic(0.125_x));
+                ARIADNE_TESTING_REQUIRE(entries[0u].result.has_value() && entries[1u].result.has_value());
+                ARIADNE_TESTING_REQUIRE(entries[0u].result->successors.size() == 1u);
+                ARIADNE_TESTING_PROVE(entries[0u].result->successors.front() == (EvolutionCheckpointId{children[i], 1u}));
+                ARIADNE_TESTING_PROVE(entries[1u].result->successors.empty());
             }
             const auto projected = upper.project_orbit();
             ARIADNE_TESTING_PROVE(!projected.has_history());
@@ -142,6 +148,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(lower_entries.size() == 1u && lower_entries[0u].result.has_value());
         ARIADNE_TESTING_PROVE(lower.history.children(lower_root).empty());
         ARIADNE_TESTING_PROVE(lower_entries[0u].result->kind == Evolver::StepKind::LOWER_SIZE_LIMIT);
+        ARIADNE_TESTING_PROVE(lower_entries[0u].result->successors.empty());
         const auto stopped = lower.project_orbit();
         ARIADNE_TESTING_PROVE(stopped.reach().empty());
         ARIADNE_TESTING_PROVE(stopped.intermediate().empty());
@@ -177,6 +184,18 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             const auto& expected = (native->history).object(entry.id.native.trajectory).entries.at(entry.id.native.entry).result;
             ARIADNE_TESTING_PROVE(local.has_value() == expected.has_value());
             if (local) {
+                ARIADNE_TESTING_REQUIRE(expected.has_value());
+                ARIADNE_TESTING_PROVE(local->native.get<Evolver::CommittedResult>().get() == &*expected);
+                ARIADNE_TESTING_REQUIRE(local->successor_count.has_value());
+                ARIADNE_TESTING_EXPECT_EQUAL(*local->successor_count, expected->successors.size());
+                const auto outgoing = view->successors(entry.id);
+                ARIADNE_TESTING_REQUIRE(outgoing.size() == expected->successors.size());
+                for (const auto& edge: outgoing) {
+                    ARIADNE_TESTING_REQUIRE(edge.successor_ordinal.has_value());
+                    ARIADNE_TESTING_REQUIRE(*edge.successor_ordinal < expected->successors.size());
+                    ARIADNE_TESTING_PROVE(edge.target.native == expected->successors[*edge.successor_ordinal]);
+                    ARIADNE_TESTING_PROVE(edge.operation == expected->genealogy_operation(*edge.successor_ordinal));
+                }
                 ARIADNE_TESTING_EXPECT_EQUAL(local->contributions.size(), expected->contributions.size());
                 for (std::size_t i = 0u; i != local->contributions.size(); ++i) {
                     const auto& output = local->contributions[i];
@@ -282,9 +301,12 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
                     ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
                     ARIADNE_TESTING_PROVE(entries[i].work.step_history.has_value() == enabled);
+                    ARIADNE_TESTING_REQUIRE(entries[i-1u].result->successors.size() == 1u);
+                    ARIADNE_TESTING_PROVE(entries[i-1u].result->successors.front() == (EvolutionCheckpointId{root, i}));
                 }
             }
             ARIADNE_TESTING_PROVE(entries.back().result->kind == ContinuousTimeEvolver<ValidatedTag>::StepKind::HORIZON);
+            ARIADNE_TESTING_PROVE(entries.back().result->successors.empty());
             // Independent analytic tube and endpoint oracle for x'=1.
             ARIADNE_TESTING_REQUIRE(result.intermediate().size() == 6u);
             for (std::size_t i = 0u; i != 6u; ++i) {
@@ -358,6 +380,10 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(!entries[0u].work.previous_carried_step);
             for (std::size_t i = 1u; i != entries.size(); ++i) {
                 ARIADNE_TESTING_PROVE(static_cast<bool>(entries[i].work.previous_carried_step));
+                ARIADNE_TESTING_REQUIRE(entries[i-1u].result.has_value());
+                ARIADNE_TESTING_REQUIRE(entries[i-1u].result->successors.size() == 1u);
+                ARIADNE_TESTING_PROVE(entries[i-1u].result->successors.front() ==
+                                      (EvolutionCheckpointId{run.history.root().value(), i}));
                 ARIADNE_TESTING_EXPECT_EQUAL(solver.carried->at(i - 1u), 1);
             }
             std::ostringstream result_text, projected_text;

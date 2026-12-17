@@ -223,7 +223,7 @@ auto ContinuousTimeEvolver<ValidatedTag>::evolution_history(
     LOGGING_SCOPE_CREATE
     const auto initial = _prepare_initial(initial_set, semantics);
     EvolutionRun run{semantics, {}, {}};
-    EvolutionTrajectory<TimedEnclosureType, StepResult> seed;
+    EvolutionTrajectory<TimedEnclosureType, CommittedResult> seed;
     seed.entries.push_back({TimedEnclosureType(TimeStepType(0u), initial), std::nullopt, std::nullopt});
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;

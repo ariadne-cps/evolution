@@ -126,11 +126,15 @@ class ContinuousTimeEvolver<ValidatedTag>
         ADVANCE, INITIAL_SUBDIVISION, SUBDIVISION, RECONDITIONING, HORIZON, LOWER_SIZE_LIMIT
     };
 
-    /** @brief Actual local contributions and complete successor checkpoints. */
-    struct StepResult {
+    /** @brief Actual local contributions and ordered successors.
+     *  @details Transient results own timed work; committed results retain
+     *  only the IDs of the canonical successor checkpoints.
+     */
+    template<class Successor>
+    struct LocalResult {
         StepKind kind;
         std::vector<EvolutionContribution<EnclosureType>> contributions;
-        std::vector<TimedEnclosureType> successors;
+        std::vector<Successor> successors;
 
         /** @brief Numerical meaning of a recorded successor. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
@@ -143,10 +147,22 @@ class ContinuousTimeEvolver<ValidatedTag>
                 default: return GenealogyOperation::UNKNOWN;
             }
         }
+
+        /** @brief Consume the transient outputs after the successor work is installed. */
+        auto commit(const std::vector<EvolutionCheckpointId>& ids) && {
+            if (ids.size() != successors.size())
+                throw std::logic_error("Successor publication count mismatch");
+            return LocalResult<EvolutionCheckpointId>{kind, std::move(contributions), ids};
+        }
     };
 
+    /** @brief Numerical step output before publication. */
+    using StepResult = LocalResult<TimedEnclosureType>;
+    /** @brief Retained local output with ordered canonical successor IDs. */
+    using CommittedResult = LocalResult<EvolutionCheckpointId>;
+
     /** @brief Common genealogy specialized with native continuous checkpoints. */
-    using History = EvolutionHistory<TimedEnclosureType, StepResult>;
+    using History = EvolutionHistory<TimedEnclosureType, CommittedResult>;
 
     /** @brief Completed run, retaining the numerical genealogy and publication order. */
     struct EvolutionRun {

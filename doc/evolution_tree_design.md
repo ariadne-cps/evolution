@@ -1768,3 +1768,35 @@ splitting rule or semantics changes. After CI verification, migrate
 the other publishers incrementally, including the specialized hybrid
 continuous scheduler with its recombination invariants. Remove the
 legacy same-type publication path when the migration is complete.
+
+## Canonical checkpoint ownership: ordinary VALIDATED continuous
+
+Adopt the common transient-to-committed publish_evolution_step contract
+for ContinuousTimeEvolver<ValidatedTag>, covering ordinary equations
+and inclusions. LocalResult<Successor> specializes as StepResult with
+TimedEnclosureType work during numerical computation and CommittedResult
+with ordered EvolutionCheckpointId successors in retained history.
+Publication transfers the complete timed checkpoint, including the
+carried integration step, adaptive proposal history and accepted
+controller. No second retained work object is stored in the predecessor.
+
+Both recursive initial UPPER admission and the concurrent workload
+already use the same common publisher. Their locking, admission and
+dispatch order are unchanged. Keep the existing worker-local work
+snapshot taken under the history mutex; moving or borrowing that
+snapshot is a separate concurrency/lifetime question. No numerical
+kernel, time slicing, contribution payload or splitting policy changes.
+
+Extend the initial-subdivision regression to verify committed successor
+IDs in serial and concurrent runs and the absence of successors on
+terminal and prematurely stopped work. The uniform genealogy view
+must expose the committed native result and consistent edge ordinals,
+targets and operations. Check the IDs along the adaptive proposal and
+directional carried-state histories, retaining the existing analytic
+bounds, time-section and integration-request oracles.
+
+The ordinary discrete migration d61a98a passed all five CI workflows.
+This second migration uses the same publisher, without a new scheduler.
+Remaining families still use their earlier retained result type until
+migrated. Native typed results now distinguish StepResult (transient)
+from CommittedResult (retained), just as for ordinary discrete.

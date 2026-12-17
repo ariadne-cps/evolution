@@ -222,7 +222,7 @@ class TestHybridEvolver : public Ariadne::Testing::ContextFixture {
     Void test_uncertain_initial_time();
     Void test_clock_error_after_jump();
     Void test_dwell_error_reconditioning();
-    Void test_subdivided_crossings_after_reset();
+    Void test_crossings_after_expanding_reset();
     Void test_initial_constraints_and_contracts();
     Void test_solver_budget_fallback();
     Void test_integrator_step_limit();
@@ -264,8 +264,6 @@ Void TestHybridEvolver::test_components_and_copy_ownership() {
     std::unique_ptr<HybridContinuousTimeEvolver<ValidatedTag>> created(copied_factory->create(system));
     created->set_function_factory(factory);
     created->set_solver(IntervalNewtonSolver(1e-9, 16u));
-    created->configuration().set_enable_subdivisions(false);
-    ARIADNE_TESTING_PROVE(!created->configuration().enable_subdivisions());
     HybridExactBox box(q, RealSpace({
                               x, y
     }),
@@ -343,7 +341,6 @@ Void TestHybridEvolver::test_default_timing_and_policies() {
     auto lower = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::LOWER);
     ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
     ARIADNE_TESTING_EXPECT_EQUAL(lower.final().size(), 0u);
-    evolver.configuration().set_enable_subdivisions(false);
     auto unsplit = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::UPPER);
     ARIADNE_TESTING_EXPECT_EQUAL(unsplit.final().size(), 1u);
     evolver.configuration().set_maximum_enclosure_radius(1.0);
@@ -583,7 +580,6 @@ Void TestHybridEvolver::test_clock_error_after_jump() {
         evolver.configuration().set_maximum_step_size(0.125);
         evolver.configuration().set_maximum_spacial_error(1e-3);
         evolver.configuration().set_maximum_enclosure_radius(0.0625);
-        evolver.configuration().set_enable_subdivisions(true);
         ExactBoxType domain({
             {              0,              0},
             {-0.0009765625_x, 0.0009765625_x}
@@ -645,9 +641,9 @@ Void TestHybridEvolver::test_dwell_error_reconditioning() {
     }
 }
 
-Void TestHybridEvolver::test_subdivided_crossings_after_reset() {
-    // Regression for ariadne#313: subdivision precedes the first crossing
-    // and is required again after a reset expands the second coordinate.
+Void TestHybridEvolver::test_crossings_after_expanding_reset() {
+    // Regression for ariadne#313: two crossings with an expanding reset,
+    // retaining a single numerical enclosure rather than subdividing.
     DiscreteLocation middle(2), target(3);
     DiscreteEvent next_event("next");
     ContinuousTimeHybridAutomaton system;
@@ -656,16 +652,13 @@ Void TestHybridEvolver::test_subdivided_crossings_after_reset() {
     system.new_mode(target, {dot(x) = 0, dot(y) = 0});
     system.new_transition(q, e, middle, {next(x) = -0.5_dec, next(y) = 8 * y}, x >= 0, EventKind::URGENT);
     system.new_transition(middle, next_event, target, {next(x) = 0, next(y) = y}, (x + 1) * (x + 1) * (x + 1) - 1 >= 0, EventKind::URGENT);
-    for (Bool subdivisions: {false, true}) {
+    {
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
         evolver.configuration().set_maximum_step_size(0.5);
         evolver.configuration().set_maximum_enclosure_radius(0.0625);
-        evolver.configuration().set_enable_subdivisions(subdivisions);
         auto orbit = evolver.orbit(HybridBoxSet(q, {-0.5_dec <= x <= -0.25_dec, -0.01_dec <= y <= 0.01_dec}),
                                    HybridTime(2.0_x, 2), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(orbit.final().size() > 0u);
-        if (subdivisions)
-            ARIADNE_TESTING_PROVE(orbit.final().size() >= 4u);
         for (const auto& final: orbit.final()) {
             ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
             ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().size(), 2u);
@@ -1475,7 +1468,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_uncertain_initial_time);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_clock_error_after_jump);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_dwell_error_reconditioning);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_subdivided_crossings_after_reset);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_crossings_after_expanding_reset);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_initial_constraints_and_contracts);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_solver_budget_fallback);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_integrator_step_limit);
@@ -1508,7 +1501,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_uncertain_initial_time);
     ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_clock_error_after_jump);
     ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_dwell_error_reconditioning);
-    ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_subdivided_crossings_after_reset);
+    ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_crossings_after_expanding_reset);
     ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_initial_constraints_and_contracts);
     ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_solver_budget_fallback);
     ARIADNE_TESTING_ADD_VARIANT_TEST(diagnostics, test_integrator_step_limit);

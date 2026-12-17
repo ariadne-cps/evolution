@@ -395,8 +395,7 @@ Scenarios: `discrete-equation`, `discrete-inclusion`,
 `continuous-equation`, `continuous-inclusion`, `hybrid-urgent` and
 `hybrid-permissive`. The two ordinary equation cases are translations;
 the ordinary inclusions have small bounded inputs; the hybrid cases
-cross a guard into a stationary target mode. Vary horizon/step,
-subdivision and concurrency while holding all other settings fixed.
+cross a guard into a stationary target mode. Vary horizon/step and concurrency while holding all other settings fixed.
 The approximate families and native discrete hybrid traversal need
 separate experiments: they do not all have an independent Flat baseline.
 
@@ -464,10 +463,8 @@ for mode in tree-native tree-projected; do
 done
 ```
 
-Ordinary validated scenarios now run without numerical subdivision,
-including initial admission. `--split 1` is temporarily accepted only for
-hybrid UPPER scenarios until hybrid numerical subdivision is removed.
-Use `--semantics lower` without splitting for LOWER.
+Validated scenarios now run without numerical subdivision, including
+initial admission. Use `--semantics lower` for LOWER.
 The executable rejects an unsupported mode and a run without a final
 contribution; it does not report failed scenarios as successful.
 No performance result or default switch follows from adding this

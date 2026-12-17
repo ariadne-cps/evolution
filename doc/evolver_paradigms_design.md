@@ -126,3 +126,9 @@ sequences. The goal is flat ordinary histories and hybrid genealogies
 only for genuine alternatives and recombination. See evolution_tree_design.md
 for migration status; hybrid numerical subdivision is not removed by this
 first change.
+
+The hybrid validated continuous numerical producer also no longer subdivides
+wide UPPER enclosures. Radius-based LOWER stopping is preserved. Genuine
+physical transition alternatives and recombination remain supported. The
+legacy synthetic scheduler subdivision operation is scheduled for removal
+in the following change, not used by the built-in numerical producers.

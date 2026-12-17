@@ -1246,7 +1246,6 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             evolver.configuration().set_enable_reconditioning(false);
             evolver.configuration().set_maximum_reconditioning_parameters(std::nullopt);
-            evolver.configuration().set_enable_subdivisions(false);
             evolver.configuration().set_maximum_enclosure_radius(1.0);
             *solver.integrations = 0u;
             auto initial = evolver.enclosure(HybridExactBox(q, space, ExactBoxType({
@@ -1287,23 +1286,15 @@ class TestHybridStepContracts : public Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(swept, 2u);
             ARIADNE_TESTING_EXPECT_EQUAL(intermediate, 1u);
 
-            // A structural subdivision must not carry a certificate on
-            // the original larger chart. LOWER must not select a child.
-            evolver.configuration().set_enable_subdivisions(true);
-            evolver.configuration().set_maximum_enclosure_radius(0.03125);
-            const auto split = evolver._process_working_set(checkpoint, termination, semantics, {});
-            ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
-            if (semantics == Semantics::UPPER) {
-                ARIADNE_TESTING_PROVE(split.successors.size() > 1u);
-                for (const auto& successor: split.successors) {
-                    ARIADNE_TESTING_EXPECT_EQUAL(successor.kind, HybridEvolutionSuccessorKind::SUBDIVISION);
-                    ARIADNE_TESTING_PROVE(!successor.work.previous_carried_step && !successor.work.controller);
-                }
-            } else {
-                ARIADNE_TESTING_PROVE(split.successors.empty());
-                ARIADNE_TESTING_EXPECT_EQUAL(split.stop_reason, HybridEvolutionStopReason::LOWER_SIZE_LIMIT);
+            // The radius limit only stops LOWER; it must not consume
+            // another integration attempt or select an independent child.
+            if (semantics == Semantics::LOWER) {
+                evolver.configuration().set_maximum_enclosure_radius(0.03125);
+                const auto stopped = evolver._process_working_set(checkpoint, termination, semantics, {});
+                ARIADNE_TESTING_EXPECT_EQUAL(*solver.integrations, 1u);
+                ARIADNE_TESTING_PROVE(stopped.successors.empty());
+                ARIADNE_TESTING_EXPECT_EQUAL(stopped.stop_reason, HybridEvolutionStopReason::LOWER_SIZE_LIMIT);
             }
-            evolver.configuration().set_enable_subdivisions(false);
             evolver.configuration().set_maximum_enclosure_radius(1.0);
 
             // Cap zero cannot retain the protected coordinate. Failure
@@ -1617,7 +1608,7 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         }
     }
 
-    void test_invariant_rejects_initial_jump_and_empty_split_halves() {
+    void test_invariant_rejects_initial_jump_and_empty_source() {
         DiscreteLocation q(1), target(2);
         DiscreteEvent guard("jump"), invariant("invariant");
         RealVariable x("x"), y("y");
@@ -1629,7 +1620,6 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         system.new_transition(q, guard, target, {next(x) = x, next(y) = y}, x >= 0, EventKind::URGENT);
         StepProbe probe(system);
         probe.configuration().set_maximum_enclosure_radius(0.25_x);
-        probe.configuration().set_enable_subdivisions(true);
         auto orbit = probe.orbit(HybridExactBox(q, space, ExactBoxType({
                                                               {-1, 1},
                                                               { 0, 0}
@@ -2377,7 +2367,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_multipatch_clock_creep_restarts_at_actual_checkpoint);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_unsupported_step_shapes_are_rejected_before_publication);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_constant_and_decreasing_guard_steps);
-    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_invariant_rejects_initial_jump_and_empty_split_halves);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_invariant_rejects_initial_jump_and_empty_source);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_timing_straddles_final_time_without_unwinding);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_rejected_step_and_guard_inputs);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_grazing_whose_maximum_is_in_the_past);

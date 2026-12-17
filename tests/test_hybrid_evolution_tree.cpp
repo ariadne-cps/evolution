@@ -155,27 +155,27 @@ struct FrontierIntegrationAudit {
     bool all_trajectories_complete = true;
 };
 
-/** @brief Bound test-only recombination to one compatible window.
- *  @details This prevents a merged wide enclosure from immediately being
- *  recombined again if the physical evolver decides to subdivide it.
+/** @brief Select one pair of compatible physical alternatives for a real-evolver audit.
+ *  @details Distinct admissible jump times need not overlap. The numerical
+ *  recombiner carries the absolute clock as part of the enclosure.
  */
-class SingleWindowFrontierPolicy final : public HybridRecombinationGroupingPolicy {
+class SingleCompatibleFrontierPolicy final : public HybridRecombinationGroupingPolicy {
     std::shared_ptr<FrontierIntegrationAudit> _audit;
-    WindowRecombinationPolicy _window;
+    AllCompatibleRecombinationPolicy _compatible;
     bool _require_evolved_checkpoint;
     bool _require_reset_checkpoint;
     mutable bool _selected = false;
 
   public:
-    explicit SingleWindowFrontierPolicy(std::shared_ptr<FrontierIntegrationAudit> audit,
+    explicit SingleCompatibleFrontierPolicy(std::shared_ptr<FrontierIntegrationAudit> audit,
                                         bool require_evolved_checkpoint = false,
                                         bool require_reset_checkpoint = false)
-        : _audit(std::move(audit)), _window(2u, 0.5),
+        : _audit(std::move(audit)),
           _require_evolved_checkpoint(require_evolved_checkpoint),
           _require_reset_checkpoint(require_reset_checkpoint) {}
 
-    SingleWindowFrontierPolicy* clone() const override {
-        return new SingleWindowFrontierPolicy(*this);
+    SingleCompatibleFrontierPolicy* clone() const override {
+        return new SingleCompatibleFrontierPolicy(*this);
     }
 
     std::vector<std::vector<CheckpointId>> select(
@@ -191,15 +191,34 @@ class SingleWindowFrontierPolicy final : public HybridRecombinationGroupingPolic
                 (!_require_reset_checkpoint || !work.enclosure.previous_events().empty()))
                 eligible.push_back(checkpoint);
         }
-        const auto groups = _window.select(tree, eligible);
+        const auto groups = _compatible.select(tree, eligible);
         if (groups.empty())
             return {};
         _selected = true;
         ++_audit->selected_groups;
-        return {groups.front()};
+        return {{groups.front()[0u], groups.front()[1u]}};
     }
 
     bool enables_recombination() const override { return true; }
+    bool requires_time_overlap() const override { return false; }
+};
+
+/** @brief Admit physical reset alternatives in location batches, then audit
+ *  recombination of their independently evolved ready checkpoints.
+ */
+class LocationFrontierAdmissionPolicy final : public HybridCheckpointAdmissionPolicy {
+    LocationCheckpointAdmissionPolicy _location;
+  public:
+    LocationFrontierAdmissionPolicy* clone() const override { return new LocationFrontierAdmissionPolicy(*this); }
+    bool admit_successor(const HybridEvolutionWorkItem& producer, const HybridEvolutionSuccessor& successor,
+                         bool derived) const override {
+        return _location.admit_successor(producer, successor, derived);
+    }
+    std::vector<CheckpointId> select_next(const HybridEvolutionTree& tree,
+                                           const std::vector<CheckpointId>& waiting, bool batch_complete) const override {
+        return _location.select_next(tree, waiting, batch_complete);
+    }
+    HybridRecombinationQueue recombination_queue() const override { return HybridRecombinationQueue::READY; }
 };
 
 /** @brief Count actual numerical invocations while using the production algorithm. */
@@ -310,8 +329,7 @@ class AuditedFrontierBackend final : public HybridEvolutionBackendInterface {
                         ++_audit->recombined_sources_without_history;
                     }
                 }
-                // Follow actual numerical results after the replacement,
-                // including a possible new subdivision of its wider chart.
+                // Follow actual numerical results after the replacement.
                 // Neither retired history object may reappear downstream.
                 if (!retired_controllers.empty()) {
                     std::vector<HybridEvolutionTree::NodeId> replacements{node};
@@ -533,7 +551,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }
     }
 
-    void test_reference_and_frontier_orbits_match_on_real_splitting_and_invariants() {
+    void test_reference_and_frontier_orbits_match_on_wide_sources_and_invariants() {
         ConcurrencyScope concurrency;
         DiscreteLocation source(1), target(2);
         RealVariable x("x"), y("y");
@@ -544,7 +562,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         system.new_transition(source, jump, target,
                               {next(x) = x, next(y) = y}, x >= 0, EventKind::URGENT);
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.25_x);
         const auto wide = evolver.enclosure(HybridExactBox(
             source, RealSpace({
@@ -557,7 +574,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }
         system.new_invariant(source, x <= -0.5_dec, invariant);
         HybridContinuousTimeEvolver<ValidatedTag> constrained(system);
-        constrained.configuration().set_enable_subdivisions(true);
         constrained.configuration().set_maximum_enclosure_radius(0.25_x);
         const auto restricted = constrained.enclosure(HybridExactBox(
             source, RealSpace({
@@ -569,14 +585,13 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 constrained, restricted, HybridTime(0.03125_x, 1), semantics);
     }
 
-    void test_real_frontier_recombination_after_continuous_subdivision() {
+    void test_real_frontier_keeps_wide_continuous_source_unsplit() {
         ConcurrencyScope concurrency;
         DiscreteLocation q(1);
         RealVariable x("x"), y("y");
         ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = 1, dot(y) = 0});
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.25_x);
         evolver.configuration().set_maximum_step_size(0.25_x);
         const auto initial = evolver.enclosure(HybridExactBox(
@@ -586,38 +601,40 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             ExactBoxType({{-1, 1}, {0, 0}})));
 
         auto audit = std::make_shared<FrontierIntegrationAudit>();
-        const SingleWindowFrontierPolicy grouping(audit);
+        const SingleCompatibleFrontierPolicy grouping(audit);
         evolver.set_evolution_backend_factory(
             AuditedFrontierBackendFactory(grouping, {}, audit));
-        // A zero discrete-step limit stops before continuous subdivision.
         // One step allows continuous evolution; this system has no discrete transitions.
         const auto orbit = evolver.orbit(initial, HybridTime(0.03125_x, 1), Semantics::UPPER);
 
-        // A real numerical split must have produced a compatible candidate,
-        // the production recombiner must have been invoked, and original work
-        // must have been replaced without erasing processed contributions.
-        ARIADNE_TESTING_PROVE(audit->split_successors >= 2u);
-        ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);
-        ARIADNE_TESTING_PROVE(audit->replacement_trajectories >= 1u);
-        ARIADNE_TESTING_PROVE(audit->retired_checkpoints >= 2u);
+        // Without a physical alternative, there is nothing to recombine.
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->transition_successors, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->replacement_trajectories, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->retired_checkpoints, 0u);
         ARIADNE_TESTING_PROVE(audit->processed_checkpoints > 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->pending_checkpoints, 0u);
         ARIADNE_TESTING_PROVE(audit->all_trajectories_complete);
         ARIADNE_TESTING_PROVE(audit->valid_provenance);
-        ARIADNE_TESTING_PROVE(orbit.final().size() > 0u);
+        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+        const auto box = cast_exact_box(orbit.final()[0u].state_bounding_box());
+        ARIADNE_TESTING_PROVE(definitely(subset(ExactBoxType({{-0.96875_x, 1.03125_x}, {0, 0}}), box)));
     }
 
     void test_real_frontier_recombination_radius_rejection_preserves_work() {
         ConcurrencyScope concurrency;
-        DiscreteLocation q(1);
+        DiscreteLocation q(1), target(2);
+        const DiscreteEvent jump("jump");
         RealVariable x("x"), y("y");
         ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = 1, dot(y) = 0});
+        system.new_mode(target, {dot(x) = 1, dot(y) = 0});
+        system.new_transition(q, jump, target, {next(x) = x, next(y) = y}, x >= -2, EventKind::PERMISSIVE);
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.25_x);
-        evolver.configuration().set_maximum_step_size(0.25_x);
+        evolver.configuration().set_maximum_step_size(0.0625_x);
         const auto initial = evolver.enclosure(HybridExactBox(
             q, RealSpace({
                    x, y
@@ -626,17 +643,17 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
 
         evolver.set_evolution_backend_factory(
             TreeHybridEvolutionBackendFactory(ImmediateCheckpointAdmissionPolicy{}, NoRecombinationPolicy{}));
-        // Use the same positive discrete-step limit in both runs: zero stops
-        // before continuous subdivision, even without discrete transitions.
-        const auto baseline = evolver.orbit(initial, HybridTime(0.03125_x, 1), Semantics::UPPER);
+        // Permissive jumps can occur at distinct admissible physical times.
+        const auto baseline = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
 
         auto audit = std::make_shared<FrontierIntegrationAudit>();
-        const SingleWindowFrontierPolicy grouping(audit);
+        const SingleCompatibleFrontierPolicy grouping(audit, false, true);
         evolver.set_evolution_backend_factory(AuditedFrontierBackendFactory(
-            grouping, EnclosureRecombinationContext(0.0_x), audit));
-        const auto actual = evolver.orbit(initial, HybridTime(0.03125_x, 1), Semantics::UPPER);
+            LocationCheckpointAdmissionPolicy{}, grouping, EnclosureRecombinationContext(0.0_x), audit));
+        const auto actual = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
 
-        ARIADNE_TESTING_PROVE(audit->split_successors >= 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
+        ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->replacement_trajectories, 0u);
@@ -673,7 +690,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 ExactBoxType({{-1, -0.75_x}, {0, 0}})));
 
             auto audit = std::make_shared<FrontierIntegrationAudit>();
-            const SingleWindowFrontierPolicy grouping(audit);
+            const SingleCompatibleFrontierPolicy grouping(audit);
             evolver.set_evolution_backend_factory(
                 AuditedFrontierBackendFactory(grouping, {}, audit));
             const auto orbit = evolver.orbit(initial, HybridTime(2, 1), Semantics::UPPER);
@@ -703,12 +720,14 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
 
     void test_real_frontier_recombines_only_after_independent_continuous_steps() {
         ConcurrencyScope concurrency;
-        DiscreteLocation q(1);
+        DiscreteLocation q(1), target(2);
+        const DiscreteEvent jump("jump");
         RealVariable x("x"), y("y");
         ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = 1, dot(y) = 0});
+        system.new_mode(target, {dot(x) = 1, dot(y) = 0});
+        system.new_transition(q, jump, target, {next(x) = x, next(y) = y}, x >= -2, EventKind::PERMISSIVE);
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.75_x);
         evolver.configuration().set_maximum_step_size(0.0625_x);
         const auto initial = evolver.enclosure(HybridExactBox(
@@ -720,12 +739,13 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         auto audit = std::make_shared<FrontierIntegrationAudit>();
         // Require the candidate checkpoint to be an actual continuation,
         // already advanced to strictly positive physical time.
-        const SingleWindowFrontierPolicy grouping(audit, true);
+        const SingleCompatibleFrontierPolicy grouping(audit, true, true);
         evolver.set_evolution_backend_factory(
-            AuditedFrontierBackendFactory(grouping, {}, audit));
-        const auto orbit = evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::UPPER);
+            AuditedFrontierBackendFactory(LocationFrontierAdmissionPolicy{}, grouping, {}, audit));
+        const auto orbit = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
 
-        ARIADNE_TESTING_PROVE(audit->split_successors >= 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
+        ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);
         ARIADNE_TESTING_PROVE(audit->replacement_trajectories >= 1u);
@@ -738,10 +758,13 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
 
     void test_real_coordinated_recombination_restarts_native_history() {
         ConcurrencyScope concurrency;
-        const DiscreteLocation q(1);
+        const DiscreteLocation q(1), target(2);
+        const DiscreteEvent jump("jump");
         const RealVariable x("x"), y("y");
         ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = 1, dot(y) = 0});
+        system.new_mode(target, {dot(x) = 1, dot(y) = 0});
+        system.new_transition(q, jump, target, {next(x) = x, next(y) = y}, x >= -2, EventKind::PERMISSIVE);
         const Sweeper<FloatDP> graded = GradedPolicySweeper<FloatDP>(
             dp, 6u, GradedSweepMode::Threshold, FloatDP(0x1p-30_x, dp));
         const ValidatedFunctionPatchFactory factory(make_taylor_function_patch_factory(graded));
@@ -751,7 +774,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system, factory);
         evolver.set_integrator(solver);
         evolver.configuration().set_enable_reconditioning(false);
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.75_x);
         evolver.configuration().set_maximum_step_size(0.0625_x);
         const std::vector<FloatDP> targets{FloatDP(0x1p-19_x, dp), FloatDP(0x1p-19_x, dp)};
@@ -767,12 +789,13 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             ExactBoxType({{0, 0}, {-1, 1}})));
 
         auto audit = std::make_shared<FrontierIntegrationAudit>();
-        const SingleWindowFrontierPolicy grouping(audit, true);
+        const SingleCompatibleFrontierPolicy grouping(audit, true, true);
         evolver.set_evolution_backend_factory(
-            AuditedFrontierBackendFactory(grouping, {}, audit));
+            AuditedFrontierBackendFactory(LocationFrontierAdmissionPolicy{}, grouping, {}, audit));
         // Recombination is an outer operation and is unavailable for LOWER.
-        const auto orbit = evolver.orbit(initial, HybridTime(0.25_x, 1), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(audit->split_successors >= 2u);
+        const auto orbit = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
+        ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);
         ARIADNE_TESTING_PROVE(audit->replacement_trajectories > 0u);
@@ -791,19 +814,24 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         // the actual numerical recombination and the remaining evolution.
         bool lower_represented = false, upper_represented = false;
         for (const auto& final: orbit.final()) {
-            ARIADNE_TESTING_EXPECT_EQUAL(final.location(), q);
-            ARIADNE_TESTING_PROVE(final.previous_events().empty());
-            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.25_x, 0.25_x)));
+            if (final.location() == q) {
+                ARIADNE_TESTING_PROVE(final.previous_events().empty());
+                continue;
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(final.location(), target);
+            ARIADNE_TESTING_REQUIRE(!final.previous_events().empty());
+            ARIADNE_TESTING_EXPECT_EQUAL(final.previous_events().back(), jump);
+            ARIADNE_TESTING_PROVE(subset(cast_exact_interval(final.time_range()), ExactIntervalType(0.5_x, 0.5_x)));
             const auto box = cast_exact_box(final.state_bounding_box());
             lower_represented = lower_represented ||
                                 definitely(subset(ExactBoxType({
-                                                      {0.25_x, 0.25_x},
+                                                      {0.5_x, 0.5_x},
                                                       {    -1,     -1}
             }),
                                                   box));
             upper_represented = upper_represented ||
                                 definitely(subset(ExactBoxType({
-                                                      {0.25_x, 0.25_x},
+                                                      {0.5_x, 0.5_x},
                                                       {     1,      1}
             }),
                                                   box));
@@ -811,12 +839,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(lower_represented && upper_represented);
     }
 
-    void test_real_post_reset_recombination_of_split_trajectories() {
+    void test_real_post_reset_recombination_of_physical_alternatives() {
         ConcurrencyScope concurrency;
-        // Splitting along y leaves x and its guard-crossing time identical in
-        // both branches. The numerical evolver performs the actual crossing;
-        // the test policy only considers post-reset checkpoints.
-        for (auto event_kind: {EventKind::PERMISSIVE, EventKind::URGENT}) {
+        // Multiple permissive jump times produce genuine alternatives with
+        // the same event history. Only post-reset checkpoints may merge.
+        {
             DiscreteLocation source(1), target(2);
             RealVariable x("x"), y("y");
             DiscreteEvent jump("jump");
@@ -824,9 +851,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             system.new_mode(source, {dot(x) = 1, dot(y) = 0});
             system.new_mode(target, {dot(x) = 0, dot(y) = 0});
             system.new_transition(source, jump, target,
-                                  {next(x) = x, next(y) = y}, x >= 0, event_kind);
+                                  {next(x) = x, next(y) = y}, x >= -1, EventKind::PERMISSIVE);
             HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-            evolver.configuration().set_enable_subdivisions(true);
             evolver.configuration().set_maximum_enclosure_radius(0.5_x);
             evolver.configuration().set_maximum_step_size(0.125_x);
             const auto initial = evolver.enclosure(HybridExactBox(
@@ -836,12 +862,12 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 ExactBoxType({{-0.5_x, -0.5_x}, {-1, 1}})));
 
             auto audit = std::make_shared<FrontierIntegrationAudit>();
-            const SingleWindowFrontierPolicy grouping(audit, false, true);
+            const SingleCompatibleFrontierPolicy grouping(audit, false, true);
             evolver.set_evolution_backend_factory(
-                AuditedFrontierBackendFactory(grouping, {}, audit));
-            const auto orbit = evolver.orbit(initial, HybridTime(0.75_x, 1), Semantics::UPPER);
+                AuditedFrontierBackendFactory(LocationCheckpointAdmissionPolicy{}, grouping, {}, audit));
+            const auto orbit = evolver.orbit(initial, HybridTime(0.75_x, 2), Semantics::UPPER);
 
-            ARIADNE_TESTING_PROVE(audit->split_successors >= 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
             ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
             ARIADNE_TESTING_PROVE(audit->selection_checks > 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
@@ -1300,6 +1326,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(descriptions(expected.reach()) == descriptions(actual.reach()));
             ARIADNE_TESTING_PROVE(descriptions(expected.intermediate()) == descriptions(actual.intermediate()));
             ARIADNE_TESTING_PROVE(descriptions(expected.final()) == descriptions(actual.final()));
+            // A single urgent transition need not create merge candidates.
+            // Permissive jumps at different times exercise actual merging.
+            if (kind == EventKind::URGENT)
+                continue;
             const auto audit = std::make_shared<FrontierIntegrationAudit>();
             evolver.set_evolution_backend_factory(AuditedFrontierBackendFactory(
                 LocationCheckpointAdmissionPolicy{}, AllCompatibleRecombinationPolicy{}, {}, audit));
@@ -2360,7 +2390,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }
     }
 
-    void test_reference_and_tree_orbit_counts_match_with_initial_jumps_and_splitting() {
+    void test_reference_and_tree_orbit_counts_match_with_initial_jumps_and_wide_sources() {
         ConcurrencyScope concurrency;
         DiscreteLocation q(1), target(2);
         DiscreteEvent jump("jump"), invariant("invariant");
@@ -2370,7 +2400,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         system.new_mode(target, {dot(x) = 0, dot(y) = 0});
         system.new_transition(q, jump, target, {next(x) = x, next(y) = y}, x >= 0, EventKind::URGENT);
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
-        evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.25_x);
         const auto active = evolver.enclosure(HybridExactBox(q, RealSpace({
                                                                     x, y
@@ -2390,7 +2419,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
 
         system.new_invariant(q, x <= -0.5_dec, invariant);
         HybridContinuousTimeEvolver<ValidatedTag> constrained(system);
-        constrained.configuration().set_enable_subdivisions(true);
         constrained.configuration().set_maximum_enclosure_radius(0.25_x);
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             const auto restricted = constrained.enclosure(HybridExactBox(q, RealSpace({
@@ -2439,13 +2467,13 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_continuous_split_branches_after_evolution);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_cross_trajectory_transitions);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_real_hybrid_transitions);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_real_splitting_and_invariants);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_recombination_after_continuous_subdivision);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_wide_sources_and_invariants);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_keeps_wide_continuous_source_unsplit);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_recombination_radius_rejection_preserves_work);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_enabled_across_urgent_and_permissive_resets);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_recombines_only_after_independent_continuous_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_coordinated_recombination_restarts_native_history);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_post_reset_recombination_of_split_trajectories);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_post_reset_recombination_of_physical_alternatives);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombination_requires_progress_after_resplitting);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_bounded_frontier_wait_recovers_late_merge_partners);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_bounded_frontier_wait_does_not_starve_unmatched_work);
@@ -2454,6 +2482,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_failure_preserves_incomplete_history_without_dispatching_children);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbits_match_for_urgent_and_permissive_systems);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbit_counts_match_at_time_and_discrete_limits);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbit_counts_match_with_initial_jumps_and_splitting);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbit_counts_match_with_initial_jumps_and_wide_sources);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

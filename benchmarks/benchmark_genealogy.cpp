@@ -76,7 +76,6 @@ struct Options {
     double step = 0.0625;
     double radius = 2.0;
     double accuracy = 1e-6;
-    bool split = false;
 };
 
 /** @brief Use the common logging/threading/benchmark command line. */
@@ -121,13 +120,6 @@ List<ArgumentParser> argument_parsers(Options& options) {
     positive("step", "Maximum continuous step (default: 1/16)", options.step);
     positive("radius", "Maximum enclosure radius (default: 2)", options.radius);
     positive("accuracy", "Integrator step maximum error (default: 1e-6)", options.accuracy);
-    parsers.append(make_valued_argument_parser("", "split", "Enable UPPER subdivision: 0 or 1",
-        [&options](const String& value) -> VoidFunction {
-            const unsigned parsed = Bench::parse_unsigned<unsigned>(value);
-            if (parsed > 1u)
-                throw std::invalid_argument("split requires 0 or 1");
-            return [&options, parsed] { options.split = parsed == 1u; };
-        }));
     return parsers;
 }
 
@@ -286,7 +278,7 @@ void memory_fields(std::ostream& out, const Memory& memory) {
 }
 
 void write_header(std::ostream& out) {
-    out << "scenario,mode,semantics,ticks,duration,step,radius,accuracy,split,concurrency,sample,"
+    out << "scenario,mode,semantics,ticks,duration,step,radius,accuracy,concurrency,sample,"
            "generation_ns,native_query_ns,first_read_ns,repeated_read_ns,"
            "rss_before_bytes,peak_before_bytes,rss_generated_bytes,peak_generated_bytes,"
            "rss_accessed_bytes,peak_accessed_bytes,reach,intermediate,final,"
@@ -296,7 +288,7 @@ void write_header(std::ostream& out) {
 void write_row(std::ostream& out, const Options& options, unsigned sample, const Measurement& result) {
     out << std::setprecision(17) << options.scenario << ',' << options.mode << ',' << options.semantics
         << ',' << options.ticks << ',' << options.duration << ',' << options.step << ',' << options.radius
-        << ',' << options.accuracy << ',' << options.split << ',' << ThreadManager::instance().concurrency()
+        << ',' << options.accuracy << ',' << ThreadManager::instance().concurrency()
         << ',' << sample << ',' << result.generation_ns;
     field(out, result.native_query_ns);
     field(out, result.first_read_ns);
@@ -380,8 +372,6 @@ template<class Evolver, class Horizon>
 void ordinary_case(Evolver& evolver, const Horizon& horizon, Semantics semantics,
                    const Options& options, unsigned warmups) {
     const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
-    if (options.split)
-        throw std::invalid_argument("Ordinary evolution no longer supports subdivision");
     const auto tree_run = [&] { return evolver.orbit(initial, horizon, semantics); };
     run_tree_case<typename Evolver::EnclosureType>(options, warmups, tree_run);
 }
@@ -408,7 +398,6 @@ void hybrid_case(const Options& options, unsigned warmups, Semantics semantics) 
     tree.set_integrator(integrator);
     tree.configuration().set_maximum_step_size(ApproximateDouble(options.step));
     tree.configuration().set_maximum_enclosure_radius(ApproximateDouble(options.radius));
-    tree.configuration().set_enable_subdivisions(options.split);
     tree.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory(
         ParentCheckpointAdmissionPolicy{}, NoRecombinationPolicy{}));
     const auto initial = tree.enclosure(HybridExactBox(source, RealSpace({x, y}),
@@ -436,8 +425,6 @@ int main(int argc, const char* argv[]) {
         if (options.semantics != "upper" && options.semantics != "lower")
             throw std::invalid_argument("Unknown semantics");
         const auto semantics = options.semantics == "upper" ? Semantics::UPPER : Semantics::LOWER;
-        if (options.split && semantics == Semantics::LOWER)
-            throw std::invalid_argument("Independent LOWER subdivision is not supported");
         const RealVariable x("x"), u("u");
         if (options.scenario == "discrete-equation") {
             const DifferenceAlgebraicEquation system(List<PrimedRealAssignment>{next(x) = x + 1});

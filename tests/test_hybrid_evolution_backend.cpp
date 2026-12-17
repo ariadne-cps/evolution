@@ -99,20 +99,23 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(first.successors.front().work.step_history.has_value());
         ARIADNE_TESTING_EXPECT_EQUAL(first.successors.front().work.step_history->propose(StepSizeType(1u)), StepSizeType(0.125_x));
         ARIADNE_TESTING_EXPECT_EQUAL(checkpoint.step_history->propose(StepSizeType(1u)), StepSizeType(0.125_x));
-        // A subdivision creates a smaller numerical domain and must
-        // schedule fresh proposals rather than copying the old restriction.
+        // A wide UPPER source continues without splitting and keeps its
+        // actual adaptive history. The size limit remains LOWER-only.
         probe.configuration().set_maximum_enclosure_radius(0.25);
         const auto wide = probe.enclosure(HybridExactBox(q, RealSpace({
                                                                 x
         }),
                                                          ExactBoxType({{-1, 1}})));
-        const auto split = probe._process_working_set(
+        const auto unsplit = probe._process_working_set(
             {wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history}, HybridTime(2, 1), Semantics::UPPER, {});
-        ARIADNE_TESTING_PROVE(split.successors.size() > 1u);
-        for (const auto& successor: split.successors) {
-            ARIADNE_TESTING_EXPECT_EQUAL(successor.kind, HybridEvolutionSuccessorKind::SUBDIVISION);
-            ARIADNE_TESTING_PROVE(!successor.work.step_history.has_value());
-        }
+        ARIADNE_TESTING_REQUIRE(unsplit.successors.size() == 1u);
+        ARIADNE_TESTING_PROVE(unsplit.successors.front().kind == HybridEvolutionSuccessorKind::CONTINUATION);
+        ARIADNE_TESTING_REQUIRE(unsplit.successors.front().work.step_history.has_value());
+        ARIADNE_TESTING_PROVE(unsplit.continuous_evolution_time > 0.0);
+        const auto stopped = probe._process_working_set(
+            {wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history}, HybridTime(2, 1), Semantics::LOWER, {});
+        ARIADNE_TESTING_PROVE(stopped.successors.empty());
+        ARIADNE_TESTING_PROVE(stopped.stop_reason == HybridEvolutionStopReason::LOWER_SIZE_LIMIT);
         probe.configuration().set_enable_adaptive_step_proposal(false);
         const auto disabled = probe._process_working_set(checkpoint, HybridTime(2, 1), Semantics::UPPER, {});
         ARIADNE_TESTING_REQUIRE(disabled.successors.size() == 1u);
@@ -602,7 +605,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         }
     }
 
-    void test_step_preserves_transition_and_subdivision_provenance() {
+    void test_step_preserves_transition_provenance_without_splitting() {
         DiscreteLocation source(1), target(2);
         DiscreteEvent event("jump");
         RealVariable x("x"), y("y");
@@ -631,21 +634,16 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(jumped.contributions.at(1).kind == HybridEvolutionSetKind::INTERMEDIATE);
         ARIADNE_TESTING_PROVE(jumped.contributions.at(1).enclosure.location() == target);
 
-        probe.configuration().set_enable_subdivisions(true);
         probe.configuration().set_maximum_enclosure_radius(0.25_x);
         auto wide = probe.enclosure(HybridExactBox(source, RealSpace({
                                                                x, y
         }),
                                                    ExactBoxType({{-1, 1}, {0, 0}})));
-        auto split = probe._process_working_set({wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, horizon, Semantics::UPPER, {});
-        ARIADNE_TESTING_EXPECT_EQUAL(split.continuous_evolution_time, 0.0);
-        ARIADNE_TESTING_PROVE(split.successors.size() > 1u);
-        ARIADNE_TESTING_PROVE(split.contributions.empty());
-        for (const auto& piece: split.successors) {
-            ARIADNE_TESTING_PROVE(piece.kind == HybridEvolutionSuccessorKind::SUBDIVISION);
-            ARIADNE_TESTING_PROVE(piece.work.phase == HybridEvolutionPhase::EVOLVE_CONTINUOUSLY);
-            ARIADNE_TESTING_PROVE(!piece.event.has_value());
-        }
+        // A wide source may still produce genuine event alternatives,
+        // but no numerical subdivision.
+        const auto evolved = probe._process_working_set({wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, horizon, Semantics::UPPER, {});
+        for (const auto& successor: evolved.successors)
+            ARIADNE_TESTING_PROVE(successor.kind != HybridEvolutionSuccessorKind::SUBDIVISION);
         auto partial_jump = probe._process_working_set({wide, HybridEvolutionPhase::PROCESS_STARTING_EVENTS}, horizon, Semantics::UPPER, {});
         ARIADNE_TESTING_PROVE(partial_jump.successors.size() > 1u);
         for (const auto& piece: partial_jump.successors) {
@@ -673,6 +671,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_failed_step_cannot_release_an_orbit);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_evolver_accepts_an_independent_scheduler);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_lower_initial_activation_requires_the_whole_source);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_step_preserves_transition_and_subdivision_provenance);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_step_preserves_transition_provenance_without_splitting);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

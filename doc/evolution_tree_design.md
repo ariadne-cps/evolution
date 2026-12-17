@@ -1855,3 +1855,24 @@ The next steps remove hybrid numerical subdivision while retaining physical
 transitions and recombination, then replace ordinary tree storage with flat
 checkpoint sequences behind a uniform observation contract. The previous
 candidate for discrete approximate canonical tree ownership is superseded.
+
+## Remove splitting from the hybrid numerical producer
+
+The validated hybrid continuous kernel now retains wide UPPER enclosures
+without numerical subdivision. The radius limit only stops LOWER; physical
+transitions, local reconditioning and recombination remain unchanged.
+Remove the hybrid subdivision configuration and benchmark command-line
+switch. Real-evolver tests no longer rely on artificial split descendants:
+wide translation sources cannot produce a merge, while permissive jumps
+at distinct admissible times provide compatible physical alternatives.
+Exercise accepted/rejected recombination, retired source provenance,
+independently evolved checkpoints and fresh coordinated integration history.
+The test-only location-frontier admission adapter keeps physical alternatives
+in batches and inspects the ready frontier; it adds no production policy.
+
+The hybrid scheduler's old SUBDIVISION edge support and synthetic scheduler
+regressions are retained temporarily until their separate migration. Removing
+that internal legacy path, simplifying parent admission, and replacing
+ordinary tree storage with flat histories remain explicit next steps.
+Geometric subdivision for initial point sampling or internal numerical
+certification is distinct from branching a validated evolution trajectory.

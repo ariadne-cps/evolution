@@ -630,9 +630,7 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     std::optional<CoordinatedAccuracyConfiguration> _coordinated_accuracy;
     std::optional<SizeType> _maximum_reconditioning_parameters;
 
-    //! \brief The maximum allowable radius of a basic set during integration.
-    //! Decreasing this value increases the accuracy of the computation of an over-approximation.
-    //! Decreasing this value reduces the actual evolution time of a lower-approximation.
+    //! \brief Radius limit for premature termination of LOWER evolution.
     RealType _maximum_enclosure_radius;
 
     //! \brief The maximum allowable approximation error in the parameter-to-space mapping of an enclosure set.
@@ -642,8 +640,6 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     //! \brief Enable reconditioning of basic sets (false by default).
     Bool _enable_reconditioning;
 
-    //! \brief Enable subdivision of basic sets (false by default), only for upper semantics.
-    Bool _enable_subdivisions;
 
   public:
     const RealType& flow_accuracy() const { return _flow_accuracy; }
@@ -677,8 +673,6 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     const Bool& enable_reconditioning() const { return _enable_reconditioning; }
     Void set_enable_reconditioning(const Bool value) { _enable_reconditioning = value; }
 
-    const Bool& enable_subdivisions() const { return _enable_subdivisions; }
-    Void set_enable_subdivisions(const Bool value) { _enable_subdivisions = value; }
 
   public:
     /** @brief Perform the specified evolution operation. */

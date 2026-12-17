@@ -1004,20 +1004,6 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
             LOGGING_PRINTLN_AT(1, "Set too large, discarding");
             result.stop_reason = HybridEvolutionStopReason::LOWER_SIZE_LIMIT;
             return;
-        } else if (this->_configuration_ptr->enable_subdivisions()) {
-            List<HybridEnclosure> split_sets = starting_set.split();
-            for (SizeType i = 0; i != split_sets.size(); ++i) {
-                if (!definitely(split_sets[i].is_empty())) {
-                    result.continue_with(split_sets[i], HybridEvolutionSuccessorKind::SUBDIVISION);
-                }
-            }
-            LOGGING_PRINTLN("SPLIT location=" << location
-                                              << " t=" << starting_set.time_range()
-                                              << " pieces=" << result.successors.size()
-                                              << " radius=" << starting_bounding_box.radius()
-                                              << " limit=" << this->_configuration_ptr->maximum_enclosure_radius()
-                                              << " parameters=" << starting_set.number_of_parameters());
-            return;
         }
     }
 
@@ -1652,7 +1638,6 @@ HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag>::HybridContinuousTime
     set_maximum_enclosure_radius(100.0);
     set_maximum_spacial_error(1e-2);
     set_enable_reconditioning(true);
-    set_enable_subdivisions(true);
 }
 
 Void HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag>::set_flow_accuracy(const ApproximateRealType value) {
@@ -1669,7 +1654,6 @@ OutputStream&
        << ",\n  maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n  maximum_spacial_error=" << maximum_spacial_error()
        << ",\n  enable_reconditioning=" << enable_reconditioning()
-       << ",\n  enable_subdivisions=" << enable_subdivisions()
        << "\n)";
     return os;
 }
@@ -1717,7 +1701,6 @@ Void HybridContinuousTimeEvolver<ValidatedTag>::_copy_configuration_from(const H
     target.set_maximum_enclosure_radius(source.maximum_enclosure_radius());
     target.set_maximum_spacial_error(source.maximum_spacial_error());
     target.set_enable_reconditioning(source.enable_reconditioning());
-    target.set_enable_subdivisions(source.enable_subdivisions());
     this->_integrator_ptr = std::move(integrator);
     this->_inclusion_integrator_ptr = other._inclusion_integrator_ptr;
     this->_taylor_inclusion_integrator_ptr = other._taylor_inclusion_integrator_ptr;

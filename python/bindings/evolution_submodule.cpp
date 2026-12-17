@@ -409,7 +409,6 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("set_maximum_enclosure_radius", &ValidatedConfiguration::set_maximum_enclosure_radius)
         .def("set_maximum_spacial_error", &ValidatedConfiguration::set_maximum_spacial_error)
         .def("set_enable_reconditioning", &ValidatedConfiguration::set_enable_reconditioning)
-        .def("set_enable_subdivisions", &ValidatedConfiguration::set_enable_subdivisions)
         .def("__repr__", &__cstr__<ValidatedConfiguration>);
 
     // System's concrete automaton has no registered Python interface base.

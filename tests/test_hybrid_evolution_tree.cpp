@@ -956,16 +956,28 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     }
 
     void test_bounded_frontier_wait_recovers_late_merge_partners() {
+        ConcurrencyScope concurrency;
         const auto initial = seed();
+        const DiscreteEvent alternative("alternative");
+        // Encode starting-event processing as negative labels and continuous
+        // processing as positive labels, so zero-time work remains observable.
+        const auto dispatch_label = [](const HybridEvolutionWorkItem& item) {
+            return item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS
+                ? -label(item) : label(item);
+        };
         const auto advance = [&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             const int value = label(item);
             HybridEvolutionStepResult result;
             if (value == 0) {
-                // The more advanced branch enters the queue first.
-                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
-                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                // The more advanced reset enters the queue first. Both
+                // alternatives carry the same physical event history.
+                result.transition_to(jumped(initial, initial.location(), alternative, 2), alternative, EventKind::PERMISSIVE);
+                result.transition_to(jumped(initial, initial.location(), alternative, 1), alternative, EventKind::PERMISSIVE);
+            } else if (item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS) {
+                // Starting-event processing does not advance physical time.
+                result.continue_with(item.enclosure);
             } else if (value == 1) {
-                result.continue_with(marked(initial, 2));
+                result.continue_with(marked(item.enclosure, 2));
             } else if (value == 2) {
                 result.record_final(item.enclosure);
             } else {
@@ -977,10 +989,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         immediate.set_semantics(Semantics::UPPER);
         std::vector<int> direct_order;
         immediate.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics& stats) {
-            direct_order.push_back(label(item));
+            direct_order.push_back(dispatch_label(item));
             return advance(item, stats);
         });
-        ARIADNE_TESTING_PROVE(direct_order == std::vector<int>({0, 2, 1, 2}));
+        ARIADNE_TESTING_PROVE(direct_order == std::vector<int>({0, -2, -1, 2, 1, 2}));
         ARIADNE_TESTING_EXPECT_EQUAL(immediate.release_orbit().final().size(), 2u);
 
         TreeHybridEvolutionBackend waiting(
@@ -990,15 +1002,27 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         waiting.set_semantics(Semantics::UPPER);
         std::vector<int> delayed_order;
         waiting.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics& stats) {
-            delayed_order.push_back(label(item));
+            delayed_order.push_back(dispatch_label(item));
             return advance(item, stats);
         });
-        ARIADNE_TESTING_PROVE(delayed_order == std::vector<int>({0, 1, 2}));
+        ARIADNE_TESTING_PROVE(delayed_order == std::vector<int>({0, -1, 1, -2, 2}));
         const auto root = waiting.tree().root().value();
         std::size_t replacements = 0u, retired = 0u;
         for (const auto node: waiting.tree().descendants(root)) {
-            if (!waiting.tree().metadata(node).recombined_checkpoints.empty())
+            const auto& sources = waiting.tree().metadata(node).recombined_checkpoints;
+            if (!sources.empty()) {
                 ++replacements;
+                ARIADNE_TESTING_REQUIRE(sources.size() == 2u);
+                ARIADNE_TESTING_PROVE(sources[0u].trajectory != sources[1u].trajectory);
+                for (const auto source: sources) {
+                    const auto& trajectory = waiting.tree().object(source.trajectory);
+                    const auto& entry = trajectory.entries.at(source.entry);
+                    ARIADNE_TESTING_PROVE(entry.work.phase == HybridEvolutionPhase::EVOLVE_CONTINUOUSLY);
+                    ARIADNE_TESTING_EXPECT_EQUAL(label(entry.work), 2);
+                    ARIADNE_TESTING_EXPECT_EQUAL(entry.work.enclosure.previous_events().size(), 1u);
+                    ARIADNE_TESTING_PROVE(!entry.result.has_value());
+                }
+            }
             retired += waiting.tree().object(node).retired_entries.size();
         }
         ARIADNE_TESTING_EXPECT_EQUAL(replacements, 1u);

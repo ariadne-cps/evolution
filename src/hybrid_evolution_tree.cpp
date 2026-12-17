@@ -126,37 +126,6 @@ bool compatible_scope(const HybridEvolutionTree& tree, HybridEvolutionCheckpoint
     return a && b && a->kind == b->kind && a->event == b->event && a->event_kind == b->event_kind;
 }
 
-// A continuous family contains a seed and all descendants born by subdivision,
-// but excludes discrete descendants, which wait for that whole family.
-HybridEvolutionTree::NodeId continuous_family(const HybridEvolutionTree& tree,
-                                              HybridEvolutionTree::NodeId node) {
-    while (const auto parent = tree.parent(node)) {
-        const auto& origin = tree.metadata(node).origin;
-        if (!origin || tree.object(*parent).entries.at(origin->entry).result.value().successors.at(origin->successor).kind !=
-                           HybridEvolutionSuccessorKind::SUBDIVISION)
-            break;
-        node = *parent;
-    }
-    return node;
-}
-
-bool family_complete(const HybridEvolutionTree& tree, HybridEvolutionTree::NodeId root) {
-    std::vector<HybridEvolutionTree::NodeId> pending{root};
-    while (!pending.empty()) {
-        const auto node = pending.back();
-        pending.pop_back();
-        if (!tree.metadata(node).complete)
-            return false;
-        for (const auto child: tree.children(node)) {
-            const auto& origin = tree.metadata(child).origin;
-            if (origin && tree.object(node).entries.at(origin->entry).result.value().successors.at(origin->successor).kind ==
-                              HybridEvolutionSuccessorKind::SUBDIVISION)
-                pending.push_back(child);
-        }
-    }
-    return true;
-}
-
 // Same numerical and discrete meaning is required for future work. A
 // validated recombiner combines the clock as part of the continuous set;
 // overlapping time bounds are an additional conservative scheduler filter.
@@ -228,7 +197,6 @@ bool ParentCheckpointAdmissionPolicy::admit_successor(
 std::vector<HybridEvolutionCheckpointId> ParentCheckpointAdmissionPolicy::select_next(
     const HybridEvolutionTree& tree, const std::vector<CheckpointId>& waiting, bool) const {
     std::vector<CheckpointId> selected;
-    std::vector<std::pair<HybridEvolutionTree::NodeId, bool>> families;
     for (const auto checkpoint: waiting) {
         bool eligible = true;
         std::vector<CheckpointId> sources{checkpoint};
@@ -243,13 +211,7 @@ std::vector<HybridEvolutionCheckpointId> ParentCheckpointAdmissionPolicy::select
             const auto parent = tree.parent(source.trajectory);
             if (!parent)
                 throw std::logic_error("Waiting descendant has no parent");
-            const auto family = continuous_family(tree, *parent);
-            auto found = std::find_if(families.begin(), families.end(), [&](const auto& item) { return item.first == family; });
-            if (found == families.end()) {
-                families.push_back({family, family_complete(tree, family)});
-                found = std::prev(families.end());
-            }
-            eligible = found->second;
+            eligible = tree.metadata(*parent).complete;
         }
         if (eligible)
             selected.push_back(checkpoint);
@@ -671,7 +633,6 @@ class TreeHybridEvolutionBackend::Impl {
                          successor.resolution == HybridEvolutionTransitionResolution::FULL_SOURCE &&
                          (successor.event_kind == EventKind::URGENT || successor.event_kind == EventKind::IMPACT));
             case HybridEvolutionSuccessorKind::CONTINUATION:
-            case HybridEvolutionSuccessorKind::SUBDIVISION:
             case HybridEvolutionSuccessorKind::RECONDITIONING:
                 return false;
             default:
@@ -772,12 +733,11 @@ class TreeHybridEvolutionBackend::Impl {
             }
         }
         for (const auto& group: groups) {
-            // A merged enclosure can be subdivided again immediately by the
-            // numerical evolver. Do not let those pieces recombine at the same
-            // physical time: every source descending from a previous merge
-            // must have made strictly positive progress since that merge.
-            // Held replacements cannot execute or resplit before admission;
-            // they may absorb later arrivals without advancing physical time.
+            // A merged enclosure may produce physical event alternatives at
+            // the same time. Do not immediately recombine those ready sources:
+            // require strictly positive progress since their previous merge.
+            // Held replacements cannot execute before admission; they may
+            // absorb later arrivals without advancing physical time.
             bool progressed = true;
             double merge_time = -std::numeric_limits<double>::infinity();
             double earliest_time = std::numeric_limits<double>::infinity();
@@ -1025,15 +985,10 @@ class TreeHybridEvolutionBackend::Impl {
                         else
                             waiting.push_back(next);
                     };
-                    for (const auto& successor: result.successors) {
-                        if (successor.kind == HybridEvolutionSuccessorKind::SUBDIVISION)
-                            history.metadata(checkpoint.trajectory).whole_trajectory = false;
-                    }
                     for (std::size_t ordinal = 0; ordinal != result.successors.size(); ++ordinal) {
                         const auto& successor = result.successors[ordinal];
                         const HybridEvolutionEntryOrigin origin{checkpoint.entry, ordinal};
-                        const bool split = successor.kind == HybridEvolutionSuccessorKind::SUBDIVISION;
-                        if (split || derives_trajectory(
+                        if (derives_trajectory(
                                          successor, result.successors.size(),
                                          history.metadata(checkpoint.trajectory).whole_trajectory)) {
                             HybridEvolutionTrajectory child;
@@ -1043,8 +998,6 @@ class TreeHybridEvolutionBackend::Impl {
                             metadata.pending_entries = 1u;
                             metadata.recombination_time_barrier =
                                 history.metadata(checkpoint.trajectory).recombination_time_barrier;
-                            if (split)
-                                metadata.whole_trajectory = false;
                             const auto created = history.add_child(checkpoint.trajectory,
                                                                    std::move(child), std::move(metadata));
                             publish_successor({created, 0u}, successor);
@@ -1082,8 +1035,8 @@ class TreeHybridEvolutionBackend::Impl {
                                 pending.push_back(id);
                         return admission->select_next(history, pending, batch_complete);
                     };
-                    // Parent admission may release one completed family while
-                    // other families are still ready or running. Location
+                    // Parent admission may release one completed trajectory while
+                    // other trajectories are still ready or running. Location
                     // admission returns no eligible work until the batch drains.
                     auto admitted = select_admitted();
                     if (grouping_policy->enables_recombination() && !evaluated &&

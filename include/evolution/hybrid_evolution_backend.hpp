@@ -75,7 +75,6 @@ struct HybridEvolutionWorkItem {
 enum class HybridEvolutionSuccessorKind : std::uint8_t {
     CONTINUATION,  //!< Continue local processing without deriving a trajectory.
     TRANSITION,    //!< A reset image; resolution and provenance require event information.
-    SUBDIVISION,   //!< A numerical piece, not a sequential time step.
     RECONDITIONING //!< A new numerical representation without time progress.
 };
 
@@ -130,7 +129,6 @@ struct HybridEvolutionStepResult {
         switch (successors.at(ordinal).kind) {
             case HybridEvolutionSuccessorKind::CONTINUATION: return GenealogyOperation::PROGRESSION;
             case HybridEvolutionSuccessorKind::TRANSITION: return GenealogyOperation::TRANSITION;
-            case HybridEvolutionSuccessorKind::SUBDIVISION: return GenealogyOperation::SUBDIVISION;
             case HybridEvolutionSuccessorKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
             default: return GenealogyOperation::UNKNOWN;
         }
@@ -142,7 +140,7 @@ struct HybridEvolutionStepResult {
     Void record_intermediate(const HybridEnclosure& set);
     /** @brief Record a terminal output without assuming there are no successors. */
     Void record_final(const HybridEnclosure& set);
-    /** @brief Record a continuation, subdivision or reconditioned checkpoint. */
+    /** @brief Record a continuation or reconditioned checkpoint. */
     Void continue_with(const HybridEnclosure& set, HybridEvolutionSuccessorKind kind = HybridEvolutionSuccessorKind::CONTINUATION);
     /** @brief Record a post-reset checkpoint with explicit event provenance. */
     Void transition_to(const HybridEnclosure& set, DiscreteEvent event, EventKind event_kind,

@@ -132,3 +132,14 @@ wide UPPER enclosures. Radius-based LOWER stopping is preserved. Genuine
 physical transition alternatives and recombination remain supported. The
 legacy synthetic scheduler subdivision operation is scheduled for removal
 in the following change, not used by the built-in numerical producers.
+
+## Common genealogy with initial partition only (2026-12-17)
+
+Retain EvolutionHistory and its linear per-node checkpoint sequences for
+ordinary and hybrid models. Optional initial-domain partitioning is allowed,
+including at zero horizon. Runtime numerical subdivision is prohibited.
+Initial partitioning requires collective UPPER coverage and independently
+certified LOWER initial witnesses; it is not the radius-based LOWER stopping
+policy. Physical hybrid transitions and recombination remain supported.
+The runtime subdivision operation is removed from the hybrid scheduler;
+initial partition admission and ordinary recombination are subsequent work.

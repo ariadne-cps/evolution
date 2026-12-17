@@ -37,16 +37,15 @@ namespace Ariadne {
  *  @details PROGRESSION includes ordinary ticks, continuous flow and local
  *  continuation (which need not advance physical time). INITIAL_SUBDIVISION
  *  denotes explicitly recorded initial admission, not an existence proof.
- *  SUBDIVISION may also occur at the initial time in kernels without a
- *  dedicated admission operation. No label establishes physical reachability,
- *  totality, coverage or witness compatibility.
+ *  Numerical subdivision along an evolving trajectory is not supported.
+ *  No label establishes physical reachability, totality, coverage or witness
+ *  compatibility.
  */
 enum class GenealogyOperation : std::uint8_t {
     UNKNOWN,
     PROGRESSION,
     TRANSITION,
     INITIAL_SUBDIVISION,
-    SUBDIVISION,
     RECONDITIONING,
     RECOMBINATION
 };

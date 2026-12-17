@@ -275,10 +275,9 @@ class HybridCheckpointAdmissionPolicy {
     virtual HybridRecombinationQueue recombination_queue() const = 0;
 };
 
-/** @brief Finish a continuous family before admitting its discrete descendants.
- *  @details Subdivisions remain runnable and form explicit child trajectories.
- *  Their discrete descendants wait until all pieces of that continuous family
- *  finish. Independent families can release children without a global barrier.
+/** @brief Finish a trajectory before admitting its derived discrete descendants.
+ *  @details Independent parents release their children without a global barrier.
+ *  A replacement waits for the parents of all its original sources.
  */
 class ParentCheckpointAdmissionPolicy final : public HybridCheckpointAdmissionPolicy {
   public:
@@ -308,7 +307,7 @@ class ImmediateCheckpointAdmissionPolicy final : public HybridCheckpointAdmissio
 };
 
 /** @brief Run one location at a time, retaining all discrete successors until batch completion.
- *  @details Continuous continuations, reconditioning and subdivisions remain
+ *  @details Continuous continuations and reconditioning remain
  *  ready in the current location. Discrete successors, including self-loops,
  *  wait for a later batch. The first waiting location is selected next, with
  *  all its checkpoints admitted together, independently of their parents.
@@ -412,7 +411,7 @@ class AcceptAllRecombinationsPolicy final : public HybridRecombinationAcceptance
  *  @details Uses observed consecutive continuous checkpoint radii as a local
  *  heuristic, not a formal contraction certificate for the vector field.
  *  Rejects sources without a previously executed continuous continuation
- *  step, to avoid treating a discrete reset or subdivision as contraction.
+ *  step, to avoid treating a discrete reset as contraction.
  */
 class RadiusTrendRecombinationAcceptancePolicy final : public HybridRecombinationAcceptancePolicy {
     double _max_output_amplification;

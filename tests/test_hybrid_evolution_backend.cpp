@@ -111,7 +111,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(unsplit.successors.size() == 1u);
         ARIADNE_TESTING_PROVE(unsplit.successors.front().kind == HybridEvolutionSuccessorKind::CONTINUATION);
         ARIADNE_TESTING_REQUIRE(unsplit.successors.front().work.step_history.has_value());
-        ARIADNE_TESTING_PROVE(unsplit.continuous_evolution_time > 0.0);
+        ARIADNE_TESTING_PROVE(unalternatives.continuous_evolution_time > 0.0);
         const auto stopped = probe._process_working_set(
             {wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY, history}, HybridTime(2, 1), Semantics::LOWER, {});
         ARIADNE_TESTING_PROVE(stopped.successors.empty());
@@ -148,10 +148,10 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().remaining_time.value(), 6.0);
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().completion_rate(), 0.4);
 
-        HybridEvolutionStepResult split;
-        split.continue_with(at_four, HybridEvolutionSuccessorKind::SUBDIVISION);
-        split.continue_with(at_four, HybridEvolutionSuccessorKind::SUBDIVISION);
-        tracker.publish({at_four, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, split);
+        HybridEvolutionStepResult alternatives;
+        alternatives.transition_to(at_four, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+        alternatives.transition_to(at_four, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+        tracker.publish({at_four, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, alternatives);
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().processed_time, 4.0);
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().pending, 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().remaining_time.value(), 12.0);
@@ -237,11 +237,11 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         later.set_time_function(evolver.function_factory().create_constant(initial.parameter_domain(), Real(120)));
         HybridEvolutionProgressTracker tracker(200.0);
         tracker.add_pending(initial);
-        HybridEvolutionStepResult split;
-        split.continuous_evolution_time = 80.0;
-        split.continue_with(later, HybridEvolutionSuccessorKind::SUBDIVISION);
-        split.continue_with(later, HybridEvolutionSuccessorKind::SUBDIVISION);
-        tracker.publish({initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, split);
+        HybridEvolutionStepResult alternatives;
+        alternatives.continuous_evolution_time = 80.0;
+        alternatives.transition_to(later, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+        alternatives.transition_to(later, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+        tracker.publish({initial, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, alternatives);
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().completion_rate(), 0.5);
         tracker.publish({later, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, {});
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().processed_time, 80.0);
@@ -322,7 +322,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().pending, 1u);
     }
 
-    void test_tree_policies_report_the_expected_time_work_after_splitting() {
+    void test_tree_policies_report_time_work_after_transition_alternatives() {
         ConcurrencyScope concurrency(0u);
         DiscreteLocation q(1);
         RealVariable x("x");
@@ -342,22 +342,23 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
             std::make_shared<TreeHybridEvolutionBackendFactory>(LocationCheckpointAdmissionPolicy{})};
         for (const auto& factory: factories) {
             auto backend = factory->create(initial, Real(10));
-            bool split = false;
+            bool branched = false;
             std::size_t pieces = 0u;
             backend->run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
                 const auto progress = backend->progress();
                 HybridEvolutionStepResult result;
-                if (item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS) {
+                if (item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS &&
+                    item.enclosure.time_range().lower_bound().get_d() == 0.0) {
                     result.continue_with(initial);
                 } else if (item.enclosure.time_range().lower_bound().get_d() == 0.0) {
                     result.continuous_evolution_time = 4.0;
                     result.record_intermediate(at_ten); // Output roles must not inflate processed time.
                     result.continue_with(at_four);
-                } else if (!split) {
+                } else if (!branched) {
                     ARIADNE_TESTING_EXPECT_EQUAL(progress.completion_rate(), 0.4);
-                    split = true;
-                    result.continue_with(at_four, HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.continue_with(at_four, HybridEvolutionSuccessorKind::SUBDIVISION);
+                    branched = true;
+                    result.transition_to(at_four, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                    result.transition_to(at_four, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                 } else {
                     ARIADNE_TESTING_EXPECT_EQUAL(progress.completion_rate(), pieces == 0u ? 0.4 : 0.7);
                     ARIADNE_TESTING_EXPECT_EQUAL(progress.pending, 2u - pieces);
@@ -642,8 +643,12 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         // A wide source may still produce genuine event alternatives,
         // but no numerical subdivision.
         const auto evolved = probe._process_working_set({wide, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY}, horizon, Semantics::UPPER, {});
-        for (const auto& evolved_successor: evolved.successors)
-            ARIADNE_TESTING_PROVE(evolved_successor.kind != HybridEvolutionSuccessorKind::SUBDIVISION);
+        ARIADNE_TESTING_PROVE(!evolved.successors.empty());
+        for (const auto& evolved_successor: evolved.successors) {
+            ARIADNE_TESTING_PROVE(evolved_successor.kind == HybridEvolutionSuccessorKind::CONTINUATION ||
+                                  evolved_successor.kind == HybridEvolutionSuccessorKind::TRANSITION ||
+                                  evolved_successor.kind == HybridEvolutionSuccessorKind::RECONDITIONING);
+        }
         auto partial_jump = probe._process_working_set({wide, HybridEvolutionPhase::PROCESS_STARTING_EVENTS}, horizon, Semantics::UPPER, {});
         ARIADNE_TESTING_PROVE(partial_jump.successors.size() > 1u);
         for (const auto& piece: partial_jump.successors) {
@@ -665,7 +670,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_adaptive_history_is_checkpoint_local);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_revises_remaining_work_without_recounting_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_handles_zero_and_unknown_horizons);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_tree_policies_report_the_expected_time_work_after_splitting);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_tree_policies_report_time_work_after_transition_alternatives);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_numerical_progress_uses_the_selected_continuous_duration);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_output_and_work_are_distinct);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_failed_step_cannot_release_an_orbit);

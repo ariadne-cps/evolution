@@ -143,7 +143,7 @@ struct FrontierIntegrationAudit {
     std::size_t retired_checkpoints = 0u;
     std::size_t processed_checkpoints = 0u;
     std::size_t pending_checkpoints = 0u;
-    std::size_t split_successors = 0u;
+    std::size_t trajectories = 0u;
     std::size_t transition_successors = 0u;
     std::size_t recombined_sources_with_history = 0u;
     std::size_t recombined_sources_without_history = 0u;
@@ -282,6 +282,7 @@ class AuditedFrontierBackend final : public HybridEvolutionBackendInterface {
         const auto descendants = tree.descendants(root);
         nodes.insert(nodes.end(), descendants.begin(), descendants.end());
         for (const auto node: nodes) {
+            ++_audit->trajectories;
             const auto& trajectory = tree.object(node);
             const auto& metadata = tree.metadata(node);
             _audit->all_trajectories_complete =
@@ -298,8 +299,6 @@ class AuditedFrontierBackend final : public HybridEvolutionBackendInterface {
                     ++_audit->pending_checkpoints;
                 if (trajectory.entries[entry].result) {
                     for (const auto& successor: trajectory.entries[entry].result->successors) {
-                        if (successor.kind == HybridEvolutionSuccessorKind::SUBDIVISION)
-                            ++_audit->split_successors;
                         if (successor.kind == HybridEvolutionSuccessorKind::TRANSITION)
                             ++_audit->transition_successors;
                     }
@@ -479,8 +478,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                         ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION); break;
                     case HybridEvolutionSuccessorKind::TRANSITION:
                         ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION); break;
-                    case HybridEvolutionSuccessorKind::SUBDIVISION:
-                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::SUBDIVISION); break;
                     case HybridEvolutionSuccessorKind::RECONDITIONING:
                         ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::RECONDITIONING); break;
                     default:
@@ -615,8 +612,9 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         // One step allows continuous evolution; this system has no discrete transitions.
         const auto orbit = evolver.orbit(initial, HybridTime(0.03125_x, 1), Semantics::UPPER);
 
-        // Without a physical alternative, there is nothing to recombine.
-        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
+        // Without a physical alternative, there is exactly one trajectory
+        // and nothing to recombine.
+        ARIADNE_TESTING_EXPECT_EQUAL(audit->trajectories, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->transition_successors, 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 0u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 0u);
@@ -660,7 +658,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             LocationCheckpointAdmissionPolicy{}, grouping, EnclosureRecombinationContext(0.0_x), audit));
         const auto actual = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
 
-        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
         ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);
@@ -752,7 +749,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             AuditedFrontierBackendFactory(LocationFrontierAdmissionPolicy{}, grouping, {}, audit));
         const auto orbit = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
 
-        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
         ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);
@@ -804,7 +800,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             AuditedFrontierBackendFactory(LocationFrontierAdmissionPolicy{}, grouping, {}, audit));
         // Recombination is an outer operation and is unavailable for LOWER.
         const auto orbit = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
-        ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
         ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);
@@ -877,7 +872,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 AuditedFrontierBackendFactory(LocationCheckpointAdmissionPolicy{}, grouping, {}, audit));
             const auto orbit = evolver.orbit(initial, HybridTime(0.75_x, 2), Semantics::UPPER);
 
-            ARIADNE_TESTING_EXPECT_EQUAL(audit->split_successors, 0u);
             ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
             ARIADNE_TESTING_PROVE(audit->selection_checks > 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
@@ -900,7 +894,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }
     }
 
-    void test_frontier_recombination_requires_progress_after_resplitting() {
+    void test_frontier_recombination_requires_progress_after_same_time_events() {
         const auto initial = seed();
         TreeHybridEvolutionBackend backend(
             initial, ImmediateCheckpointAdmissionPolicy{}, WindowRecombinationPolicy(2u, 0.0),
@@ -910,8 +904,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             HybridEvolutionStepResult result;
             if (calls++ < 2u) {
-                result.continue_with(item.enclosure, HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(item.enclosure, HybridEvolutionSuccessorKind::SUBDIVISION);
+                result.transition_to(item.enclosure, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(item.enclosure, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else {
                 result.record_final(item.enclosure);
             }
@@ -939,8 +933,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             HybridEvolutionStepResult result;
             if (value == 0) {
                 // The more advanced branch enters the queue first.
-                result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
+                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else if (value == 1) {
                 result.continue_with(marked(initial, 2));
             } else if (value == 2) {
@@ -995,8 +989,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             execution_order.push_back(value);
             HybridEvolutionStepResult result;
             if (value == 0) {
-                result.continue_with(marked(initial, 3), HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
+                result.transition_to(marked(initial, 3), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else {
                 result.record_final(item.enclosure);
             }
@@ -1021,8 +1015,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         const auto advance = [&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             HybridEvolutionStepResult result;
             if (label(item) == 0) {
-                result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
+                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else if (label(item) == 1) {
                 result.continue_with(marked(initial, 2));
             } else {
@@ -1065,28 +1059,33 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         std::atomic<unsigned> successors_executed{0u};
         std::atomic<bool> premature_release{false};
         TreeHybridEvolutionBackend backend(
-            initial, ParentCheckpointAdmissionPolicy{}, AllCompatibleRecombinationPolicy{},
+            initial, ParentCheckpointAdmissionPolicy{}, WindowRecombinationPolicy(2u, 0.0),
             BeforeAdmissionRecombinationTriggerPolicy{});
         backend.set_semantics(Semantics::UPPER);
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             HybridEvolutionStepResult result;
             switch (label(item)) {
                 case 0:
-                    result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
+                    result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                    result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                     break;
                 case 1:
-                case 2: {
-                    // Both numerical tasks must be simultaneously active:
-                    // a serial implementation fails the bounded wait.
+                case 2:
+                    // Publish each reset while its own source is still active.
+                    result.transition_to(marked(initial, 100), jump, EventKind::URGENT);
+                    result.continue_with(marked(item.enclosure, label(item) + 2));
+                    break;
+                case 3:
+                case 4: {
+                    // Both parents have now published their waiting resets.
+                    // Neither parent may finish before both are in flight.
                     std::unique_lock<std::mutex> lock(gate_mutex);
                     ++running;
                     gate.notify_all();
                     if (!gate.wait_for(lock, std::chrono::seconds(15),
                                        [&] { return running == 2u; }))
-                        throw std::runtime_error("Parent split pieces were not executed in parallel");
+                        throw std::runtime_error("Independent parents were not executed in parallel");
                     lock.unlock();
-                    result.transition_to(marked(initial, 100), jump, EventKind::URGENT);
                     ++numerical_finished;
                     break;
                 }
@@ -1115,7 +1114,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(backend.release_orbit().final().size(), 1u);
     }
 
-    void test_parallel_frontier_executes_independent_split_checkpoints() {
+    void test_parallel_frontier_executes_independent_transition_checkpoints() {
         if (ThreadManager::instance().maximum_concurrency() < 2u)
             return;
         ParallelConcurrencyScope concurrency;
@@ -1129,8 +1128,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             HybridEvolutionStepResult result;
             switch (label(item)) {
                 case 0:
-                    result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
+                    result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                    result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                     break;
                 case 1:
                 case 2: {
@@ -1139,7 +1138,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                     gate.notify_all();
                     if (!gate.wait_for(lock, std::chrono::seconds(15),
                                        [&] { return running == 2u; }))
-                        throw std::runtime_error("Frontier split pieces were not executed in parallel");
+                        throw std::runtime_error("Frontier transition alternatives were not executed in parallel");
                     lock.unlock();
                     result.record_final(item.enclosure);
                     break;
@@ -1175,8 +1174,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 source_order.push_back(label(item));
                 switch (label(item)) {
                     case 0:
-                        result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                        result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
+                        result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                        result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                         break;
                     case 1:
                         result.transition_to(jumped(item.enclosure, target, jump, 10), jump, EventKind::URGENT);
@@ -1227,7 +1226,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 result.record_final(item.enclosure);
             } else if (label(item) == 0) {
                 for (int index = 1; index <= 3; ++index)
-                    result.continue_with(marked(initial, index), HybridEvolutionSuccessorKind::SUBDIVISION);
+                    result.transition_to(marked(initial, index), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else if (label(item) == 3) {
                 result.continue_with(marked(item.enclosure, 4));
             } else {
@@ -1256,8 +1255,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 batches.push_back(item.enclosure.location());
                 result.record_final(item.enclosure);
             } else if (label(item) == 0) {
-                result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
+                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else {
                 const auto time_label = label(item) * 10;
                 result.transition_to(jumped(item.enclosure, second, to_second, time_label), to_second, EventKind::PERMISSIVE);
@@ -1293,8 +1292,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 ++dispatched;
                 result.record_final(item.enclosure);
             } else if (label(item) == 0) {
-                result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
+                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else {
                 std::unique_lock<std::mutex> lock(gate_mutex);
                 ++running;
@@ -1373,7 +1372,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         TreeHybridEvolutionBackend backend(initial, LocationCheckpointAdmissionPolicy{}, AllCompatibleRecombinationPolicy{});
         backend.set_time_horizon(Real(10));
         backend.set_semantics(Semantics::UPPER);
-        bool split = false;
+        bool branched = false;
         unsigned targets = 0u;
         backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             HybridEvolutionStepResult result;
@@ -1389,15 +1388,15 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                     result.continuous_evolution_time = 7.0;
                     result.record_final(marked(item.enclosure, 10));
                 }
-            } else if (item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS) {
+            } else if (item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS && label(item) == 0) {
                 result.continue_with(initial);
             } else if (label(item) == 0) {
                 result.continuous_evolution_time = 2.0;
                 result.continue_with(marked(initial, 2));
-            } else if (!split) {
-                split = true;
-                result.continue_with(item.enclosure, HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(item.enclosure, HybridEvolutionSuccessorKind::SUBDIVISION);
+            } else if (!branched) {
+                branched = true;
+                result.transition_to(item.enclosure, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(item.enclosure, DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else {
                 // One pending set is still in the source; the earlier reset
                 // image already waits in the target and must remain counted.
@@ -1435,8 +1434,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 HybridEvolutionStepResult result;
                 if (label(item) == 0) {
                     result.continuous_evolution_time = 2.0;
-                    result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
+                    result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                    result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                 } else {
                     std::unique_lock<std::mutex> lock(gate_mutex);
                     ++entered;
@@ -1546,8 +1545,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             backend.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
                 HybridEvolutionStepResult result;
                 if (label(item) == 0) {
-                    result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
+                    result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                    result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                 } else {
                     result.record_final(item.enclosure);
                 }
@@ -1982,7 +1981,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(merged.release_orbit().final().size(), 3u);
     }
 
-    void test_all_compatible_siblings_can_resplit_after_unbounded_merge() {
+    void test_distinct_events_derive_children_after_unbounded_merge() {
         const auto initial = seed();
         const DiscreteEvent jump("jump");
         std::size_t replacements_executed = 0u;
@@ -1999,12 +1998,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                     break;
                 case 10:
                     ++replacements_executed;
-                    // The numerical evolver is permitted to split a merged
-                    // enclosure again; all policies now record explicit split trajectories.
-                    result.continue_with(marked(initial, 11),
-                                         HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.continue_with(marked(initial, 12),
-                                         HybridEvolutionSuccessorKind::SUBDIVISION);
+                    // Distinct physical events after a merge derive separate
+                    // children and are not compatible sibling replacements.
+                    result.transition_to(marked(initial, 11), DiscreteEvent("first-after-merge"), EventKind::PERMISSIVE);
+                    result.transition_to(marked(initial, 12), DiscreteEvent("second-after-merge"), EventKind::PERMISSIVE);
                     break;
                 case 11:
                 case 12:
@@ -2185,14 +2182,14 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(second->release_orbit().final().size(), 2u);
     }
 
-    void test_frontier_recombines_continuous_split_branches_after_evolution() {
+    void test_frontier_recombines_transition_branches_after_evolution() {
         const auto initial = seed();
         const auto advance = [&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             HybridEvolutionStepResult result;
             switch (label(item)) {
                 case 0:
-                    result.continue_with(marked(initial, 10), HybridEvolutionSuccessorKind::SUBDIVISION);
-                    result.continue_with(marked(initial, 20), HybridEvolutionSuccessorKind::SUBDIVISION);
+                    result.transition_to(marked(initial, 10), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                    result.transition_to(marked(initial, 20), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                     break;
                 case 10:
                 case 20:
@@ -2206,7 +2203,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             }
             return result;
         };
-        // The no-op frontier still interleaves numerical pieces without merging.
+        // The no-op frontier still interleaves transition alternatives without merging.
         TreeHybridEvolutionBackend baseline(initial, ImmediateCheckpointAdmissionPolicy{}, NoRecombinationPolicy{});
         std::vector<int> baseline_order;
         baseline.run([&](const HybridEvolutionWorkItem& work, const HybridEvolutionStatistics& stats) {
@@ -2216,7 +2213,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(baseline_order == std::vector<int>({0, 10, 20, 30, 30}));
         ARIADNE_TESTING_EXPECT_EQUAL(baseline.release_orbit().final().size(), 2u);
 
-        // A three-step trigger waits until both split branches have evolved
+        // A three-step trigger waits until both transition branches have evolved
         // independently once; neither branch is complete at the merge point.
         TreeHybridEvolutionBackend merged(
             initial, ImmediateCheckpointAdmissionPolicy{}, WindowRecombinationPolicy(2u, 0.0),
@@ -2252,8 +2249,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 HybridEvolutionStepResult result;
                 switch (label(item)) {
                     case 0:
-                        result.continue_with(marked(initial, 10), HybridEvolutionSuccessorKind::SUBDIVISION);
-                        result.continue_with(marked(initial, 20), HybridEvolutionSuccessorKind::SUBDIVISION);
+                        result.transition_to(marked(initial, 10), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                        result.transition_to(marked(initial, 20), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
                         break;
                     case 10:
                     case 20:
@@ -2294,7 +2291,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }));
     }
 
-    void test_split_pieces_are_parallel_and_completion_waits_for_all_of_them() {
+    void test_transition_alternatives_preserve_linear_whole_source_continuations() {
         auto initial = seed();
         TreeHybridEvolutionBackend backend(initial);
         const auto root = backend.tree().root().value();
@@ -2305,8 +2302,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             execution_order.push_back(marker);
             HybridEvolutionStepResult result;
             if (marker == 0) {
-                result.continue_with(marked(initial, 1), HybridEvolutionSuccessorKind::SUBDIVISION);
-                result.continue_with(marked(initial, 2), HybridEvolutionSuccessorKind::SUBDIVISION);
+                result.transition_to(marked(initial, 1), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
+                result.transition_to(marked(initial, 2), DiscreteEvent("alternative"), EventKind::PERMISSIVE);
             } else if (marker == 1 && ++visits_to_first_piece == 1) {
                 result.continue_with(item.enclosure, HybridEvolutionSuccessorKind::RECONDITIONING);
             } else if (marker == 2) {
@@ -2314,6 +2311,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             } else if (marker == 100) {
                 ARIADNE_TESTING_EXPECT_EQUAL(visits_to_first_piece, 2);
                 ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);
+                const auto second = backend.tree().children(root).at(1u);
+                ARIADNE_TESTING_PROVE(!backend.tree().metadata(second).complete);
             }
             return result;
         });
@@ -2330,8 +2329,13 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         const auto& first_entries = backend.tree().object(pieces[0]).entries;
         ARIADNE_TESTING_EXPECT_EQUAL(first_entries.size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(first_entries.at(1).origin->entry, 0u);
-        ARIADNE_TESTING_EXPECT_EQUAL(backend.tree().children(pieces[1]).size(), 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL(backend.tree().size(), 4u);
+        // A certified whole-source urgent reset continues its own node.
+        ARIADNE_TESTING_PROVE(backend.tree().children(pieces[1]).empty());
+        const auto& second_entries = backend.tree().object(pieces[1]).entries;
+        ARIADNE_TESTING_REQUIRE(second_entries.size() == 2u);
+        ARIADNE_TESTING_PROVE(second_entries[1u].origin.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(second_entries[1u].origin->entry, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(backend.tree().size(), 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(backend.release_orbit().final().size(), 0u);
     }
 
@@ -2461,7 +2465,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_location_factory_preserves_real_orbits_without_recombination);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_parent_finishes_before_distinct_derived_trajectories);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_parallel_parent_first_last_publisher_merges_held_children);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_parallel_frontier_executes_independent_split_checkpoints);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_parallel_frontier_executes_independent_transition_checkpoints);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_only_certified_single_urgent_transition_continues_the_node);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_noop_and_window_recombination_policies);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_proximity_bounds_normalized_diameter_radius_and_cardinality);
@@ -2469,12 +2473,12 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_proximity_waiting_replacements_evolve_before_remerging);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_proximity_selects_disjoint_local_pairs_in_a_large_frontier);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_all_compatible_siblings_merge_nonadjacent_unbounded_groups);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_all_compatible_siblings_can_resplit_after_unbounded_merge);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_distinct_events_derive_children_after_unbounded_merge);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_waiting_keeps_early_replacements_held_until_parent_completion);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_recombination_policy_rejects_lower_semantics_and_invalid_settings);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_recombination_evaluation_triggers);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_numerical_recombination_strategy_is_injected);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_continuous_split_branches_after_evolution);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_transition_branches_after_evolution);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_cross_trajectory_transitions);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_real_hybrid_transitions);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_wide_sources_and_invariants);
@@ -2484,11 +2488,11 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_recombines_only_after_independent_continuous_steps);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_coordinated_recombination_restarts_native_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_post_reset_recombination_of_physical_alternatives);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombination_requires_progress_after_resplitting);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombination_requires_progress_after_same_time_events);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_bounded_frontier_wait_recovers_late_merge_partners);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_bounded_frontier_wait_does_not_starve_unmatched_work);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_radius_trend_gate_accepts_only_profitable_continuations);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_split_pieces_are_parallel_and_completion_waits_for_all_of_them);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_transition_alternatives_preserve_linear_whole_source_continuations);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_failure_preserves_incomplete_history_without_dispatching_children);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbits_match_for_urgent_and_permissive_systems);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbit_counts_match_at_time_and_discrete_limits);

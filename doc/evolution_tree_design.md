@@ -1876,3 +1876,36 @@ that internal legacy path, simplifying parent admission, and replacing
 ordinary tree storage with flat histories remain explicit next steps.
 Geometric subdivision for initial point sampling or internal numerical
 certification is distinct from branching a validated evolution trajectory.
+
+## Final splitting boundary and common genealogy (2026-12-17)
+
+The earlier proposal to replace ordinary histories with flat storage is
+superseded. Keep the shared EvolutionHistory/EvolutionForest and linear
+checkpoint sequences inside their nodes for all families. A run without
+initial subdivision or recombination needs only one ordinary history node.
+Optional partitioning is allowed exclusively at initial admission, including
+for hybrid evolution. Retain the original initial source and its admission
+provenance; no initial subdivision is a numerical evolution step. Initial
+UPPER pieces must collectively cover the admissible source. Independently
+used LOWER initial pieces must have certified admissible witnesses; an
+already-reached outer enclosure cannot manufacture witnesses by partitioning.
+Initial partitioning will use a separate explicit bounded admission policy,
+not the LOWER stopping radius. Keep enclosure restriction and split primitives.
+
+Remove the runtime SUBDIVISION successor and genealogy operation, retaining
+INITIAL_SUBDIVISION for future admission records. Parent admission now checks
+completion of the direct parent, recursively traversing all recombination
+sources, instead of searching continuous subdivision families. Keep the
+ready-frontier progress barrier for same-time physical event alternatives.
+Synthetic scheduler tests use transition provenance rather than numerical
+pieces; concurrent parent tests hold reset alternatives until the appropriate
+parent completions. A certified whole-source urgent reset may continue the
+same node. Real numerical tests continue to exercise physical event
+alternatives, native history and recombination. Guard/event restrictions
+remain distinct from arbitrary numerical splitting; audit multiple local
+continuations and their duplicate work separately before changing that logic.
+
+Next implement optional initial admission, finish canonical ownership for
+all families, and generalize recombination to ordinary histories. The common
+read-only STL genealogy remains the public observation contract. This change
+does not yet implement initial partitioning or ordinary recombination.

@@ -348,8 +348,8 @@ void compare_arch_window(ComparisonGroup& group, const ValidatedVectorMultivaria
                 for (SizeType j = 0u; j < d.dimension(); ++j)
                     tube_domain[j < time_index ? j : j + 1u] = d[j];
                 const auto tube = UpperBoxType(Ariadne::apply(reach, tube_domain));
-                if (!definitely(tube[axes[1]].upper_bound() < 2.75_dec) ||
-                    !definitely(tube[axes[3]].upper_bound() < 2.75_dec))
+                if (!definitely(tube[axes[1]].upper_bound() < FloatDP(2.75_x, dp)) ||
+                    !definitely(tube[axes[3]].upper_bound() < FloatDP(2.75_x, dp)))
                     safe = false;
                 accumulate_widths(reach_width, tube, axes);
             }

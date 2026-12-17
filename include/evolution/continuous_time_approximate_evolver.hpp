@@ -30,6 +30,8 @@
 #define ARIADNE_CONTINUOUS_TIME_APPROXIMATE_EVOLVER_HPP
 
 #include <functional>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
@@ -98,22 +100,38 @@ class ContinuousTimeEvolver<ApproximateTag>
     };
 
     /** @brief Actual integration duration and held input of an outgoing step.
-     *  @details The terminal result has no successors and no duration.
+     *  @details The transient result owns the accepted successor sample; the
+     *  committed result retains its identity. The duration and held inputs
+     *  belong to the outgoing computation, not the destination sample.
+     *  The terminal result has no successors and no duration.
      */
-    struct StepResult {
+    template<class Successor>
+    struct LocalResult {
         std::optional<ApproximateTimeType> duration;
         Vector<FloatDPApproximation> inputs;
-        std::vector<Checkpoint> successors;
+        std::vector<Successor> successors;
 
         /** @brief A recorded ordinary sampled progression. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
             (void)successors.at(ordinal);
             return GenealogyOperation::PROGRESSION;
         }
+
+        /** @brief Commit outgoing step data and the installed successor identities. */
+        auto commit(const std::vector<EvolutionCheckpointId>& ids) && {
+            if (ids.size() != successors.size())
+                throw std::logic_error("Successor publication count mismatch");
+            return LocalResult<EvolutionCheckpointId>{std::move(duration), std::move(inputs), ids};
+        }
     };
 
+    /** @brief Transient numerical result before publication. */
+    using StepResult = LocalResult<Checkpoint>;
+    /** @brief Retained local result with no duplicated successor samples. */
+    using CommittedResult = LocalResult<EvolutionCheckpointId>;
+
     /** @brief Independent initial samples share the common tree representation. */
-    using Forest = EvolutionForest<Checkpoint, StepResult>;
+    using Forest = EvolutionForest<Checkpoint, CommittedResult>;
     struct EvolutionRun {
         Forest forest;
         Semantics semantics() const { return Semantics::NONE; }
@@ -163,7 +181,7 @@ class ContinuousTimeEvolver<ApproximateTag>
 
   private:
     ApproximateListPointType _canonical_initial(const ApproximateListPointType&) const;
-    using SampleObserver = std::function<void(const Checkpoint&, const ApproximateTimeType&, const Vector<FloatDPApproximation>&)>;
+    using SampleObserver = std::function<void(Checkpoint, const ApproximateTimeType&, Vector<FloatDPApproximation>)>;
     /** @brief Integrate one sampled path, recording every accepted step and its held inputs. */
     void _simulate_path(Pair<SizeType, ApproximatePointType>, const TerminationType&, const SampleObserver&) const;
 

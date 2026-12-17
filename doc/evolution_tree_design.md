@@ -1994,3 +1994,21 @@ in addition to the preexisting analytic sample and input-order assertions.
 Zero horizon, empty sampling, invalid samples and projection without
 resampling remain covered. This is a storage migration, not a change to the
 approximate semantics or a new numerical branching policy.
+
+## Canonical successor ownership for ordinary approximate continuous evolution
+
+Migrate the ordinary sampled continuous equation and inclusion history to
+LocalResult<Checkpoint> and LocalResult<EvolutionCheckpointId>. An accepted
+sample is transferred by the private integration observer to the transient
+result and then into its canonical entry; the retained local result stores
+only the ordered successor IDs. The actual integration duration and held
+input vector remain attached to the outgoing computation, and are moved
+into its committed result, not associated with the arrival sample. The
+RK4 kernel, independent worker-owned trees, sampling contexts, explicit-time
+handling, truncated final step and Orbit projection remain unchanged.
+The equation regression checks payload types, native successor and reverse
+origin identities, the sampled clock difference, and alias identity through
+the public genealogy. The inclusion regression checks the same identities
+and clock difference against the existing alternating input and duration
+expectations at both supported concurrency settings, without resampling.
+Zero horizon retains a terminal entry without successor, duration or input.

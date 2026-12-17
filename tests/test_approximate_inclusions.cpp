@@ -201,6 +201,15 @@ class TestApproximateInclusions : public Testing::ContextFixture {
                         ARIADNE_TESTING_REQUIRE(entry.result->inputs.size() == 1u);
                         near(entry.result->duration->get_d(), j == 2u ? 0.03125 : 0.0625);
                         near(entry.result->inputs[0u].raw().get_d(), j % 2u == 0u ? -1.0 : 1.0);
+                        ARIADNE_TESTING_REQUIRE(entry.result->successors.size() == 1u);
+                        const auto successor = entry.result->successors.front();
+                        ARIADNE_TESTING_PROVE(successor == (EvolutionCheckpointId{root, j + 1u}));
+                        const auto& destination = tree.history.object(successor.trajectory).entries.at(successor.entry);
+                        ARIADNE_TESTING_PROVE(&destination.work == &entries[j + 1u].work);
+                        ARIADNE_TESTING_REQUIRE(destination.origin.has_value());
+                        ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->entry, j);
+                        ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->successor, 0u);
+                        near(destination.work.time.get_d() - entry.work.time.get_d(), entry.result->duration->get_d());
                     } else {
                         ARIADNE_TESTING_PROVE(!entry.result->duration.has_value());
                         ARIADNE_TESTING_PROVE(entry.result->successors.empty());

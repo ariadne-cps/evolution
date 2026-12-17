@@ -176,15 +176,16 @@ auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const ApproximateL
     using HistoryWorkload = StaticWorkload<Pair<SizeType, ApproximatePointType>>;
     HistoryWorkload workload([&](const Pair<SizeType, ApproximatePointType>& indexed) {
         auto& tree = run.forest.roots[indexed.first];
-        EvolutionTrajectory<Checkpoint, StepResult> seed;
+        EvolutionTrajectory<Checkpoint, CommittedResult> seed;
         seed.entries.push_back({{0u, FloatDP(0, dp), labelled[indexed.first]}, std::nullopt, std::nullopt});
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;
         const auto root = tree.history.create_root(std::move(seed), metadata);
         EvolutionCheckpointId id{root, 0u};
-        _simulate_path(indexed, termination, [&](const Checkpoint& successor, const ApproximateTimeType& duration,
-                                                const Vector<FloatDPApproximation>& inputs) {
-            StepResult local{duration, inputs, {successor}};
+        _simulate_path(indexed, termination, [&](Checkpoint successor, const ApproximateTimeType& duration,
+                                                Vector<FloatDPApproximation> inputs) {
+            StepResult local{duration, std::move(inputs), {}};
+            local.successors.push_back(std::move(successor));
             const auto next = publish_evolution_step(tree.history, tree.publication_order, id, std::move(local), false);
             id = next.at(0u);
         });
@@ -264,7 +265,7 @@ void ContinuousTimeEvolver<ApproximateTag>::_simulate_path(
                      : integrator.step(step_field, state_pt, duration);
         ++continuous_step;
         t += duration;
-        observe({continuous_step, cast_exact(t), make_state_auxiliary_point(ApproximatePointType(state_space, state_pt), state_space, auxiliary_space, state_auxiliary_space, auxiliary_function, _system->has_explicit_time(), t)}, duration, inputs);
+        observe({continuous_step, cast_exact(t), make_state_auxiliary_point(ApproximatePointType(state_space, state_pt), state_space, auxiliary_space, state_auxiliary_space, auxiliary_function, _system->has_explicit_time(), t)}, duration, std::move(inputs));
         old_precision = std::clog.precision();
         LOGGING_PRINTLN("t=" << std::setw(4) << std::left << t << " p=" << state_pt << std::setprecision(old_precision));
     }

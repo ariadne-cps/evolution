@@ -23,7 +23,7 @@
  */
 
 /** @file evolution/hybrid_evolution_backend.hpp
- *  @brief Step results and replaceable execution backends for hybrid evolution.
+ *  @brief Step results, progress accounting and execution interfaces for hybrid evolution.
  */
 
 #ifndef ARIADNE_HYBRID_EVOLUTION_BACKEND_HPP
@@ -246,15 +246,6 @@ class HybridEvolutionBackendFactoryInterface {
     virtual HybridEvolutionBackendFactoryInterface* clone() const = 0;
     /** @brief Create one run, preserving the original input as Orbit::initial(). */
     virtual std::unique_ptr<HybridEvolutionBackendInterface> create(const HybridEnclosure& initial, const Real& final_time) const = 0;
-};
-
-/** @brief Factory for the existing flat workload and conventional Orbit accumulation. */
-class FlatHybridEvolutionBackendFactory : public HybridEvolutionBackendFactoryInterface {
-  public:
-    /** @brief Copy the stateless flat-backend factory. */
-    FlatHybridEvolutionBackendFactory* clone() const override;
-    /** @brief Create fresh workload/result state; the factory itself retains no Orbit. */
-    std::unique_ptr<HybridEvolutionBackendInterface> create(const HybridEnclosure& initial, const Real& final_time) const override;
 };
 
 } // namespace Ariadne

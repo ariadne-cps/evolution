@@ -23,7 +23,7 @@
  */
 
 /** @file src/hybrid_evolution_backend.cpp
- *  @brief Flat hybrid execution backend and step-local result recording.
+ *  @brief Hybrid step-local result recording and progress accounting.
  */
 
 #include "evolution/hybrid_evolution_backend.hpp"
@@ -31,11 +31,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <mutex>
 #include <stdexcept>
 #include <utility>
-
-#include "threading/workload.hpp"
 
 namespace Ariadne {
 
@@ -178,97 +175,6 @@ HybridEvolutionProgress HybridEvolutionProgressTracker::snapshot() const {
         remaining_estimate = static_cast<double>(_remaining);
     const double processed = _valid_processed ? static_cast<double>(_processed) : std::numeric_limits<double>::quiet_NaN();
     return {processed, remaining_estimate, _pending, _complete, static_cast<double>(credit)};
-}
-
-namespace {
-
-/** @brief Per-run flat state; numerical callbacks never see its mutable Orbit. */
-class FlatHybridEvolutionBackend final : public HybridEvolutionBackendInterface {
-    std::unique_ptr<Orbit<HybridEnclosure>> _orbit;
-    HybridEvolutionProgressTracker _progress;
-    mutable std::mutex _mutex;
-    Bool _started = false;
-    Bool _complete = false;
-
-    /** @brief Read published counters under the same lock used for publication. */
-    HybridEvolutionStatistics statistics() {
-        std::lock_guard<std::mutex> lock(_mutex);
-        return {_orbit->reach().size(), _orbit->intermediate().size(), _orbit->final().size()};
-    }
-
-    /** @brief Publish contributions before making any successor eligible to run. */
-    Void publish(const HybridEvolutionWorkItem& work, const HybridEvolutionStepResult& result) {
-        std::lock_guard<std::mutex> lock(_mutex);
-        _progress.publish(work, result);
-        for (const auto& contribution: result.contributions)
-            append_evolution_contribution(*_orbit, contribution);
-    }
-
-  public:
-    /** @brief Preserve the input and initialise accounting for its remaining evolution. */
-    FlatHybridEvolutionBackend(const HybridEnclosure& initial, const Real& final_time)
-        : _orbit(std::make_unique<Orbit<HybridEnclosure>>(initial, evolution_time_domain_type<ContinuousTimeHybridAutomatonInterface>)),
-          _progress(final_time.get_d()) { _progress.add_pending(initial); }
-
-    /** @brief Declare the semantics before any contributions are published. */
-    Void set_semantics(Semantics semantics) override {
-        if (_started) {
-            throw std::logic_error("Cannot change orbit semantics after the run starts");
-        }
-        _orbit = std::make_unique<Orbit<HybridEnclosure>>(_orbit->initial(), _orbit->time_domain_type(), semantics);
-    }
-
-    /** @brief Read both queued and executing work under the publication lock. */
-    HybridEvolutionProgress progress() const override {
-        std::lock_guard<std::mutex> lock(_mutex);
-        return _progress.snapshot();
-    }
-
-    /** @brief Reuse DynamicWorkload execution while committing complete local results. */
-    Void run(const StepFunction& advance) override {
-        if (_started) {
-            throw std::logic_error("A hybrid evolution backend can only run once");
-        }
-        _started = true;
-        using Workload = DynamicWorkload<HybridEvolutionWorkItem>;
-        Workload workload(
-            [this](const HybridEvolutionWorkItem&, SharedPointer<ProgressIndicator> indicator) {
-                const auto state = progress();
-                indicator->update_current(state.complete ? 1.0 : std::min(0.99, state.completion_rate()));
-                indicator->update_final(1.0);
-            },
-            [this, &advance](Workload::Access& pending, const HybridEvolutionWorkItem& item) {
-                const auto result = advance(item, statistics());
-                publish(item, result);
-                // No lock is held while submitting potentially concurrent work.
-                for (const auto& successor: result.successors) {
-                    pending.append(successor.work);
-                }
-            });
-        workload.append({_orbit->initial(), HybridEvolutionPhase::PROCESS_STARTING_EVENTS}).process();
-        std::lock_guard<std::mutex> lock(_mutex);
-        _progress.finish();
-        _complete = true;
-    }
-
-    /** @brief Transfer only a successfully completed result, preventing repeated release. */
-    Orbit<HybridEnclosure> release_orbit() override {
-        if (!_complete || !_orbit) {
-            throw std::logic_error("No completed hybrid Orbit is available");
-        }
-        auto result = std::move(_orbit);
-        return std::move(*result);
-    }
-};
-
-} // namespace
-
-FlatHybridEvolutionBackendFactory* FlatHybridEvolutionBackendFactory::clone() const {
-    return new FlatHybridEvolutionBackendFactory(*this);
-}
-
-std::unique_ptr<HybridEvolutionBackendInterface> FlatHybridEvolutionBackendFactory::create(const HybridEnclosure& initial, const Real& final_time) const {
-    return std::make_unique<FlatHybridEvolutionBackend>(initial, final_time);
 }
 
 } // namespace Ariadne

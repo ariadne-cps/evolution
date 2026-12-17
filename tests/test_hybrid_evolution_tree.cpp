@@ -47,8 +47,10 @@
 #include "threading/thread_manager.hpp"
 
 #include "ariadne-testing.hpp"
+#include "hybrid_reference_stack.hpp"
 
 using namespace Ariadne;
+using Testing::StackFactory;
 
 namespace {
 
@@ -395,11 +397,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     using ContextFixture::ContextFixture;
 
   private:
-    void compare_backend_orbits(HybridContinuousTimeEvolver<ValidatedTag>& evolver, const HybridEnclosure& initial,
+    void compare_reference_and_tree_orbits(HybridContinuousTimeEvolver<ValidatedTag>& evolver, const HybridEnclosure& initial,
                                 const HybridTerminationCriterion& termination, Semantics semantics) {
         std::ostringstream original;
         original << initial;
-        evolver.set_evolution_backend_factory(FlatHybridEvolutionBackendFactory());
+        evolver.set_evolution_backend_factory(StackFactory{});
         const auto expected = evolver.orbit(initial, termination, semantics);
         evolver.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory());
         const auto actual = evolver.orbit(initial, termination, semantics);
@@ -479,33 +481,36 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
     }
 
   public:
-    /** @brief Compare complete numerical Orbit collections with the flat oracle.
+    /** @brief Compare complete numerical Orbit collections with the independent LIFO test oracle.
      *  @details With recombination disabled, the frontier is permitted to change
      *  work order and genealogy, not reachability results or classifications.
      */
-    void compare_flat_and_frontier_orbits(
+    void compare_reference_and_frontier_orbits(
         HybridContinuousTimeEvolver<ValidatedTag>& evolver, const HybridEnclosure& initial,
         const HybridTerminationCriterion& termination, Semantics semantics) {
-        evolver.set_evolution_backend_factory(FlatHybridEvolutionBackendFactory());
-        const auto flat = evolver.orbit(initial, termination, semantics);
+        evolver.set_evolution_backend_factory(StackFactory{});
+        const auto reference = evolver.orbit(initial, termination, semantics);
         evolver.set_evolution_backend_factory(
             TreeHybridEvolutionBackendFactory(ImmediateCheckpointAdmissionPolicy{}, NoRecombinationPolicy{}));
         const auto frontier = evolver.orbit(initial, termination, semantics);
 
-        ARIADNE_TESTING_EXPECT_EQUAL(frontier.reach().size(), flat.reach().size());
-        ARIADNE_TESTING_EXPECT_EQUAL(frontier.intermediate().size(), flat.intermediate().size());
-        ARIADNE_TESTING_EXPECT_EQUAL(frontier.final().size(), flat.final().size());
-        ARIADNE_TESTING_PROVE(descriptions(frontier.reach()) == descriptions(flat.reach()));
-        ARIADNE_TESTING_PROVE(descriptions(frontier.intermediate()) == descriptions(flat.intermediate()));
-        ARIADNE_TESTING_PROVE(descriptions(frontier.final()) == descriptions(flat.final()));
+        ARIADNE_TESTING_PROVE(!reference.has_history());
+        ARIADNE_TESTING_PROVE(frontier.has_history());
+        ARIADNE_TESTING_PROVE(frontier.semantics() == semantics);
+        ARIADNE_TESTING_EXPECT_EQUAL(frontier.reach().size(), reference.reach().size());
+        ARIADNE_TESTING_EXPECT_EQUAL(frontier.intermediate().size(), reference.intermediate().size());
+        ARIADNE_TESTING_EXPECT_EQUAL(frontier.final().size(), reference.final().size());
+        ARIADNE_TESTING_PROVE(descriptions(frontier.reach()) == descriptions(reference.reach()));
+        ARIADNE_TESTING_PROVE(descriptions(frontier.intermediate()) == descriptions(reference.intermediate()));
+        ARIADNE_TESTING_PROVE(descriptions(frontier.final()) == descriptions(reference.final()));
         std::ostringstream expected_initial, actual_initial;
-        expected_initial << flat.initial();
+        expected_initial << reference.initial();
         actual_initial << frontier.initial();
         ARIADNE_TESTING_EXPECT_EQUAL(actual_initial.str(), expected_initial.str());
     }
 
   public:
-    void test_flat_and_frontier_orbits_match_on_real_hybrid_transitions() {
+    void test_reference_and_frontier_orbits_match_on_real_hybrid_transitions() {
         ConcurrencyScope concurrency;
         for (auto event_kind: {EventKind::URGENT, EventKind::PERMISSIVE}) {
             DiscreteLocation source(1), target(2);
@@ -524,11 +529,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             }),
                 ExactBoxType({{-1, -0.75_x}, {0, 0}})));
             for (auto semantics: {Semantics::UPPER, Semantics::LOWER})
-                compare_flat_and_frontier_orbits(evolver, initial, HybridTime(2, 1), semantics);
+                compare_reference_and_frontier_orbits(evolver, initial, HybridTime(2, 1), semantics);
         }
     }
 
-    void test_flat_and_frontier_orbits_match_on_real_splitting_and_invariants() {
+    void test_reference_and_frontier_orbits_match_on_real_splitting_and_invariants() {
         ConcurrencyScope concurrency;
         DiscreteLocation source(1), target(2);
         RealVariable x("x"), y("y");
@@ -547,8 +552,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }),
             ExactBoxType({{-1, 1}, {0, 0}})));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            compare_flat_and_frontier_orbits(evolver, wide, HybridTime(0.03125_x, 1), semantics);
-            compare_flat_and_frontier_orbits(evolver, wide, HybridTime(0, 1), semantics);
+            compare_reference_and_frontier_orbits(evolver, wide, HybridTime(0.03125_x, 1), semantics);
+            compare_reference_and_frontier_orbits(evolver, wide, HybridTime(0, 1), semantics);
         }
         system.new_invariant(source, x <= -0.5_dec, invariant);
         HybridContinuousTimeEvolver<ValidatedTag> constrained(system);
@@ -560,7 +565,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }),
             ExactBoxType({{-1, 1}, {0, 0}})));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER})
-            compare_flat_and_frontier_orbits(
+            compare_reference_and_frontier_orbits(
                 constrained, restricted, HybridTime(0.03125_x, 1), semantics);
     }
 
@@ -1377,7 +1382,6 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ParallelConcurrencyScope concurrency;
         const auto initial = seed();
         std::vector<std::shared_ptr<const HybridEvolutionBackendFactoryInterface>> factories{
-            std::make_shared<FlatHybridEvolutionBackendFactory>(),
             std::make_shared<TreeHybridEvolutionBackendFactory>(),
             std::make_shared<TreeHybridEvolutionBackendFactory>(ImmediateCheckpointAdmissionPolicy{}),
             std::make_shared<TreeHybridEvolutionBackendFactory>(LocationCheckpointAdmissionPolicy{})};
@@ -2316,7 +2320,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(backend.release_orbit());
     }
 
-    void test_flat_and_tree_orbits_match_for_urgent_and_permissive_systems() {
+    void test_reference_and_tree_orbits_match_for_urgent_and_permissive_systems() {
         ConcurrencyScope concurrency;
         for (auto kind: {EventKind::URGENT, EventKind::PERMISSIVE}) {
             DiscreteLocation source(1), target(2);
@@ -2332,12 +2336,12 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             }),
                                                             ExactBoxType({{-1, -0.75_x}, {0, 0}})));
             for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-                compare_backend_orbits(evolver, initial, HybridTime(2, 1), semantics);
+                compare_reference_and_tree_orbits(evolver, initial, HybridTime(2, 1), semantics);
             }
         }
     }
 
-    void test_flat_and_tree_orbit_counts_match_at_time_and_discrete_limits() {
+    void test_reference_and_tree_orbit_counts_match_at_time_and_discrete_limits() {
         ConcurrencyScope concurrency;
         DiscreteLocation q(1);
         RealVariable x("x"), y("y");
@@ -2350,13 +2354,13 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }),
                                                               ExactBoxType({{-1, -0.75_x}, {0, 0}})));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            compare_backend_orbits(evolver, initial, HybridTime(0, 1), semantics);
-            compare_backend_orbits(evolver, initial, HybridTime(2, 0), semantics);
-            compare_backend_orbits(evolver, initial, HybridTime(2, 1), semantics);
+            compare_reference_and_tree_orbits(evolver, initial, HybridTime(0, 1), semantics);
+            compare_reference_and_tree_orbits(evolver, initial, HybridTime(2, 0), semantics);
+            compare_reference_and_tree_orbits(evolver, initial, HybridTime(2, 1), semantics);
         }
     }
 
-    void test_flat_and_tree_orbit_counts_match_with_initial_jumps_and_splitting() {
+    void test_reference_and_tree_orbit_counts_match_with_initial_jumps_and_splitting() {
         ConcurrencyScope concurrency;
         DiscreteLocation q(1), target(2);
         DiscreteEvent jump("jump"), invariant("invariant");
@@ -2373,15 +2377,15 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         }),
                                                              ExactBoxType({{1, 1}, {0, 0}})));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            compare_backend_orbits(evolver, active, HybridTime(1, 1), semantics);
-            compare_backend_orbits(evolver, active, HybridTerminationCriterion(Real(1), Integer(5), Set<DiscreteEvent>{jump}), semantics);
+            compare_reference_and_tree_orbits(evolver, active, HybridTime(1, 1), semantics);
+            compare_reference_and_tree_orbits(evolver, active, HybridTerminationCriterion(Real(1), Integer(5), Set<DiscreteEvent>{jump}), semantics);
         }
         const auto wide = evolver.enclosure(HybridExactBox(q, RealSpace({
                                                                   x, y
         }),
                                                            ExactBoxType({{-1, 1}, {0, 0}})));
         for (auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            compare_backend_orbits(evolver, wide, HybridTime(0.03125_x, 1), semantics);
+            compare_reference_and_tree_orbits(evolver, wide, HybridTime(0.03125_x, 1), semantics);
         }
 
         system.new_invariant(q, x <= -0.5_dec, invariant);
@@ -2393,12 +2397,12 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                                                                                 x, y
             }),
                                                                          ExactBoxType({{-1, 1}, {0, 0}})));
-            compare_backend_orbits(constrained, restricted, HybridTime(0.03125_x, 1), semantics);
+            compare_reference_and_tree_orbits(constrained, restricted, HybridTime(0.03125_x, 1), semantics);
             const auto excluded = constrained.enclosure(HybridExactBox(q, RealSpace({
                                                                               x, y
             }),
                                                                        ExactBoxType({{1, 2}, {0, 0}})));
-            compare_backend_orbits(constrained, excluded, HybridTime(0.03125_x, 1), semantics);
+            compare_reference_and_tree_orbits(constrained, excluded, HybridTime(0.03125_x, 1), semantics);
         }
     }
 };
@@ -2434,8 +2438,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_numerical_recombination_strategy_is_injected);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_continuous_split_branches_after_evolution);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_frontier_recombines_cross_trajectory_transitions);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_flat_and_frontier_orbits_match_on_real_hybrid_transitions);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_flat_and_frontier_orbits_match_on_real_splitting_and_invariants);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_real_hybrid_transitions);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_frontier_orbits_match_on_real_splitting_and_invariants);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_recombination_after_continuous_subdivision);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_recombination_radius_rejection_preserves_work);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_real_frontier_enabled_across_urgent_and_permissive_resets);
@@ -2448,8 +2452,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_radius_trend_gate_accepts_only_profitable_continuations);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_split_pieces_are_parallel_and_completion_waits_for_all_of_them);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_failure_preserves_incomplete_history_without_dispatching_children);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_flat_and_tree_orbits_match_for_urgent_and_permissive_systems);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_flat_and_tree_orbit_counts_match_at_time_and_discrete_limits);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_flat_and_tree_orbit_counts_match_with_initial_jumps_and_splitting);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbits_match_for_urgent_and_permissive_systems);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbit_counts_match_at_time_and_discrete_limits);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionTree, test_reference_and_tree_orbit_counts_match_with_initial_jumps_and_splitting);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

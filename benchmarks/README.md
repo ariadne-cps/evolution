@@ -385,14 +385,11 @@ validated model arithmetic and feasible-point-preserving contractors.
 
 ## Genealogy storage and lazy projection benchmark
 
-The first Flat/Tree campaign executable is `benchmark_genealogy`.
-Where Flat still exists, it compares the real execution paths, not a
-reconstruction of Flat from a completed Tree. Ordinary discrete and
-continuous equations and inclusions now have only native and projected
-Tree measurements.
-Hybrid continuous cases use equal settings and parent admission with
-recombination disabled. Hybrid scheduling order can still differ; no
-numerical equivalence is assumed solely from the backend names.
+The genealogy campaign executable is `benchmark_genealogy`.
+All built-in evolvers now retain their native genealogy. The benchmark
+measures native traversal and lazy projection, never a reconstructed
+Flat execution. Hybrid continuous cases use parent admission with
+recombination disabled, as in the original comparison.
 
 Scenarios: `discrete-equation`, `discrete-inclusion`,
 `continuous-equation`, `continuous-inclusion`, `hybrid-urgent` and
@@ -409,12 +406,10 @@ cmake --build build-release --parallel --target benchmark_genealogy
 ./build-release/benchmarks/benchmark_genealogy --help
 ```
 
-**Always verify the selected scenario and settings first**. For scenarios
-with an independent Flat execution, verify mode compares native output
-counts and sorted Flat and Tree-projected enclosure descriptions.
-For retired Flat scenarios it verifies counts, completion and sorted
-native/projected descriptions in one run; this is a projection consistency
-check, not independent numerical equivalence. A difference is an
+**Always verify the selected scenario and settings first**. Verify mode
+checks counts, completion and sorted native/projected enclosure descriptions
+in one run; this is a projection consistency check, not independent
+numerical equivalence. A difference is an
 experimental blocker to investigate, not an instruction to weaken the
 checks. The descriptions are a regression diagnostic, not a proof of
 constrained-set equivalence.
@@ -431,8 +426,6 @@ done
 
 Modes:
 
-- Flat: generation of a detached Orbit, then first and repeated collection
-  reads.
 - Tree-native: generation and retention of actual history, followed by
   one genealogy traversal counting checkpoints, edges and native
   contributions. **No aggregate Orbit accessor is called**.
@@ -482,12 +475,10 @@ benchmark. Keep benchmark runs separate from CTest.
 
 ### Migration baseline
 
-Default Orbit generation now retains the genealogy. The ordinary
-discrete and continuous Flat implementations have been retired;
-`--mode flat` rejects those scenarios before measurement. Use revision
+All built-in Flat implementations have been retired; `--mode flat`
+rejects every scenario before measurement. Use revision
 `8bd15b9516cfa64c9ba5c414d08ec70699cf3c6e` with its pinned dependency
 revisions in a separate build to reproduce the original Flat baseline
 under matching settings. The current native and projected CSV schema
-and phase timers are unchanged. Hybrid continuous comparisons still
-explicitly select independent Flat paths.
-Do not label a Tree projection as historical Flat.
+and phase timers are unchanged. Do not label a Tree projection as
+historical Flat.

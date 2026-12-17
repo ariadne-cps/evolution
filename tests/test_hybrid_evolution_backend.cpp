@@ -41,8 +41,10 @@
 #include "threading/thread_manager.hpp"
 
 #include "ariadne-testing.hpp"
+#include "hybrid_reference_stack.hpp"
 
 using namespace Ariadne;
+using Testing::StackFactory;
 
 namespace {
 
@@ -58,57 +60,6 @@ class StepProbe : public HybridContinuousTimeEvolver<ValidatedTag> {
   public:
     using HybridContinuousTimeEvolver<ValidatedTag>::HybridContinuousTimeEvolver;
     using HybridContinuousTimeEvolverBase<ValidatedTag>::_process_working_set;
-};
-
-// Independent LIFO executor: a test consumer of the same numerical callback.
-class StackBackend : public HybridEvolutionBackendInterface {
-    Orbit<HybridEnclosure> _orbit;
-    std::vector<HybridEvolutionWorkItem> _pending;
-
-  public:
-    explicit StackBackend(const HybridEnclosure& initial, Semantics declared_semantics = Semantics::NONE)
-        : _orbit(initial, TimeDomainType::UNSPECIFIED, declared_semantics), _pending{
-                               {initial, HybridEvolutionPhase::PROCESS_STARTING_EVENTS}
-    } {}
-    Void run(const StepFunction& advance) override {
-        while (!_pending.empty()) {
-            auto item = std::move(_pending.back());
-            _pending.pop_back();
-            auto result = advance(item, {_orbit.reach().size(), _orbit.intermediate().size(), _orbit.final().size()});
-            for (const auto& contribution: result.contributions) {
-                switch (contribution.kind) {
-                    case HybridEvolutionSetKind::REACH:
-                        _orbit.adjoin_reach(contribution.enclosure);
-                        break;
-                    case HybridEvolutionSetKind::INTERMEDIATE:
-                        _orbit.adjoin_intermediate(contribution.enclosure);
-                        break;
-                    case HybridEvolutionSetKind::FINAL:
-                        _orbit.adjoin_final(contribution.enclosure);
-                        break;
-                    default:
-                        throw std::logic_error("Unexpected contribution");
-                }
-            }
-            for (auto& successor: result.successors)
-                _pending.push_back(std::move(successor.work));
-        }
-    }
-    Orbit<HybridEnclosure> release_orbit() override { return std::move(_orbit); }
-};
-
-class StackFactory : public HybridEvolutionBackendFactoryInterface {
-    std::shared_ptr<std::atomic<std::size_t>> _created;
-    Semantics _declared_semantics;
-
-  public:
-    explicit StackFactory(std::shared_ptr<std::atomic<std::size_t>> created, Semantics declared_semantics = Semantics::NONE)
-        : _created(std::move(created)), _declared_semantics(declared_semantics) {}
-    StackFactory* clone() const override { return new StackFactory(*this); }
-    std::unique_ptr<HybridEvolutionBackendInterface> create(const HybridEnclosure& initial, const Real&) const override {
-        ++*_created;
-        return std::make_unique<StackBackend>(initial, _declared_semantics);
-    }
 };
 
 std::vector<std::string> descriptions(const ListSet<HybridEnclosure>& sets) {
@@ -368,7 +319,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(tracker.snapshot().pending, 1u);
     }
 
-    void test_flat_and_tree_report_the_same_time_work_after_splitting() {
+    void test_tree_policies_report_the_expected_time_work_after_splitting() {
         ConcurrencyScope concurrency(0u);
         DiscreteLocation q(1);
         RealVariable x("x");
@@ -383,7 +334,6 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         at_four.set_time_function(evolver.function_factory().create_constant(initial.parameter_domain(), Real(4)));
         at_ten.set_time_function(evolver.function_factory().create_constant(initial.parameter_domain(), Real(10)));
         std::vector<std::shared_ptr<const HybridEvolutionBackendFactoryInterface>> factories{
-            std::make_shared<FlatHybridEvolutionBackendFactory>(),
             std::make_shared<TreeHybridEvolutionBackendFactory>(),
             std::make_shared<TreeHybridEvolutionBackendFactory>(ImmediateCheckpointAdmissionPolicy{}),
             std::make_shared<TreeHybridEvolutionBackendFactory>(LocationCheckpointAdmissionPolicy{})};
@@ -460,7 +410,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
         output.set_time_function(evolver.function_factory().create_constant(initial.parameter_domain(), Real(9)));
         for (std::size_t concurrency: {0u, 2u}) {
             ConcurrencyScope scope(concurrency);
-            FlatHybridEvolutionBackendFactory factory;
+            TreeHybridEvolutionBackendFactory factory;
             auto backend = factory.create(initial, Real(10));
             backend->set_semantics(Semantics::UPPER);
             ARIADNE_TESTING_EXPECT_EXCEPTION(backend->release_orbit());
@@ -483,6 +433,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
                 return result;
             });
             auto orbit = backend->release_orbit();
+            ARIADNE_TESTING_PROVE(orbit.has_history());
             ARIADNE_TESTING_PROVE(orbit.semantics() == Semantics::UPPER);
             ARIADNE_TESTING_EXPECT_EXCEPTION(backend->set_semantics(Semantics::LOWER));
             ARIADNE_TESTING_EXPECT_EQUAL(calls.load(), 2u);
@@ -510,7 +461,7 @@ class TestHybridEvolutionBackend : public Testing::ContextFixture {
                                                                x, y
         }),
                                                         ExactBoxType({{0, 0}, {0, 0}})));
-        FlatHybridEvolutionBackendFactory factory;
+        TreeHybridEvolutionBackendFactory factory;
         for (std::size_t concurrency: {0u, 2u}) {
             ConcurrencyScope scope(concurrency);
             auto backend = factory.create(initial, Real(1));
@@ -716,7 +667,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_adaptive_history_is_checkpoint_local);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_revises_remaining_work_without_recounting_history);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_progress_handles_zero_and_unknown_horizons);
-    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_flat_and_tree_report_the_same_time_work_after_splitting);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_tree_policies_report_the_expected_time_work_after_splitting);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_numerical_progress_uses_the_selected_continuous_duration);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_output_and_work_are_distinct);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolutionBackend, test_failed_step_cannot_release_an_orbit);

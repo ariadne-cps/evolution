@@ -1697,3 +1697,39 @@ Ubuntu jobs; the remaining Ubuntu job failed at optional sccache
 initialization before compilation. This is not a diagnosed numerical
 regression. Check the baseline and run CI for this change before
 further retirement.
+
+## Retiring the final built-in Flat execution backend
+
+Remove FlatHybridEvolutionBackend and FlatHybridEvolutionBackendFactory.
+Keep HybridEvolutionStepResult and progress accounting, the backend
+and factory interfaces, and TreeHybridEvolutionBackendFactory with
+its configurable admission, grouping, dispatch, acceptance and
+recombination policies. The custom backend extension point remains
+supported; it is not another built-in execution implementation.
+No numerical kernel, scheduler policy or projection is changed.
+
+The existing small independent LIFO test consumer is extracted into
+a shared test-only header, hybrid_reference_stack.hpp, and reused
+by the hybrid tree regression comparisons. It is not linked into the
+library, installed as an evolver, or used by the benchmark. This
+preserves the independent scheduler/output-collection oracle across
+urgent/permissive transitions, initial activation, horizon limits,
+subdivision, and invariant-restricted or excluded sets. It shares the
+numerical kernel, as the retired Flat comparator did; it is not a
+second independent numerical integrator. Exact progress, concurrency,
+error and one-time release tests now exercise actual Tree policies.
+The custom factory contract test and its incompatible-semantics
+case remain unchanged.
+
+All benchmark scenarios now use the same native/projection check and
+measurement implementation. The historical Flat baseline remains at
+8bd15b9 with its pinned dependencies. No current scenario pretends
+to provide a Flat timing. All eight built-in evolution families
+use the common genealogy representation as their only production
+execution path after this retirement passes CI.
+
+The next consolidation concerns the common publisher, canonical
+checkpoint payload ownership, contributions and projection. The
+test-only oracle is intentionally independent of this infrastructure,
+so that it can continue to detect regressions in scheduling and
+output collection rather than share the implementation under test.

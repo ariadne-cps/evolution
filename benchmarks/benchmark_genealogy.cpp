@@ -23,7 +23,7 @@
  */
 
 /** @file benchmarks/benchmark_genealogy.cpp
- *  @brief Compare flat evolution with native and projected retained genealogy.
+ *  @brief Measure native genealogy and lazy Orbit projection.
  */
 
 #include <algorithm>
@@ -112,7 +112,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
             }));
     };
     string_arg("scenario", "discrete-equation, discrete-inclusion, continuous-equation, continuous-inclusion, hybrid-urgent, hybrid-permissive", options.scenario);
-    string_arg("mode", "verify, flat (where supported), tree-native or tree-projected", options.mode);
+    string_arg("mode", "verify, tree-native or tree-projected", options.mode);
     string_arg("csv", "Output CSV path (timed modes only)", options.csv);
     string_arg("semantics", "upper or lower", options.semantics);
     count("ticks", "Discrete horizon (default: 16)", options.ticks);
@@ -229,29 +229,6 @@ std::vector<std::string> descriptions(const Collection& collection) {
     return result;
 }
 
-/** @brief Untimed equivalence check; not a general constrained-set proof. */
-template<class Flat, class Tree>
-void verify(Flat flat_run, Tree tree_run) {
-    const auto flat = flat_run();
-    const auto tree = tree_run();
-    if (flat.has_history() || !tree.has_history() ||
-        flat.semantics() != tree.semantics() || flat.time_domain_type() != tree.time_domain_type())
-        throw std::runtime_error("Unexpected backend or evolution metadata");
-    const auto native = native_counts(tree);
-    const auto expected = collection_counts(flat);
-    if (native.outputs != expected || collection_counts(tree) != expected)
-        throw std::runtime_error("Flat/native/projected contribution counts differ");
-    if (descriptions(flat.reach()) != descriptions(tree.reach()) ||
-        descriptions(flat.intermediate()) != descriptions(tree.intermediate()) ||
-        descriptions(flat.final()) != descriptions(tree.final()))
-        throw std::runtime_error("Flat/tree enclosure descriptions differ");
-    if (expected.final == 0u)
-        throw std::runtime_error("No horizon result; choose a completed scenario");
-    std::cout << "verified " << native.checkpoints << " checkpoints, "
-              << native.edges << " edges, " << expected.reach << " reach, "
-              << expected.intermediate << " intermediate, " << expected.final << " final\n";
-}
-
 struct Measurement {
     double generation_ns = 0.0;
     std::optional<double> native_query_ns;
@@ -272,8 +249,8 @@ Measurement measure(Run run, const std::string& mode) {
     const auto orbit = run();
     result.generation_ns = Bench::elapsed_ns(start, Bench::Clock::now());
     result.generated = memory_snapshot();
-    if (orbit.has_history() != (mode != "flat"))
-        throw std::runtime_error("Unexpected backend ownership");
+    if (!orbit.has_history())
+        throw std::runtime_error("Missing native genealogy");
 
     if (mode == "tree-native") {
         const auto query_start = Bench::Clock::now();
@@ -355,22 +332,9 @@ void run_measurements(const Options& options, unsigned warmups, Measure one) {
     std::cout << "Wrote " << options.samples << " sample(s) to " << options.csv << '\n';
 }
 
-template<class Flat, class Tree>
-void run_case(const Options& options, unsigned warmups, Flat flat_run, Tree tree_run) {
-    if (options.mode == "verify") {
-        verify(flat_run, tree_run);
-        return;
-    }
-    run_measurements(options, warmups, [&]() {
-        return options.mode == "flat" ? measure(flat_run, options.mode) : measure(tree_run, options.mode);
-    });
-}
-
 /** @brief Check the projected collections against native contributions, not a retired Flat execution. */
 template<class EnclosureType, class Tree>
 void run_tree_case(const Options& options, unsigned warmups, Tree tree_run) {
-    if (options.mode == "flat")
-        throw std::invalid_argument("Flat execution retired for this scenario; use historical revision 8bd15b9");
     if (options.mode == "verify") {
         const auto orbit = tree_run();
         const auto native = native_counts(orbit);
@@ -438,22 +402,18 @@ void hybrid_case(const Options& options, unsigned warmups, Semantics semantics) 
         {next(x) = x, next(y) = y}, x >= 0,
         options.scenario == "hybrid-urgent" ? EventKind::URGENT : EventKind::PERMISSIVE);
 
-    HybridContinuousTimeEvolver<ValidatedTag> flat(system), tree(system);
+    HybridContinuousTimeEvolver<ValidatedTag> tree(system);
     const TaylorPicardIntegrator integrator(StepMaximumError(options.accuracy));
-    for (auto* evolver: {&flat, &tree}) {
-        evolver->set_integrator(integrator);
-        evolver->configuration().set_maximum_step_size(ApproximateDouble(options.step));
-        evolver->configuration().set_maximum_enclosure_radius(ApproximateDouble(options.radius));
-        evolver->configuration().set_enable_subdivisions(options.split);
-    }
-    flat.set_evolution_backend_factory(FlatHybridEvolutionBackendFactory());
+    tree.set_integrator(integrator);
+    tree.configuration().set_maximum_step_size(ApproximateDouble(options.step));
+    tree.configuration().set_maximum_enclosure_radius(ApproximateDouble(options.radius));
+    tree.configuration().set_enable_subdivisions(options.split);
     tree.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory(
         ParentCheckpointAdmissionPolicy{}, NoRecombinationPolicy{}));
-    const auto initial = flat.enclosure(HybridExactBox(source, RealSpace({x, y}),
+    const auto initial = tree.enclosure(HybridExactBox(source, RealSpace({x, y}),
         ExactBoxType({{-0.5_x, -0.25_x}, {0.0_x, 0.0_x}})));
     const HybridTime horizon(ExactDouble(options.duration), 2u);
-    run_case(options, warmups,
-        [&] { return flat.orbit(initial, horizon, semantics); },
+    run_tree_case<HybridEnclosure>(options, warmups,
         [&] { return tree.orbit(initial, horizon, semantics); });
 }
 
@@ -468,8 +428,9 @@ int main(int argc, const char* argv[]) {
         cli.add(CommandLineContribution("evolution-genealogy-benchmark", argument_parsers(options)));
         if (!cli.acquire(argc, argv))
             return 0;
-        if (options.mode != "verify" && options.mode != "flat" &&
-            options.mode != "tree-native" && options.mode != "tree-projected")
+        if (options.mode == "flat")
+            throw std::invalid_argument("Flat execution retired; use historical revision 8bd15b9");
+        if (options.mode != "verify" && options.mode != "tree-native" && options.mode != "tree-projected")
             throw std::invalid_argument("Unknown mode");
         if (options.semantics != "upper" && options.semantics != "lower")
             throw std::invalid_argument("Unknown semantics");

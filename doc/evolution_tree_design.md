@@ -1612,3 +1612,55 @@ detached ownership check uses the existing explicit projection, not a
 second simulation. The other existing native-history and numerical
 tests are preserved. No validated Flat benchmark path is removed here.
 Verify the previous fix and this change in CI before proceeding.
+
+## Retiring ordinary VALIDATED discrete Flat execution
+
+Remove orbit_flat from ordinary discrete equation and inclusion evolvers,
+the generic run_discrete_evolution_flat runner and the legacy protected
+virtual _evolution hook. Preserve the virtual _evolution_step numerical
+contract, shared initial preparation, LIFO scheduler, contributions,
+and native history publication. The previous default migration already
+passed all five CI workflows. No downstream override of _evolution was
+found in the available organization search; this retirement is an
+intentional protected extension-point change, not a claim about all
+external clients.
+
+Replace independent Flat execution in the genealogical tests with
+explicit analytic interval and count oracles for every projected
+reach, intermediate and final contribution in the existing linear
+fixtures. Preserve original LIFO split order, premature LOWER stop and
+zero-horizon cases, and all ancestry, exact tick, parameter, input and
+ownership checks. The detached assignment test uses explicit projection.
+
+The benchmark retains its CSV and timing modes. Discrete Flat is
+explicitly unavailable, not simulated by projecting Tree. Verify
+for these scenarios checks native/projection counts, completeness
+and sorted enclosure descriptions, not independent numerical
+equivalence. Use the historical default-migration revision 8bd15b9
+with its pinned dependencies for genuine Flat timing and comparison.
+Other validated Flat scenarios remain independent for now.
+
+## Additional genealogy consolidation before completing phase 4
+
+All eight families already instantiate EvolutionHistory (or
+EvolutionForest of the same type) over DerivationTree and use a common
+read-only EvolutionGenealogyView. Preserve this abstraction. After
+retiring Flat, audit common publication, initialization, local result
+projection and scheduling for genuinely redundant code. The hybrid
+continuous validated publisher has additional concurrency, admission
+and recombination invariants; do not erase those differences simply
+to unify the implementation.
+
+The current generic publisher copies a successor work object from the
+committed local result into a new entry. The hybrid continuous publisher
+also retains successor work in its result and entry. These are distinct
+objects even when underlying numerical handles share storage. Aim for
+one canonical checkpoint payload, with ordered references/identities
+and per-edge provenance in committed results. Distinguish transient
+unpublished work from retained local results, preserve public native
+observations and exact edge ordinals, retired/recombined sources and
+lifetime guarantees. Audit repeated contribution payloads and lazy
+projection separately; do not equate value-copy counts with deep heap
+duplication. Verify correctness and benchmark time before/after any
+representation change. This is future consolidation work, not an
+implementation of canonical ownership in this commit.

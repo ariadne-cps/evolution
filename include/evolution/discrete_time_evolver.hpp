@@ -104,8 +104,6 @@ class DiscreteTimeEvolver<ValidatedTag>
     //! \name Evolution using abstract sets.
     //! \brief Compute an approximation to the orbit set using upper semantics.
     Orbit<EnclosureType> orbit(const EnclosureType& initial_set, const TerminationType& termination, Semantics semantics) const;
-    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
-    Orbit<EnclosureType> orbit_flat(const EnclosureType&, const TerminationType&, Semantics) const;
     /** @brief Compute or update evolution information. */
     Orbit<EnclosureType> orbit(const RealExpressionBoundedConstraintSet& initial_set, const TerminationType& termination, Semantics semantics) const;
 
@@ -113,10 +111,6 @@ class DiscreteTimeEvolver<ValidatedTag>
     DiscreteEvolutionRun evolution_history(const EnclosureType&, const TerminationType&, Semantics) const;
 
   protected:
-    virtual Void _evolution(EnclosureListType& final, EnclosureListType& reachable, EnclosureListType& intermediate,
-                            const EnclosureType& initial, const TerminationType& termination,
-                            Semantics semantics) const;
-
     /** @brief Perform one tick; all emitted outputs and successors belong to the next relative tick.
      *  @details Current-tick horizon and subdivision outputs are handled by the local runner.
      */

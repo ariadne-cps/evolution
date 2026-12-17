@@ -112,7 +112,7 @@ List<ArgumentParser> argument_parsers(Options& options) {
             }));
     };
     string_arg("scenario", "discrete-equation, discrete-inclusion, continuous-equation, continuous-inclusion, hybrid-urgent, hybrid-permissive", options.scenario);
-    string_arg("mode", "verify, flat, tree-native or tree-projected", options.mode);
+    string_arg("mode", "verify, flat (where supported), tree-native or tree-projected", options.mode);
     string_arg("csv", "Output CSV path (timed modes only)", options.csv);
     string_arg("semantics", "upper or lower", options.semantics);
     count("ticks", "Discrete horizon (default: 16)", options.ticks);
@@ -338,19 +338,12 @@ void write_row(std::ostream& out, const Options& options, unsigned sample, const
     out << '\n';
 }
 
-template<class Flat, class Tree>
-void run_case(const Options& options, unsigned warmups, Flat flat_run, Tree tree_run) {
-    if (options.mode == "verify") {
-        verify(flat_run, tree_run);
-        return;
-    }
+template<class Measure>
+void run_measurements(const Options& options, unsigned warmups, Measure one) {
     std::ofstream csv(options.csv);
     if (!csv)
         throw std::runtime_error("Cannot open benchmark CSV");
     write_header(csv);
-    const auto one = [&]() {
-        return options.mode == "flat" ? measure(flat_run, options.mode) : measure(tree_run, options.mode);
-    };
     for (unsigned i = 0u; i != warmups; ++i)
         (void)one();
     for (unsigned i = 0u; i != options.samples; ++i) {
@@ -362,14 +355,75 @@ void run_case(const Options& options, unsigned warmups, Flat flat_run, Tree tree
     std::cout << "Wrote " << options.samples << " sample(s) to " << options.csv << '\n';
 }
 
+template<class Flat, class Tree>
+void run_case(const Options& options, unsigned warmups, Flat flat_run, Tree tree_run) {
+    if (options.mode == "verify") {
+        verify(flat_run, tree_run);
+        return;
+    }
+    run_measurements(options, warmups, [&]() {
+        return options.mode == "flat" ? measure(flat_run, options.mode) : measure(tree_run, options.mode);
+    });
+}
+
+/** @brief Check the projected collections against native contributions, not a retired Flat execution. */
+template<class EnclosureType, class Tree>
+void run_tree_case(const Options& options, unsigned warmups, Tree tree_run) {
+    if (options.mode == "flat")
+        throw std::invalid_argument("Flat execution retired for this scenario; use historical revision 8bd15b9");
+    if (options.mode == "verify") {
+        const auto orbit = tree_run();
+        const auto native = native_counts(orbit);
+        const auto projected = collection_counts(orbit);
+        if (native.outputs != projected || native.pending != 0u || projected.final == 0u)
+            throw std::runtime_error("Native/projected counts differ or run is incomplete");
+        const auto view = orbit.history().genealogy();
+        std::vector<std::string> reach, intermediate, final;
+        view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+            const auto local = view->local_result(entry.id);
+            if (!local)
+                return;
+            for (const auto& contribution: local->contributions) {
+                const auto enclosure = contribution.enclosure.template get<EnclosureType>();
+                if (!enclosure)
+                    throw std::runtime_error("Unexpected native enclosure type");
+                std::ostringstream stream;
+                stream << *enclosure;
+                switch (contribution.kind) {
+                    case EvolutionSetKind::REACH: reach.push_back(stream.str()); break;
+                    case EvolutionSetKind::INTERMEDIATE: intermediate.push_back(stream.str()); break;
+                    case EvolutionSetKind::FINAL: final.push_back(stream.str()); break;
+                    default: throw std::runtime_error("Unknown contribution kind");
+                }
+            }
+        });
+        std::sort(reach.begin(), reach.end());
+        std::sort(intermediate.begin(), intermediate.end());
+        std::sort(final.begin(), final.end());
+        if (reach != descriptions(orbit.reach()) || intermediate != descriptions(orbit.intermediate()) ||
+            final != descriptions(orbit.final()))
+            throw std::runtime_error("Native/projected enclosure descriptions differ");
+        std::cout << "verified native/projected " << native.checkpoints << " checkpoints, "
+                  << native.edges << " edges, " << projected.reach << " reach, "
+                  << projected.intermediate << " intermediate, " << projected.final
+                  << " final (no independent Flat execution)\n";
+        return;
+    }
+    run_measurements(options, warmups, [&]() { return measure(tree_run, options.mode); });
+}
+
 template<class Evolver, class Horizon>
 void ordinary_case(Evolver& evolver, const Horizon& horizon, Semantics semantics,
                    const Options& options, unsigned warmups) {
     const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
     evolver.configuration().set_enable_subdivisions(options.split);
-    run_case(options, warmups,
-        [&] { return evolver.orbit_flat(initial, horizon, semantics); },
-        [&] { return evolver.orbit(initial, horizon, semantics); });
+    const auto tree_run = [&] { return evolver.orbit(initial, horizon, semantics); };
+    if constexpr (requires { evolver.orbit_flat(initial, horizon, semantics); }) {
+        run_case(options, warmups,
+            [&] { return evolver.orbit_flat(initial, horizon, semantics); }, tree_run);
+    } else {
+        run_tree_case<typename Evolver::EnclosureType>(options, warmups, tree_run);
+    }
 }
 
 void continuous_case(ContinuousTimeEvolver<ValidatedTag>& evolver, Semantics semantics,

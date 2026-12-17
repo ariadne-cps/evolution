@@ -27,7 +27,8 @@
  */
 
 #include <memory>
-#include <sstream>
+#include <utility>
+#include <vector>
 #include <stdexcept>
 
 #include "evolution/discrete_time_inclusion_evolver.hpp"
@@ -49,6 +50,15 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver evolver(inclusion);
         const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
+        using Bounds = std::vector<std::pair<double, double>>;
+        const auto check_collection = [&](const auto& collection, const Bounds& expected) {
+            ARIADNE_TESTING_REQUIRE(collection.size() == expected.size());
+            for (std::size_t i = 0u; i != expected.size(); ++i) {
+                const auto box = collection[i].euclidean_set().bounding_box();
+                ARIADNE_TESTING_EXPECT_WITHIN(box[0u].lower_bound().raw().get_d(), expected[i].first, 1e-12);
+                ARIADNE_TESTING_EXPECT_WITHIN(box[0u].upper_bound().raw().get_d(), expected[i].second, 1e-12);
+            }
+        };
         for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
             const auto run = evolver.evolution_history(initial, Integer(2), semantics);
             const auto root = run.history.root().value();
@@ -71,12 +81,14 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
                 }
             }
             ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
-            const auto flat = evolver.orbit_flat(initial, Integer(2), semantics);
             const auto projected = run.project_orbit();
-            std::ostringstream flat_text, projected_text;
-            flat_text << flat;
-            projected_text << projected;
-            ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
+            ARIADNE_TESTING_PROVE(projected.semantics() == semantics);
+            ARIADNE_TESTING_PROVE(projected.time_domain_type() == TimeDomainType::DISCRETE);
+            ARIADNE_TESTING_PROVE(!projected.has_history());
+            // x[0]=0, x[n+1]=x[n]+u[n], independent u[n] in [-1,1].
+            check_collection(projected.reach(), {{-1.0, 1.0}, {-2.0, 2.0}});
+            check_collection(projected.intermediate(), {{-1.0, 1.0}, {-2.0, 2.0}});
+            check_collection(projected.final(), {{-2.0, 2.0}});
             ARIADNE_TESTING_REQUIRE(projected.final().size() == 1u);
             const auto extent = projected.final()[0u].euclidean_set().bounding_box()[0u];
             ARIADNE_TESTING_PROVE(extent.lower_bound().raw().get_d() <= -2.0);
@@ -99,10 +111,12 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             ARIADNE_TESTING_EXPECT_EQUAL(path[1u].work.enclosure.number_of_parameters(), 2u);
             ARIADNE_TESTING_PROVE(path[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
         }
-        std::ostringstream flat_text, projected_text;
-        flat_text << evolver.orbit_flat(wide, Integer(1), Semantics::UPPER);
-        projected_text << split.project_orbit();
-        ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
+        const auto projected = split.project_orbit();
+        // LIFO: [0,1]+[-1,1], followed by [-1,0]+[-1,1].
+        const Bounds expected{{-1.0, 2.0}, {-2.0, 1.0}};
+        check_collection(projected.reach(), expected);
+        check_collection(projected.intermediate(), expected);
+        check_collection(projected.final(), expected);
     }
 
     Void test_full_box_each_tick_and_copy() {

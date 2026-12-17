@@ -30,6 +30,8 @@
 #include <iostream>
 #include <memory>
 #include <sstream>
+#include <utility>
+#include <vector>
 
 #include "algebra/algebra.hpp"
 #include "algebra/differential.hpp"
@@ -68,15 +70,24 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
         DiscreteTimeEvolver<ValidatedTag> evolver(map);
         const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
-        const auto check_projection = [&](const DiscreteEvolutionRun& run, const Integer& horizon, Semantics semantics) {
-            const auto flat = evolver.orbit_flat(initial, horizon, semantics);
+        using Bounds = std::vector<std::pair<double, double>>;
+        const auto check_projection = [&](const DiscreteEvolutionRun& run, Semantics semantics,
+                                          const Bounds& step_bounds, const Bounds& final_bounds) {
             const auto projected = run.project_orbit();
+            ARIADNE_TESTING_PROVE(!projected.has_history());
             ARIADNE_TESTING_PROVE(projected.semantics() == semantics);
             ARIADNE_TESTING_PROVE(projected.time_domain_type() == TimeDomainType::DISCRETE);
-            std::ostringstream flat_text, projected_text;
-            flat_text << flat;
-            projected_text << projected;
-            ARIADNE_TESTING_EXPECT_EQUAL(projected_text.str(), flat_text.str());
+            const auto check_collection = [&](const auto& collection, const Bounds& expected) {
+                ARIADNE_TESTING_REQUIRE(collection.size() == expected.size());
+                for (std::size_t i = 0u; i != expected.size(); ++i) {
+                    const auto box = collection[i].euclidean_set().bounding_box();
+                    ARIADNE_TESTING_EXPECT_WITHIN(box[0u].lower_bound().raw().get_d(), expected[i].first, 1e-12);
+                    ARIADNE_TESTING_EXPECT_WITHIN(box[0u].upper_bound().raw().get_d(), expected[i].second, 1e-12);
+                }
+            };
+            check_collection(projected.reach(), step_bounds);
+            check_collection(projected.intermediate(), step_bounds);
+            check_collection(projected.final(), final_bounds);
         };
 
         // Single trajectory, including a terminal computation at the last tick.
@@ -99,7 +110,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         }
         ARIADNE_TESTING_PROVE(entries[0u].result->kind == DiscreteEvolutionStepKind::ADVANCE);
         ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
-        check_projection(linear, Integer(2), Semantics::UPPER);
+        check_projection(linear, Semantics::UPPER, {{0.0, 2.0}, {1.0, 3.0}}, {{1.0, 3.0}});
 
         // A retained result owns its history; a conventional projection does not.
         ARIADNE_TESTING_PROVE(!linear.project_orbit().has_history());
@@ -149,7 +160,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         owned_text << owned;
         reference_text << linear.project_orbit();
         ARIADNE_TESTING_EXPECT_EQUAL(owned_text.str(), reference_text.str());
-        owned = evolver.orbit_flat(initial, Integer(0), Semantics::UPPER);
+        owned = linear.project_orbit();
         ARIADNE_TESTING_PROVE(!owned.has_history());
         ARIADNE_TESTING_EXPECT_EQUAL(native->history.object(native_root).entries.size(), 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(copy.final().size(), 1u);
@@ -185,7 +196,8 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(split.publication_order[0u].trajectory == parent);
         ARIADNE_TESTING_PROVE(split.publication_order[1u].trajectory == children[1u]);
         ARIADNE_TESTING_PROVE(split.publication_order[3u].trajectory == children[0u]);
-        check_projection(split, Integer(1), Semantics::UPPER);
+        // LIFO processes the right child before the left child.
+        check_projection(split, Semantics::UPPER, {{1.0, 2.0}, {0.0, 1.0}}, {{1.0, 2.0}, {0.0, 1.0}});
 
         // LOWER termination is computational completion, not horizon coverage.
         evolver.configuration().set_enable_premature_termination(true);
@@ -197,11 +209,11 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(stopped_entries[0u].result->kind == DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT);
         ARIADNE_TESTING_PROVE(stopped.history.metadata(stopped_root).complete);
         ARIADNE_TESTING_PROVE(stopped.project_orbit().final().empty());
-        check_projection(stopped, Integer(1), Semantics::LOWER);
+        check_projection(stopped, Semantics::LOWER, {}, {});
 
         const auto zero = evolver.evolution_history(initial, Integer(0), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.project_orbit().final().size(), 1u);
-        check_projection(zero, Integer(0), Semantics::LOWER);
+        check_projection(zero, Semantics::LOWER, {}, {{-1.0, 1.0}});
     }
 
     Void test_stopping_policies() {

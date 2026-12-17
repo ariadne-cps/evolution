@@ -75,17 +75,6 @@ DiscreteTimeInclusionEvolver::OrbitType
     return evolution_history(initial, stop, semantics).into_orbit();
 }
 
-DiscreteTimeInclusionEvolver::OrbitType
-    DiscreteTimeInclusionEvolver::orbit_flat(const EnclosureType& initial,
-                                        const TerminationType& stop, Semantics semantics) const {
-    const auto seed = _prepare_initial(initial, stop, semantics);
-    OrbitType result(seed, this->time_domain_type(), semantics);
-    run_discrete_evolution_flat(result, [&](const DiscreteEvolutionCheckpoint& work) {
-        return _local_step(work, stop, semantics);
-    });
-    return result;
-}
-
 DiscreteEvolutionRun DiscreteTimeInclusionEvolver::evolution_history(
     const EnclosureType& initial, const TerminationType& stop, Semantics semantics) const {
     const auto seed = _prepare_initial(initial, stop, semantics);

@@ -90,8 +90,6 @@ class DiscreteTimeInclusionEvolver
     EnclosureType enclosure(const ExactBoxType&) const;
 
     OrbitType orbit(const EnclosureType&, const TerminationType&, Semantics) const override;
-    /** @brief Explicit detached reference execution for migration benchmarks and regressions. */
-    OrbitType orbit_flat(const EnclosureType&, const TerminationType&, Semantics) const;
     OrbitType orbit(const RealExpressionBoundedConstraintSet&, const TerminationType&, Semantics) const;
 
     /** @brief Compute and retain the actual discrete evolution genealogy. */

@@ -139,21 +139,6 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
     return run;
 }
 
-/** @brief Flat reference with identical local computations and LIFO order. */
-template<class Advance>
-void run_discrete_evolution_flat(Orbit<LabelledEnclosure>& orbit, Advance advance) {
-    std::vector<DiscreteEvolutionCheckpoint> pending{{Integer(0), orbit.initial()}};
-    while (!pending.empty()) {
-        const auto work = std::move(pending.back());
-        pending.pop_back();
-        auto result = advance(work);
-        for (const auto& contribution: result.contributions)
-            append_evolution_contribution(orbit, contribution);
-        for (auto& successor: result.successors)
-            pending.push_back(std::move(successor));
-    }
-}
-
 } // namespace Ariadne
 
 #endif // ARIADNE_DISCRETE_EVOLUTION_HISTORY_HPP

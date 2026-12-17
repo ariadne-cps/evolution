@@ -385,10 +385,12 @@ validated model arithmetic and feasible-point-preserving contractors.
 
 ## Genealogy storage and lazy projection benchmark
 
-The first Flat/Tree campaign executable is `benchmark_genealogy`. It
-compares the real existing execution paths, not a reconstruction of Flat
-from a completed Tree. The ordinary equation and inclusion cases use
-the same evolver/configuration and initial enclosure for both paths.
+The first Flat/Tree campaign executable is `benchmark_genealogy`.
+Where Flat still exists, it compares the real execution paths, not a
+reconstruction of Flat from a completed Tree. Ordinary continuous
+equations and inclusions use the same evolver/configuration and
+initial enclosure for both paths. Ordinary discrete scenarios now
+have only native and projected Tree measurements.
 Hybrid continuous cases use equal settings and parent admission with
 recombination disabled. Hybrid scheduling order can still differ; no
 numerical equivalence is assumed solely from the backend names.
@@ -408,12 +410,15 @@ cmake --build build-release --parallel --target benchmark_genealogy
 ./build-release/benchmarks/benchmark_genealogy --help
 ```
 
-**Always verify the selected scenario and settings first**. Verify mode
-compares actual native output counts and sorted descriptions of the
-Flat and Tree-projected enclosure collections, outside all measurements.
-A difference is an experimental blocker to investigate, not an
-instruction to weaken the checks. The descriptions are a numerical
-regression diagnostic, not a proof of constrained-set equivalence.
+**Always verify the selected scenario and settings first**. For scenarios
+with an independent Flat execution, verify mode compares native output
+counts and sorted Flat and Tree-projected enclosure descriptions.
+For retired Flat scenarios it verifies counts, completion and sorted
+native/projected descriptions in one run; this is a projection consistency
+check, not independent numerical equivalence. A difference is an
+experimental blocker to investigate, not an instruction to weaken the
+checks. The descriptions are a regression diagnostic, not a proof of
+constrained-set equivalence.
 
 ```bash
 ./build-release/benchmarks/benchmark_genealogy --scenario continuous-equation \
@@ -478,8 +483,12 @@ benchmark. Keep benchmark runs separate from CTest.
 
 ### Migration baseline
 
-Default ordinary Orbit generation now retains the genealogy. The benchmark
-explicitly selects orbit_flat() for ordinary Flat reference generation,
-and uses orbit() for the retained path. Hybrid continuous comparison
-continues to explicitly select both factories. Keep this independent
-baseline until the default migration has passed regression testing.
+Default Orbit generation now retains the genealogy. The ordinary
+discrete Flat implementation has been retired; `--mode flat` rejects
+those scenarios before measurement. Use revision
+`8bd15b9516cfa64c9ba5c414d08ec70699cf3c6e` with its pinned dependency
+revisions in a separate build to reproduce the original Flat baseline
+under matching settings. The current native and projected CSV schema
+and phase timers are unchanged. Continuous ordinary and hybrid
+continuous comparisons still explicitly select independent Flat paths.
+Do not label a Tree projection as historical Flat.

@@ -90,21 +90,6 @@ Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
     return evolution_history(initial_set, termination, semantics).into_orbit();
 }
 
-Orbit<DiscreteTimeEvolver<ValidatedTag>::EnclosureType>
-    DiscreteTimeEvolver<ValidatedTag>::
-        orbit_flat(const EnclosureType& initial_set,
-              const TerminationType& termination,
-              Semantics semantics) const {
-    const auto prepared = _prepare_initial(initial_set, semantics);
-    Orbit<EnclosureType> orbit(prepared, this->time_domain_type(), semantics);
-    EnclosureListType final, reachable, intermediate;
-    this->_evolution(final, reachable, intermediate, prepared, termination, semantics);
-    orbit.adjoin_intermediate(intermediate);
-    orbit.adjoin_reach(reachable);
-    orbit.adjoin_final(final);
-    return orbit;
-}
-
 DiscreteTimeEvolver<ValidatedTag>::EnclosureType
     DiscreteTimeEvolver<ValidatedTag>::_prepare_initial(const EnclosureType& initial_set, Semantics semantics) const {
     if (semantics != Semantics::UPPER && semantics != Semantics::LOWER)
@@ -117,23 +102,6 @@ DiscreteTimeEvolver<ValidatedTag>::EnclosureType
     EnclosureType prepared = initial_set;
     prepared.set_auxiliary(this->system().auxiliary_space(), this->system().auxiliary_function());
     return prepared;
-}
-
-Void DiscreteTimeEvolver<ValidatedTag>::
-    _evolution(EnclosureListType& final_sets,
-               EnclosureListType& reach_sets,
-               EnclosureListType& intermediate_sets,
-               const EnclosureType& initial_set,
-               const TerminationType& maximum_time,
-               Semantics semantics) const {
-    LOGGING_SCOPE_CREATE;
-    Orbit<EnclosureType> flat(initial_set, this->time_domain_type(), semantics);
-    run_discrete_evolution_flat(flat, [&](const DiscreteEvolutionCheckpoint& work) {
-        return _local_step(work, maximum_time, semantics);
-    });
-    final_sets.adjoin(flat.final());
-    reach_sets.adjoin(flat.reach());
-    intermediate_sets.adjoin(flat.intermediate());
 }
 
 DiscreteEvolutionRun DiscreteTimeEvolver<ValidatedTag>::evolution_history(
@@ -165,7 +133,7 @@ DiscreteEvolutionStepResult DiscreteTimeEvolver<ValidatedTag>::_local_step(
         return {DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT, {}, {}};
     }
 
-    // Retain the existing virtual numerical step; both execution modes use it.
+    // Retain the existing virtual numerical step for native evolution.
     List<TimedEnclosureType> working;
     EnclosureListType final, reach, intermediate;
     this->_evolution_step(working, final, reach, intermediate, make_pair(tick, source), maximum_time, semantics);

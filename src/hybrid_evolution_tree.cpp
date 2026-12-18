@@ -208,7 +208,7 @@ std::vector<HybridEvolutionCheckpointId> ParentCheckpointAdmissionPolicy::select
             const auto parent = tree.parent(source.trajectory);
             if (!parent)
                 throw std::logic_error("Waiting descendant has no parent");
-            eligible = tree.metadata(*parent).complete;
+            eligible = tree.metadata(*parent).complete();
         }
         if (eligible)
             selected.push_back(checkpoint);

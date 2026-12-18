@@ -2258,3 +2258,21 @@ it is deliberately separate from this policy refactor. The hybrid
 whole-source transition eligibility and recombination time barrier have
 distinct scheduling meanings and must not be collapsed into completion
 or interpreted as trajectory witness certificates.
+
+## Derived local completion
+
+Remove the redundant writable completion flag from the common trajectory
+metadata. Local completion is now the constant-time read-only query
+`complete()`, derived from `pending_entries == 0`. It includes processed
+and retired checkpoints but remains independent of descendants, physical
+horizon coverage and existence of a physical witness. Canonical publication
+and retirement only update the pending count. The structural audit still
+independently counts unprocessed, nonretired entries and detects both false
+completion and false incompletion. Parent admission uses the derived query;
+whole-run completion and progress flags are unaffected. Native C++ history
+consumers must use `complete()` instead of the former field. Synthetic
+fixtures explicitly initialize their pending counts where appropriate.
+
+Hybrid whole-source urgent continuation eligibility and the recombination
+time barrier are intentionally retained as distinct scheduling information,
+not as additional structural completion flags or STL certificates.

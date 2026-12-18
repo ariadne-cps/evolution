@@ -130,7 +130,7 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         const auto root = tree.history.root().value();
         const auto& prefix = tree.history.object(root).entries;
         ARIADNE_TESTING_REQUIRE(prefix.size() == 3u);
-        ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete());
         for (SizeType i = 0u; i != 2u; ++i) {
             ARIADNE_TESTING_REQUIRE(prefix[i].result.has_value());
             ARIADNE_TESTING_PROVE(prefix[i].result->kind == Kind::FLOW);
@@ -164,7 +164,7 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
         ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
         ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, 0u);
-        ARIADNE_TESTING_PROVE(metadata.complete);
+        ARIADNE_TESTING_PROVE(metadata.complete());
         const auto& suffix = tree.history.object(child).entries;
         ARIADNE_TESTING_REQUIRE(suffix.size() == 1u && suffix[0u].result.has_value());
         const auto& after = suffix[0u];

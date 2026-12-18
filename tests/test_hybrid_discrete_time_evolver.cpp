@@ -144,7 +144,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(run.semantics == Semantics::LOWER);
         ARIADNE_TESTING_PROVE(entry.result->kind == HybridDiscreteEvolutionStepKind::UNCERTIFIED);
         ARIADNE_TESTING_PROVE(entry.result->successors.empty());
-        ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(run.history.metadata(root).complete());
         ARIADNE_TESTING_EXPECT_EQUAL(run.project_orbit().final().size(), 0u);
         const auto lower = evolver.orbit(source, termination, Semantics::LOWER);
         ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);

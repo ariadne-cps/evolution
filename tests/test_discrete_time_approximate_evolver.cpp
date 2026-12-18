@@ -192,7 +192,7 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
             const auto root = tree.history.root().value();
             const auto& entries = tree.history.object(root).entries;
             ARIADNE_TESTING_PROVE(tree.history.children(root).empty());
-            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete());
             ARIADNE_TESTING_EXPECT_EQUAL(tree.history.metadata(root).pending_entries, 0u);
             ARIADNE_TESTING_REQUIRE(entries.size() == 3u && tree.publication_order.size() == 3u);
             ARIADNE_TESTING_PROVE(!entries[0u].origin.has_value());

@@ -94,9 +94,11 @@ HybridEvolutionCheckpointId add_pending_checkpoint(
         std::nullopt,
         std::nullopt
     });
+    HybridEvolutionTrajectoryMetadata metadata;
+    metadata.pending_entries = 1u;
     const auto node = tree.empty()
-                        ? tree.create_root(std::move(trajectory), HybridEvolutionTrajectoryMetadata{})
-                        : tree.add_child(parent.value_or(tree.root().value()), std::move(trajectory), HybridEvolutionTrajectoryMetadata{});
+                        ? tree.create_root(std::move(trajectory), metadata)
+                        : tree.add_child(parent.value_or(tree.root().value()), std::move(trajectory), metadata);
     return {node, 0u};
 }
 
@@ -323,7 +325,7 @@ class AuditedFrontierBackend final : public HybridEvolutionBackendInterface {
             const auto& trajectory = tree.object(node);
             const auto& metadata = tree.metadata(node);
             _audit->all_trajectories_complete =
-                _audit->all_trajectories_complete && static_cast<bool>(metadata.complete);
+                _audit->all_trajectories_complete && static_cast<bool>(metadata.complete());
             for (std::size_t entry = 0u; entry != trajectory.entries.size(); ++entry) {
                 const bool retired = std::find(trajectory.retired_entries.begin(),
                                                trajectory.retired_entries.end(), entry) !=
@@ -700,9 +702,9 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                     }
                 });
                 ARIADNE_TESTING_EXPECT_EQUAL(admission_edges, 6u);
-                ARIADNE_TESTING_PROVE(tree.metadata(root).complete);
+                ARIADNE_TESTING_PROVE(tree.metadata(root).complete());
                 for (const auto node: tree.descendants(root))
-                    ARIADNE_TESTING_PROVE(tree.metadata(node).complete);
+                    ARIADNE_TESTING_PROVE(tree.metadata(node).complete());
                 if (horizon == 0.0)
                     ARIADNE_TESTING_EXPECT_EQUAL(orbit.reach().size(), 0u);
                 ARIADNE_TESTING_REQUIRE(orbit.final().size() == 4u);
@@ -1092,7 +1094,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             if (!backend.tree().metadata(node).recombined_checkpoints.empty())
                 ++replacements;
             retired += backend.tree().object(node).retired_entries.size();
-            ARIADNE_TESTING_PROVE(backend.tree().metadata(node).complete);
+            ARIADNE_TESTING_PROVE(backend.tree().metadata(node).complete());
         }
         ARIADNE_TESTING_EXPECT_EQUAL(replacements, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(retired, 2u);
@@ -1303,7 +1305,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(running, 2u);
         ARIADNE_TESTING_PROVE(!premature_release.load());
         ARIADNE_TESTING_EXPECT_EQUAL(successors_executed.load(), 1u);
-        ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);
+        ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete());
         ARIADNE_TESTING_EXPECT_EQUAL(children.size(), 3u);
         ARIADNE_TESTING_PROVE(!backend.tree().object(backend.tree().children(children[0]).front()).retired_entries.empty());
         ARIADNE_TESTING_PROVE(!backend.tree().object(backend.tree().children(children[1]).front()).retired_entries.empty());
@@ -1349,7 +1351,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         const auto root = backend.tree().root().value();
         ARIADNE_TESTING_EXPECT_EQUAL(running, 2u);
         for (const auto node: backend.tree().descendants(root))
-            ARIADNE_TESTING_PROVE(backend.tree().metadata(node).complete);
+            ARIADNE_TESTING_PROVE(backend.tree().metadata(node).complete());
         ARIADNE_TESTING_EXPECT_EQUAL(backend.release_orbit().final().size(), 2u);
     }
 
@@ -1835,10 +1837,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             execution_order.push_back(marker);
             HybridEvolutionStepResult result;
             if (marker < 2) {
-                ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete);
+                ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete());
                 if (marker == 1) {
                     auto first = backend.tree().children(root).front();
-                    ARIADNE_TESTING_PROVE(!backend.tree().metadata(first).complete);
+                    ARIADNE_TESTING_PROVE(!backend.tree().metadata(first).complete());
                     ARIADNE_TESTING_PROVE(!backend.tree().object(first).entries.front().result.has_value());
                 }
                 result.transition_to(marked(initial, marker == 0 ? 100 : 200), event, EventKind::URGENT);
@@ -1847,7 +1849,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 result.record_final(item.enclosure);
                 result.transition_to(marked(initial, 300), event, EventKind::URGENT, std::nullopt, HybridEvolutionTransitionResolution::FULL_SOURCE);
             } else {
-                ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);
+                ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete());
                 ARIADNE_TESTING_EXPECT_EQUAL(backend.tree().children(root).size(), 3u);
                 if (marker == 200)
                     result.record_final(item.enclosure);
@@ -1864,7 +1866,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(children[0] != children[1]);
         for (std::size_t index = 0; index != children.size(); ++index) {
             ARIADNE_TESTING_PROVE(tree.parent(children[index]) == root);
-            ARIADNE_TESTING_PROVE(tree.metadata(children[index]).complete);
+            ARIADNE_TESTING_PROVE(tree.metadata(children[index]).complete());
             const auto origin = tree.metadata(children[index]).origin.value();
             ARIADNE_TESTING_EXPECT_EQUAL(origin.entry, index);
             const auto& source = tree.object(root).entries.at(origin.entry).result.value().successors.at(origin.successor);
@@ -1937,7 +1939,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         recombined.set_semantics(Semantics::UPPER);
         recombined.run([&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics& stats) {
             if (label(item) != 0)
-                ARIADNE_TESTING_PROVE(recombined.tree().metadata(root).complete);
+                ARIADNE_TESTING_PROVE(recombined.tree().metadata(root).complete());
             return advance(item, stats);
         });
         const auto children = recombined.tree().children(root);
@@ -1949,7 +1951,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!recombined.tree().object(children[1]).entries[0].result);
         ARIADNE_TESTING_PROVE(recombined.tree().object(children[2]).retired_entries.empty());
         const auto& replacement = recombined.tree().metadata(children[3]);
-        ARIADNE_TESTING_PROVE(replacement.complete);
+        ARIADNE_TESTING_PROVE(replacement.complete());
         ARIADNE_TESTING_PROVE(!replacement.origin);
         ARIADNE_TESTING_EXPECT_EQUAL(replacement.recombined_checkpoints.size(), 2u);
         ARIADNE_TESTING_PROVE(replacement.recombined_checkpoints[0].trajectory == children[0]);
@@ -2181,7 +2183,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(first.recombined_checkpoints[2].trajectory == children[5]);
         ARIADNE_TESTING_PROVE(second.recombined_checkpoints[0].trajectory == children[1]);
         ARIADNE_TESTING_PROVE(second.recombined_checkpoints[1].trajectory == children[4]);
-        ARIADNE_TESTING_PROVE(first.complete && second.complete);
+        ARIADNE_TESTING_PROVE(first.complete() && second.complete());
         ARIADNE_TESTING_EXPECT_EQUAL(merged.release_orbit().final().size(), 3u);
     }
 
@@ -2249,7 +2251,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 // its replacement must still be held while the parent runs.
                 const auto children = backend.tree().children(root);
                 ARIADNE_TESTING_EXPECT_EQUAL(children.size(), 3u);
-                ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete);
+                ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete());
                 ARIADNE_TESTING_PROVE(!backend.tree().object(children[0]).retired_entries.empty());
                 ARIADNE_TESTING_PROVE(!backend.tree().object(children[1]).retired_entries.empty());
                 ARIADNE_TESTING_PROVE(!backend.tree().object(children[2]).entries.front().result);
@@ -2260,12 +2262,12 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 // Both accepted replacements are still withheld.
                 const auto children = backend.tree().children(root);
                 ARIADNE_TESTING_EXPECT_EQUAL(children.size(), 6u);
-                ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete);
+                ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete());
                 ARIADNE_TESTING_PROVE(!backend.tree().object(children[2]).entries.front().result);
                 ARIADNE_TESTING_PROVE(!backend.tree().object(children[5]).entries.front().result);
                 result.record_final(item.enclosure);
             } else if (marker == 100 || marker == 200) {
-                ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);
+                ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete());
                 result.record_final(item.enclosure);
             } else {
                 throw std::logic_error("Unexpected waiting-queue checkpoint");
@@ -2278,7 +2280,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         for (auto i: {0u, 1u, 3u, 4u})
             ARIADNE_TESTING_PROVE(!backend.tree().object(children[i]).retired_entries.empty());
         for (auto i: {2u, 5u}) {
-            ARIADNE_TESTING_PROVE(backend.tree().metadata(children[i]).complete);
+            ARIADNE_TESTING_PROVE(backend.tree().metadata(children[i]).complete());
             ARIADNE_TESTING_EXPECT_EQUAL(
                 backend.tree().metadata(children[i]).recombined_checkpoints.size(), 2u);
         }
@@ -2295,7 +2297,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             return HybridEvolutionStepResult{};
         }));
         ARIADNE_TESTING_EXPECT_EQUAL(lower.tree().size(), 1u);
-        ARIADNE_TESTING_PROVE(!lower.tree().metadata(lower.tree().root().value()).complete);
+        ARIADNE_TESTING_PROVE(!lower.tree().metadata(lower.tree().root().value()).complete());
     }
 
     void test_recombination_evaluation_triggers() {
@@ -2320,7 +2322,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                     result.continue_with(marked(initial, 1));
                 } else if (marker == 1 || marker == 2) {
                     const auto children = backend.tree().children(root);
-                    ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete);
+                    ARIADNE_TESTING_PROVE(!backend.tree().metadata(root).complete());
                     ARIADNE_TESTING_PROVE(children.size() >= 2u);
                     const bool retired = !backend.tree().object(children[0]).retired_entries.empty();
                     if (marker == 1)
@@ -2332,7 +2334,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                     else
                         result.record_final(item.enclosure);
                 } else {
-                    ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);
+                    ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete());
                     result.record_final(item.enclosure);
                 }
                 return result;
@@ -2434,8 +2436,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(children.size(), 3u);
         ARIADNE_TESTING_EXPECT_EQUAL(merged.tree().object(children[0]).retired_entries.size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(merged.tree().object(children[1]).retired_entries.size(), 1u);
-        ARIADNE_TESTING_PROVE(merged.tree().metadata(children[0]).complete);
-        ARIADNE_TESTING_PROVE(merged.tree().metadata(children[1]).complete);
+        ARIADNE_TESTING_PROVE(merged.tree().metadata(children[0]).complete());
+        ARIADNE_TESTING_PROVE(merged.tree().metadata(children[1]).complete());
         const auto& provenance = merged.tree().metadata(children[2]).recombined_checkpoints;
         ARIADNE_TESTING_EXPECT_EQUAL(provenance.size(), 2u);
         const HybridEvolutionCheckpointId first_expected{children[0], 1u};
@@ -2515,11 +2517,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 result.transition_to(jumped(item.enclosure, initial.location(), jump, 100), jump, EventKind::URGENT, std::nullopt, HybridEvolutionTransitionResolution::FULL_SOURCE);
             } else if (marker == 100) {
                 ARIADNE_TESTING_EXPECT_EQUAL(visits_to_first_piece, 2);
-                ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete);
+                ARIADNE_TESTING_PROVE(backend.tree().metadata(root).complete());
                 const auto children = backend.tree().children(root);
                 ARIADNE_TESTING_REQUIRE(children.size() == 2u);
                 const auto second = children[1u];
-                ARIADNE_TESTING_PROVE(!backend.tree().metadata(second).complete);
+                ARIADNE_TESTING_PROVE(!backend.tree().metadata(second).complete());
             }
             return result;
         });
@@ -2531,7 +2533,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             const auto origin = backend.tree().metadata(pieces[i]).origin.value();
             ARIADNE_TESTING_EXPECT_EQUAL(origin.entry, 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(origin.successor, i);
-            ARIADNE_TESTING_PROVE(backend.tree().metadata(pieces[i]).complete);
+            ARIADNE_TESTING_PROVE(backend.tree().metadata(pieces[i]).complete());
         }
         const auto& first_entries = backend.tree().object(pieces[0]).entries;
         ARIADNE_TESTING_EXPECT_EQUAL(first_entries.size(), 2u);
@@ -2562,11 +2564,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         const auto& tree = backend.tree();
         const auto root = tree.root().value();
         ARIADNE_TESTING_PROVE(execution_order == std::vector<int>({0, 1}));
-        ARIADNE_TESTING_PROVE(!tree.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(!tree.metadata(root).complete());
         ARIADNE_TESTING_PROVE(tree.object(root).entries.at(0).result.has_value());
         ARIADNE_TESTING_PROVE(!tree.object(root).entries.at(1).result.has_value());
         const auto child = tree.children(root).front();
-        ARIADNE_TESTING_PROVE(!tree.metadata(child).complete);
+        ARIADNE_TESTING_PROVE(!tree.metadata(child).complete());
         ARIADNE_TESTING_PROVE(!tree.object(child).entries.front().result.has_value());
         ARIADNE_TESTING_EXPECT_EXCEPTION(backend.release_orbit());
     }

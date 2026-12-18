@@ -94,7 +94,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(upper.history.children(root).empty());
             const auto& entries = upper.history.object(root).entries;
             ARIADNE_TESTING_REQUIRE(entries.size() == 2u);
-            ARIADNE_TESTING_PROVE(upper.history.metadata(root).complete);
+            ARIADNE_TESTING_PROVE(upper.history.metadata(root).complete());
             ARIADNE_TESTING_EXPECT_EQUAL(entries[0u].work.first, Dyadic(0u));
             ARIADNE_TESTING_EXPECT_EQUAL(entries[1u].work.first, Dyadic(0.125_x));
             ARIADNE_TESTING_REQUIRE(entries[0u].result.has_value() && entries[1u].result.has_value());
@@ -246,7 +246,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_REQUIRE(branch.size() >= 3u);
             ARIADNE_TESTING_EXPECT_EQUAL(branch.front().work.first, Dyadic(0u));
             ARIADNE_TESTING_EXPECT_EQUAL(branch.back().work.first, Dyadic(0.25_x));
-            ARIADNE_TESTING_PROVE(run->history.metadata(child).complete);
+            ARIADNE_TESTING_PROVE(run->history.metadata(child).complete());
         }
         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 2u);
         for (std::size_t i = 0u; i != 2u; ++i) {
@@ -501,7 +501,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             const auto& entries = run->history.object(root).entries;
             ARIADNE_TESTING_REQUIRE(entries.size() == 7u);
             ARIADNE_TESTING_PROVE(run->history.children(root).empty());
-            ARIADNE_TESTING_PROVE(run->history.metadata(root).complete);
+            ARIADNE_TESTING_PROVE(run->history.metadata(root).complete());
             for (std::size_t i = 0u; i != entries.size(); ++i) {
                 ARIADNE_TESTING_REQUIRE(entries[i].result.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[i].work.first, StepSizeType(0.125_x) * i);

@@ -95,7 +95,7 @@ class TestHybridDiscreteTimeUpperScheduler : public Ariadne::Testing::ContextFix
         ARIADNE_TESTING_REQUIRE(entries.size() == 4u);
         ARIADNE_TESTING_PROVE(run.semantics == Semantics::UPPER);
         ARIADNE_TESTING_PROVE(run.history.children(root).empty());
-        ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(run.history.metadata(root).complete());
         ARIADNE_TESTING_REQUIRE(run.publication_order.size() == 4u);
         for (SizeType i = 0u; i != entries.size(); ++i) {
             ARIADNE_TESTING_EXPECT_EQUAL(entries[i].work.index, full.nodes[i].index);
@@ -157,7 +157,7 @@ class TestHybridDiscreteTimeUpperScheduler : public Ariadne::Testing::ContextFix
             ARIADNE_TESTING_REQUIRE(metadata.origin.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->entry, 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(metadata.origin->successor, i);
-            ARIADNE_TESTING_PROVE(metadata.complete);
+            ARIADNE_TESTING_PROVE(metadata.complete());
             const auto& entry = run.history.object(children[i]).entries.at(0u);
             ARIADNE_TESTING_REQUIRE(entry.work.incoming_branch.has_value());
             ARIADNE_TESTING_PROVE(entry.work.incoming_branch->kind == full.nodes[i + 1u].incoming_branch->kind);
@@ -204,7 +204,7 @@ class TestHybridDiscreteTimeUpperScheduler : public Ariadne::Testing::ContextFix
         const auto& entry = run.history.object(root).entries.at(0u);
         ARIADNE_TESTING_REQUIRE(entry.result.has_value());
         ARIADNE_TESTING_PROVE(entry.result->kind == HybridDiscreteEvolutionStepKind::BLOCKED);
-        ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(run.history.metadata(root).complete());
         ARIADNE_TESTING_EXPECT_EQUAL(run.project_orbit().final().size(), 0u);
 
         DiscreteTimeHybridAutomaton unblocked;

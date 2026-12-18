@@ -192,13 +192,16 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
             {successor, EvolutionSetKind::INTERMEDIATE}
         }}});
         trajectory.entries.push_back({successor, EvolutionEntryOrigin{0u, 0u}, std::nullopt});
-        const auto root = history.create_root(std::move(trajectory), EvolutionTrajectoryMetadata{});
+        EvolutionTrajectoryMetadata metadata;
+        metadata.pending_entries = 1u;
+        const auto root = history.create_root(std::move(trajectory), metadata);
         {
             Orbit<LabelledEnclosure> incomplete(source);
             ARIADNE_TESTING_EXPECT_EXCEPTION(project_evolution_trajectory(incomplete, history.object(root)));
         }
         auto& stored = history.object(root);
         stored.retired_entries.push_back(1u);
+        history.metadata(root).pending_entries = 0u;
         stored.entries.push_back({successor, EvolutionEntryOrigin{0u, 1u}, Result{{
             {successor, EvolutionSetKind::FINAL}
         }}});

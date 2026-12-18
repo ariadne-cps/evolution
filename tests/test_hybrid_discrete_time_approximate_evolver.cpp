@@ -283,7 +283,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
             ARIADNE_TESTING_EXPECT_EQUAL(seed.work.inputs[0u].raw().get_d(), i == 0u ? 1.0 : -1.0);
             ARIADNE_TESTING_REQUIRE(seed.result.has_value());
             ARIADNE_TESTING_REQUIRE(seed.result->successors.size() == 2u);
-            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete());
             const auto children = tree.history.children(root);
             ARIADNE_TESTING_REQUIRE(children.size() == 2u);
             for (SizeType j = 0u; j != children.size(); ++j) {
@@ -514,7 +514,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_REQUIRE(entry.result.has_value());
         ARIADNE_TESTING_PROVE(entry.result->kind == Evolver::StepKind::BLOCKED);
         ARIADNE_TESTING_PROVE(entry.result->successors.empty());
-        ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete());
         const auto projected = run.project_orbit();
         ARIADNE_TESTING_REQUIRE(projected.number_of_trajectories() == 1u);
         ARIADNE_TESTING_PROVE(projected.trajectory(0u).blocked);

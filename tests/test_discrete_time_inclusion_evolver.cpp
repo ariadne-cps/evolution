@@ -65,7 +65,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             const auto& entries = run.history.object(root).entries;
             ARIADNE_TESTING_REQUIRE(entries.size() == 3u);
             ARIADNE_TESTING_PROVE(run.history.children(root).empty());
-            ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+            ARIADNE_TESTING_PROVE(run.history.metadata(root).complete());
             for (std::size_t i = 0u; i != entries.size(); ++i) {
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[i].work.enclosure.number_of_parameters(), i + 1u);
                 for (std::size_t j = 1u; j <= i; ++j) {

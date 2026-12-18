@@ -85,10 +85,12 @@ struct EvolutionTrajectory {
  *  @note Neither completion nor provenance is an existence or coverage certificate.
  */
 struct EvolutionTrajectoryMetadata {
-    bool complete = false;                                 //!< All local pieces processed and derived children published; independent of descendants.
     std::optional<EvolutionEntryOrigin> origin;            //!< Parent entry/successor producing the seed, absent for root or replacement.
     std::vector<EvolutionCheckpointId> recombined_checkpoints; //!< Exact multiple-source provenance of a replacement.
     std::size_t pending_entries = 0u;                       //!< Number of still-pending local work items.
+
+    /** @brief All local pieces processed or retired; independent of descendants. */
+    bool complete() const noexcept { return pending_entries == 0u; }
 };
 
 /** @brief Common genealogy container; backends supply checkpoint, result and policy metadata types. */
@@ -233,7 +235,6 @@ void validate_evolution_history(const EvolutionHistory<W, R, M>& history) {
             }
         }
         require(metadata.pending_entries == pending, "Genealogy pending count mismatch");
-        require(metadata.complete == (pending == 0u), "Genealogy local completion mismatch");
     }
 
     require(retired == replaced, "Retired checkpoint has no recorded replacement");
@@ -278,7 +279,7 @@ std::vector<EvolutionCheckpointId> publish_canonical_step(
         if (std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(),
                       id.entry) != trajectory.retired_entries.end())
             throw std::logic_error("Cannot publish a retired evolution checkpoint");
-        if (metadata.complete || metadata.pending_entries == 0u)
+        if (metadata.complete())
             throw std::logic_error("Cannot publish an evolution checkpoint without pending work");
     }
     const auto count = result.successors.size();
@@ -296,7 +297,6 @@ std::vector<EvolutionCheckpointId> publish_canonical_step(
             child.entries.push_back({std::move(successor), std::nullopt, std::nullopt});
             child_metadata->origin = origin;
             child_metadata->pending_entries = 1u;
-            child_metadata->complete = false;
             const auto node = history.add_child(id.trajectory, std::move(child), std::move(*child_metadata));
             next.push_back({node, 0u});
         } else {
@@ -310,7 +310,6 @@ std::vector<EvolutionCheckpointId> publish_canonical_step(
     history.object(id.trajectory).entries.at(id.entry).result.emplace(commit(std::move(result), std::as_const(next)));
     auto& metadata = history.metadata(id.trajectory);
     --metadata.pending_entries;
-    metadata.complete = metadata.pending_entries == 0u;
     return next;
 }
 
@@ -348,7 +347,7 @@ std::vector<EvolutionCheckpointId> publish_recombination(
         const auto& entry = entry_at(id);
         const auto& trajectory = history.object(id.trajectory);
         const auto& metadata = history.metadata(id.trajectory);
-        if (!selected.insert(&entry).second || entry.result || metadata.complete ||
+        if (!selected.insert(&entry).second || entry.result || metadata.complete() ||
             std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(), id.entry) != trajectory.retired_entries.end())
             throw std::logic_error("Recombination source is not distinct pending work");
         if (++counts[&metadata] > metadata.pending_entries)
@@ -390,7 +389,6 @@ std::vector<EvolutionCheckpointId> publish_recombination(
         EvolutionTrajectory<W, R> trajectory;
         trajectory.entries.push_back({std::move(replacement.work), std::nullopt, std::nullopt});
         replacement.metadata.pending_entries = 1u;
-        replacement.metadata.complete = false;
         const auto node = history.add_child(*parent, std::move(trajectory), std::move(replacement.metadata));
         next.push_back({node, 0u});
     }
@@ -398,7 +396,6 @@ std::vector<EvolutionCheckpointId> publish_recombination(
         history.object(source.trajectory).retired_entries.push_back(source.entry);
         auto& metadata = history.metadata(source.trajectory);
         --metadata.pending_entries;
-        metadata.complete = metadata.pending_entries == 0u;
     }
     return next;
 }

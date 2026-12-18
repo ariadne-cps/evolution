@@ -140,7 +140,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
         const auto children = publish_evolution_step(history, order, next.front(), std::move(branch), true);
         ARIADNE_TESTING_REQUIRE(children.size() == 2u);
         ARIADNE_TESTING_PROVE(history.object(root).entries.at(1u).result->successors == children);
-        ARIADNE_TESTING_PROVE(history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(history.metadata(root).complete());
         ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 0u);
         for (std::size_t i = 0u; i != children.size(); ++i) {
             const auto id = children[i];
@@ -149,7 +149,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(history.object(id.trajectory).entries.front().work.get() == (i == 0u ? first : second));
             ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(id.trajectory).origin->successor, i);
             ARIADNE_TESTING_PROVE(publish_evolution_step(history, order, id, Transient{}, false).empty());
-            ARIADNE_TESTING_PROVE(history.metadata(id.trajectory).complete);
+            ARIADNE_TESTING_PROVE(history.metadata(id.trajectory).complete());
         }
         ARIADNE_TESTING_PROVE(order == std::vector<EvolutionCheckpointId>({root_id, next.front(), children[0u], children[1u]}));
     }
@@ -223,7 +223,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(result->evidence == std::vector<int>({10, 20, 30}));
         ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).policy_marker, 17);
         ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 1u);
-        ARIADNE_TESTING_PROVE(!history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(!history.metadata(root).complete());
         const auto& continuation = history.object(root).entries.at(1u);
         ARIADNE_TESTING_PROVE(continuation.work.get() == second);
         ARIADNE_TESTING_REQUIRE(continuation.origin.has_value());
@@ -234,7 +234,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
             const auto& child_metadata = history.metadata(child);
             ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.policy_marker, i == 0u ? 10 : 30);
             ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.pending_entries, 1u);
-            ARIADNE_TESTING_PROVE(!child_metadata.complete);
+            ARIADNE_TESTING_PROVE(!child_metadata.complete());
             ARIADNE_TESTING_REQUIRE(child_metadata.origin.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.origin->entry, 0u);
             ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.origin->successor, i * 2u);
@@ -280,7 +280,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
 
         const EvolutionCheckpointId pending{root, 1u};
         ARIADNE_TESTING_PROVE(publish_evolution_step(history, order, pending, Transient{}, false).empty());
-        ARIADNE_TESTING_PROVE(history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(history.metadata(root).complete());
         ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 0u);
         ARIADNE_TESTING_PROVE(order == std::vector<EvolutionCheckpointId>{pending});
         ARIADNE_TESTING_PROVE(!history.object(root).entries.front().result);
@@ -310,9 +310,14 @@ class TestOrbitHistory : public Testing::ContextFixture {
         const EvolutionCheckpointId root_id{root, 0u};
         std::vector<EvolutionCheckpointId> order;
         validate_evolution_history(history);
+        ARIADNE_TESTING_PROVE(!history.metadata(root).complete());
         const auto next = publish_evolution_step(history, order, root_id, Transient{{1}}, false);
         const auto children = publish_evolution_step(history, order, next.front(), Transient{{2, 3}}, true);
         validate_evolution_history(history);
+        // Local completion is independent of still-pending descendants.
+        ARIADNE_TESTING_PROVE(history.metadata(root).complete());
+        for (const auto id: children)
+            ARIADNE_TESTING_PROVE(!history.metadata(id.trajectory).complete());
 
         auto& continuation = history.object(root).entries.at(1u);
         continuation.origin->successor = 1u;
@@ -323,15 +328,21 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
         result.successors.front() = next.front();
         history.metadata(root).pending_entries = 1u;
+        ARIADNE_TESTING_PROVE(!history.metadata(root).complete());
         ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
         history.metadata(root).pending_entries = 0u;
+        ARIADNE_TESTING_PROVE(history.metadata(root).complete());
+        // A falsely completed child must still be detected by the audit.
+        history.metadata(children.front().trajectory).pending_entries = 0u;
+        ARIADNE_TESTING_PROVE(history.metadata(children.front().trajectory).complete());
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        history.metadata(children.front().trajectory).pending_entries = 1u;
 
         // Both children retire without being committed. A replacement must
         // explicitly retain both sources while the original edges stay intact.
         for (const auto id: children) {
             history.object(id.trajectory).retired_entries.push_back(0u);
             history.metadata(id.trajectory).pending_entries = 0u;
-            history.metadata(id.trajectory).complete = true;
         }
         ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
         EvolutionTrajectory<int, Committed> replacement;
@@ -350,13 +361,11 @@ class TestOrbitHistory : public Testing::ContextFixture {
         // A retired replacement referring to itself has valid IDs but a cycle.
         history.object(merged).retired_entries.push_back(0u);
         history.metadata(merged).pending_entries = 0u;
-        history.metadata(merged).complete = true;
         history.metadata(merged).recombined_checkpoints.push_back({merged, 0u});
         ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
         history.metadata(merged).recombined_checkpoints.pop_back();
         history.object(merged).retired_entries.clear();
         history.metadata(merged).pending_entries = 1u;
-        history.metadata(merged).complete = false;
         publish_evolution_step(history, order, {merged, 0u}, Transient{}, false);
         validate_evolution_history(history);
         const auto view = OrbitHistoryHandle::take(std::move(run)).genealogy();
@@ -415,7 +424,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
             const auto& trajectory = history.object(id.trajectory);
             ARIADNE_TESTING_PROVE(!trajectory.entries.at(id.entry).result);
             ARIADNE_TESTING_PROVE(trajectory.retired_entries == std::vector<std::size_t>{id.entry});
-            ARIADNE_TESTING_PROVE(history.metadata(id.trajectory).complete);
+            ARIADNE_TESTING_PROVE(history.metadata(id.trajectory).complete());
         }
         ARIADNE_TESTING_PROVE(history.object(next.front().trajectory).entries.front().work.get() == first);
         for (const auto id: next) {
@@ -448,6 +457,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
         const auto right = run.history.add_child(root, seed(3, true), std::move(right_meta));
         EvolutionTrajectoryMetadata replacement_meta;
         replacement_meta.recombined_checkpoints = {{left, 0u}, {right, 0u}};
+        replacement_meta.pending_entries = 1u;
         auto replacement = seed(4);
         replacement.entries[0u].result = 12;
         replacement.entries.push_back({5, EvolutionEntryOrigin{0u, 0u}, std::nullopt});
@@ -558,8 +568,10 @@ class TestOrbitHistory : public Testing::ContextFixture {
     void test_independent_roots_and_shared_lifetime() {
         ForestRun run;
         run.forest.roots.resize(2u);
+        EvolutionTrajectoryMetadata metadata;
+        metadata.pending_entries = 1u;
         for (auto& tree: run.forest.roots)
-            tree.history.create_root(seed(0), EvolutionTrajectoryMetadata{});
+            tree.history.create_root(seed(0), metadata);
         const auto view = OrbitHistoryHandle::take(std::move(run)).genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
         const auto roots = view->roots();
@@ -575,7 +587,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(empty->roots().empty());
         ARIADNE_TESTING_PROVE(!OrbitHistoryHandle::take(7).genealogy().has_value());
         auto tree = std::make_shared<History>();
-        tree->create_root(seed(9), EvolutionTrajectoryMetadata{});
+        tree->create_root(seed(9), metadata);
         auto shared = std::make_shared<const SharedRun>(SharedRun{Semantics::LOWER, tree});
         const auto shared_view = OrbitHistoryHandle::share(shared).genealogy();
         ARIADNE_TESTING_REQUIRE(shared_view.has_value());

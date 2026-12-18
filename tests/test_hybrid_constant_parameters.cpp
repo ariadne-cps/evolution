@@ -984,7 +984,10 @@ class TestHybridConstantParameters : public Testing::ContextFixture {
                 std::nullopt,
                 std::nullopt
             });
-            const auto node = tree.empty() ? tree.create_root(std::move(trajectory), HybridEvolutionTrajectoryMetadata{}) : tree.add_child(tree.root().value(), std::move(trajectory), HybridEvolutionTrajectoryMetadata{});
+            HybridEvolutionTrajectoryMetadata metadata;
+            metadata.pending_entries = 1u;
+            const auto node = tree.empty() ? tree.create_root(std::move(trajectory), metadata)
+                                           : tree.add_child(tree.root().value(), std::move(trajectory), metadata);
             return HybridEvolutionCheckpointId{node, 0u};
         };
         const auto first = add(p), same = add(p), other = add(z);

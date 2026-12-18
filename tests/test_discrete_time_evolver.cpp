@@ -96,7 +96,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto& entries = linear.history.object(root).entries;
         ARIADNE_TESTING_REQUIRE(entries.size() == 3u);
         ARIADNE_TESTING_PROVE(linear.history.children(root).empty());
-        ARIADNE_TESTING_PROVE(linear.history.metadata(root).complete);
+        ARIADNE_TESTING_PROVE(linear.history.metadata(root).complete());
         ARIADNE_TESTING_EXPECT_EQUAL(linear.history.metadata(root).pending_entries, 0u);
         ARIADNE_TESTING_PROVE(!entries[0u].origin.has_value());
         for (std::size_t i = 0u; i != entries.size(); ++i) {
@@ -202,7 +202,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(stopped_entries.size() == 1u);
         ARIADNE_TESTING_REQUIRE(stopped_entries[0u].result.has_value());
         ARIADNE_TESTING_PROVE(stopped_entries[0u].result->kind == DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT);
-        ARIADNE_TESTING_PROVE(stopped.history.metadata(stopped_root).complete);
+        ARIADNE_TESTING_PROVE(stopped.history.metadata(stopped_root).complete());
         ARIADNE_TESTING_PROVE(stopped.project_orbit().final().empty());
         check_projection(stopped, Semantics::LOWER, {}, {});
 
@@ -230,7 +230,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_REQUIRE(branch.size() == 3u);
             ARIADNE_TESTING_EXPECT_EQUAL(branch.front().work.tick, Integer(0));
             ARIADNE_TESTING_EXPECT_EQUAL(branch.back().work.tick, Integer(2));
-            ARIADNE_TESTING_PROVE(partitioned.history.metadata(child).complete);
+            ARIADNE_TESTING_PROVE(partitioned.history.metadata(child).complete());
         }
         check_projection(partitioned, Semantics::UPPER, {{0.0, 1.0}, {1.0, 2.0}, {1.0, 2.0}, {2.0, 3.0}}, {{1.0, 2.0}, {2.0, 3.0}});
         const auto at_initial = evolver.evolution_history(initial, Integer(0), Semantics::UPPER);

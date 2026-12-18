@@ -107,25 +107,25 @@ struct EvolutionForest {
     std::vector<TreeRun> roots;
 };
 
-/** @brief Publish a local result and its children before any successor is scheduled.
- *  @details The caller serializes access and decides whether successors derive
- *  distinct trajectories. No scheduling or numerical coverage claim is made here.
- *  Returned identities follow the result's successor order.
- *  The transient result S must differ from R and provide an rvalue
- *  commit(ids) returning R. Successor work is moved into the new entries;
- *  only then is the retained result installed and publication recorded.
- *  The source must be pending, not committed or retired.
- *  On failure the caller must discard the unsuccessful run; the publisher
- *  does not roll back entries already installed by a failing computation.
+namespace EvolutionDetail {
+
+/** @brief Install canonical successors and commit their producer.
+ *  @details The caller serializes access. For each ordinal, placement returns
+ *  fresh child metadata or nullopt for a same-node continuation, before
+ *  take_work consumes the numerical payload. Commit consumes the remaining
+ *  transient result and ordered IDs. The source must be pending. No new
+ *  work may be scheduled until the function returns successfully.
+ *  This core neither records a global order nor chooses scheduler policies.
+ *  A failure after mutation invalidates the run; there is no rollback.
  */
-template<class W, class R, class M, class S>
-    requires (!std::is_same_v<R, S>) &&
-             requires(S&& result, const std::vector<EvolutionCheckpointId>& ids) {
-                 { std::move(result).commit(ids) } -> std::same_as<R>;
+template<class W, class R, class M, class S, class Placement, class TakeWork, class Commit>
+    requires (!std::is_same_v<R, std::remove_cvref_t<S>>) &&
+             requires(S&& result, Commit& commit, const std::vector<EvolutionCheckpointId>& ids) {
+                 { commit(std::move(result), ids) } -> std::same_as<R>;
              }
-std::vector<EvolutionCheckpointId> publish_evolution_step(
-    EvolutionHistory<W, R, M>& history, std::vector<EvolutionCheckpointId>& publication_order,
-    EvolutionCheckpointId id, S result, bool branches) {
+std::vector<EvolutionCheckpointId> publish_canonical_step(
+    EvolutionHistory<W, R, M>& history, EvolutionCheckpointId id, S&& result,
+    Placement placement, TakeWork take_work, Commit commit) {
     {
         const auto& trajectory = history.object(id.trajectory);
         const auto& entry = trajectory.entries.at(id.entry);
@@ -142,16 +142,19 @@ std::vector<EvolutionCheckpointId> publish_evolution_step(
     std::vector<EvolutionCheckpointId> next;
     next.reserve(count);
     for (std::size_t ordinal = 0u; ordinal != count; ++ordinal) {
-        // No reference to the producer survives appending an entry.
-        W successor = std::move(result.successors.at(ordinal));
+        // Decide placement while the transient payload is intact. No reference
+        // to an installed history entry survives appending a successor.
+        auto& payload = result.successors.at(ordinal);
+        std::optional<M> child_metadata = placement(ordinal, std::as_const(payload));
+        W successor = take_work(std::move(payload));
         const EvolutionEntryOrigin origin{id.entry, ordinal};
-        if (branches) {
+        if (child_metadata) {
             EvolutionTrajectory<W, R> child;
             child.entries.push_back({std::move(successor), std::nullopt, std::nullopt});
-            M child_metadata;
-            child_metadata.origin = origin;
-            child_metadata.pending_entries = 1u;
-            const auto node = history.add_child(id.trajectory, std::move(child), std::move(child_metadata));
+            child_metadata->origin = origin;
+            child_metadata->pending_entries = 1u;
+            child_metadata->complete = false;
+            const auto node = history.add_child(id.trajectory, std::move(child), std::move(*child_metadata));
             next.push_back({node, 0u});
         } else {
             auto& trajectory = history.object(id.trajectory);
@@ -161,11 +164,41 @@ std::vector<EvolutionCheckpointId> publish_evolution_step(
             next.push_back({id.trajectory, index});
         }
     }
-    history.object(id.trajectory).entries.at(id.entry).result.emplace(std::move(result).commit(next));
-    publication_order.push_back(id);
+    history.object(id.trajectory).entries.at(id.entry).result.emplace(commit(std::move(result), std::as_const(next)));
     auto& metadata = history.metadata(id.trajectory);
     --metadata.pending_entries;
     metadata.complete = metadata.pending_entries == 0u;
+    return next;
+}
+
+} // namespace EvolutionDetail
+
+/** @brief Publish a local result and its children before any successor is scheduled.
+ *  @details Ordinary and discrete hybrid callers use uniform placement for
+ *  all successors and retain a separate publication order for Orbit projection.
+ *  The transient result transfers its work and commit(ids) returns R.
+ *  On failure discard the unsuccessful run.
+ */
+template<class W, class R, class M, class S>
+    requires (!std::is_same_v<R, S>) &&
+             requires(S&& result, const std::vector<EvolutionCheckpointId>& ids) {
+                 { std::move(result).commit(ids) } -> std::same_as<R>;
+             }
+std::vector<EvolutionCheckpointId> publish_evolution_step(
+    EvolutionHistory<W, R, M>& history, std::vector<EvolutionCheckpointId>& publication_order,
+    EvolutionCheckpointId id, S result, bool branches) {
+    auto next = EvolutionDetail::publish_canonical_step(
+        history, id, std::move(result),
+        [branches](std::size_t, const W&) -> std::optional<M> {
+            if (branches)
+                return M{};
+            return std::nullopt;
+        },
+        [](W&& work) -> W { return std::move(work); },
+        [](S&& local, const std::vector<EvolutionCheckpointId>& ids) -> R {
+            return std::move(local).commit(ids);
+        });
+    publication_order.push_back(id);
     return next;
 }
 

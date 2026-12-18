@@ -154,6 +154,94 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(order == std::vector<EvolutionCheckpointId>({root_id, next.front(), children[0u], children[1u]}));
     }
 
+    void test_mixed_canonical_publication_preserves_metadata_and_order() {
+        using Work = std::unique_ptr<int>;
+        struct Metadata : EvolutionTrajectoryMetadata {
+            int policy_marker = 0;
+        };
+        struct Successor {
+            Work work;
+            int evidence;
+        };
+        struct Committed {
+            std::vector<EvolutionCheckpointId> successors;
+            std::vector<int> evidence;
+        };
+        struct Transient {
+            std::vector<Successor> successors;
+        };
+        EvolutionHistory<Work, Committed, Metadata> history;
+        EvolutionTrajectory<Work, Committed> initial;
+        initial.entries.push_back({std::make_unique<int>(0), std::nullopt, std::nullopt});
+        Metadata metadata;
+        metadata.pending_entries = 1u;
+        metadata.policy_marker = 17;
+        const auto root = history.create_root(std::move(initial), metadata);
+        const EvolutionCheckpointId root_id{root, 0u};
+        Transient local;
+        for (int i = 1; i <= 3; ++i)
+            local.successors.push_back({std::make_unique<int>(i), 10 * i});
+        const auto* first = local.successors[0u].work.get();
+        const auto* second = local.successors[1u].work.get();
+        const auto* third = local.successors[2u].work.get();
+        std::size_t decisions = 0u;
+        const auto next = EvolutionDetail::publish_canonical_step(
+            history, root_id, std::move(local),
+            [&](std::size_t ordinal, const Successor& successor) -> std::optional<Metadata> {
+                ARIADNE_TESTING_EXPECT_EQUAL(ordinal, decisions++);
+                ARIADNE_TESTING_PROVE(!history.object(root).entries.front().result);
+                ARIADNE_TESTING_REQUIRE(successor.work != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(*successor.work, static_cast<int>(ordinal + 1u));
+                if (ordinal == 1u)
+                    return std::nullopt;
+                Metadata child;
+                child.policy_marker = successor.evidence;
+                return child;
+            },
+            [](Successor&& successor) -> Work { return std::move(successor.work); },
+            [&](Transient&& result, const std::vector<EvolutionCheckpointId>& ids) -> Committed {
+                ARIADNE_TESTING_PROVE(!history.object(root).entries.front().result);
+                ARIADNE_TESTING_EXPECT_EQUAL(history.children(root).size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL(history.object(root).entries.size(), 2u);
+                Committed committed{ids, {}};
+                for (const auto& successor: result.successors) {
+                    ARIADNE_TESTING_PROVE(!successor.work);
+                    committed.evidence.push_back(successor.evidence);
+                }
+                return committed;
+            });
+        ARIADNE_TESTING_REQUIRE(next.size() == 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL(decisions, 3u);
+        const auto children = history.children(root);
+        ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+        ARIADNE_TESTING_PROVE(next[0u] == (EvolutionCheckpointId{children[0u], 0u}));
+        ARIADNE_TESTING_PROVE(next[1u] == (EvolutionCheckpointId{root, 1u}));
+        ARIADNE_TESTING_PROVE(next[2u] == (EvolutionCheckpointId{children[1u], 0u}));
+        const auto& result = history.object(root).entries.front().result;
+        ARIADNE_TESTING_REQUIRE(result.has_value());
+        ARIADNE_TESTING_PROVE(result->successors == next);
+        ARIADNE_TESTING_PROVE(result->evidence == std::vector<int>({10, 20, 30}));
+        ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).policy_marker, 17);
+        ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 1u);
+        ARIADNE_TESTING_PROVE(!history.metadata(root).complete);
+        const auto& continuation = history.object(root).entries.at(1u);
+        ARIADNE_TESTING_PROVE(continuation.work.get() == second);
+        ARIADNE_TESTING_REQUIRE(continuation.origin.has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(continuation.origin->entry, 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL(continuation.origin->successor, 1u);
+        for (std::size_t i = 0u; i != children.size(); ++i) {
+            const auto child = children[i];
+            const auto& child_metadata = history.metadata(child);
+            ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.policy_marker, i == 0u ? 10 : 30);
+            ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.pending_entries, 1u);
+            ARIADNE_TESTING_PROVE(!child_metadata.complete);
+            ARIADNE_TESTING_REQUIRE(child_metadata.origin.has_value());
+            ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.origin->entry, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(child_metadata.origin->successor, i * 2u);
+            ARIADNE_TESTING_PROVE(history.object(child).entries.front().work.get() == (i == 0u ? first : third));
+        }
+    }
+
     void test_publication_requires_pending_nonretired_source() {
         struct Committed {
             std::vector<EvolutionCheckpointId> successors;
@@ -355,6 +443,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_orbit_history");
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_transient_successors_transfer_unique_payloads);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_publication_requires_pending_nonretired_source);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_mixed_canonical_publication_preserves_metadata_and_order);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_branching_and_replacement);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_independent_roots_and_shared_lifetime);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_native_observation_lifetime);

@@ -2092,3 +2092,27 @@ regression checks unregistered and retired source rejection and permits an
 independent pending entry to complete normally. The validated continuous
 hybrid scheduler still has its specialized publication path; sharing that
 logic safely with the common publisher is the next consolidation step.
+
+## Share the canonical publication core across all eight families
+
+Extract a single publish_canonical_step implementation for installing
+successor work, origin links, pending counts and the committed producer.
+The existing ordinary and discrete hybrid publication function delegates
+to this core with uniform child/continuation placement and separately
+records publication order for its projection. The continuous hybrid
+backend delegates with per-successor placement, transfers work from its
+transient successor wrapper, and retains operation evidence in its committed
+edge. Admission decisions still inspect intact work and remain ordered;
+whole-source continuation eligibility and inherited merge barriers are
+preserved. Scheduling, progress accounting and recombination remain
+backend responsibilities. No extra publication-order history is stored for
+continuous hybrid evolution. Initial hybrid partitioning uses the same
+core, with zero-time contributions and fresh child metadata, and still
+registers only its admitted leaves as pending work. Both hybrid publication
+paths now share the generic pending-source validation. Failure invalidates
+the run, without transactional rollback. Recombination replacement creation
+is a separate operation and is not changed here.
+A new move-only mixed-placement regression exercises interleaved children
+and same-node continuation, policy metadata, exact origin ordinals, retained
+edge evidence, pointer identity, and installation before producer commit.
+Existing numerical and scheduler regressions retain their expectations.

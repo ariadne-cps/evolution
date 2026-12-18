@@ -35,6 +35,12 @@ def test_paradigm_contracts():
     with case.assertRaises(TypeError):
         sampled.orbit(initial, a.Real(1)/16, a.Semantics.UPPER)
     certified = validated(equation, a.TaylorPicardIntegrator(1e-5))
+    configuration = certified.configuration()
+    assert configuration.recombination_group_size() == 0
+    configuration.set_recombination_group_size(2)
+    configuration.set_recombination_context(a.EnclosureRecombinationContext(2.0))
+    assert configuration.recombination_group_size() == 2
+    assert configuration.recombination_context().maximum_enclosure_radius == 2.0
     with case.assertRaises(TypeError):
         certified.orbit(initial, a.Real(1)/16)
 

@@ -280,6 +280,160 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         }
     }
 
+    Void test_ordinary_recombination_at_native_time() {
+        using Evolver = ContinuousTimeEvolver<ValidatedTag>;
+        RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+        Evolver evolver(equation, integrator);
+        auto& config = evolver.configuration();
+        config.set_maximum_step_size(0.125);
+        config.set_enable_reconditioning(false);
+        config.set_initial_subdivision_depth(1u);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        ARIADNE_TESTING_EXPECT_EQUAL(config.recombination_group_size(), 0u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(config.set_recombination_group_size(1u));
+        const auto separate = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(separate.final().size(), 2u);
+        config.set_recombination_group_size(2u);
+        const auto merged = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        const auto run = merged.history().get<Evolver::EvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(run != nullptr);
+        const auto view = merged.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
+        std::size_t retired = 0u, replacements = 0u;
+        view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+            const auto& work = run->history.object(entry.id.native.trajectory).entries.at(entry.id.native.entry).work;
+            if (entry.status == GenealogyCheckpointStatus::RETIRED) {
+                ++retired;
+                ARIADNE_TESTING_EXPECT_EQUAL(work.first, Dyadic(0.125_x));
+            }
+            if (!entry.incoming.empty() && entry.incoming.front().operation == GenealogyOperation::RECOMBINATION) {
+                ++replacements;
+                ARIADNE_TESTING_EXPECT_EQUAL(work.first, Dyadic(0.125_x));
+                ARIADNE_TESTING_PROVE(!work.previous_carried_step);
+                ARIADNE_TESTING_PROVE(!work.step_history);
+                ARIADNE_TESTING_PROVE(!work.controller);
+                ARIADNE_TESTING_EXPECT_EQUAL(entry.incoming.size(), 2u);
+            }
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(retired, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(replacements, 1u);
+        ARIADNE_TESTING_REQUIRE(merged.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.75_x, 1.25_x}}),
+                                     cast_exact_box(merged.final()[0u].euclidean_set().bounding_box())));
+        ARIADNE_TESTING_PROVE(subset(cast_exact_interval(merged.final()[0u].time_function().range()),
+                                     ExactIntervalType(0.25_x, 0.25_x)));
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(initial, Real(0), Semantics::UPPER).final().size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(initial, Real(0.125_x), Semantics::UPPER).final().size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(initial, Real(0.25_x), Semantics::LOWER).final().size(), 2u);
+        config.set_recombination_context(EnclosureRecombinationContext(0.125_x));
+        const auto rejected = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(rejected.final().size(), 2u);
+        const auto rejected_view = rejected.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(rejected_view.has_value());
+        rejected_view->validate_structure();
+        rejected_view->visit_edges([&](const GenealogyEdge& edge) {
+            ARIADNE_TESTING_PROVE(edge.operation != GenealogyOperation::RECOMBINATION);
+        });
+    }
+
+    Void test_recombination_respects_independent_adaptive_clocks() {
+        using Evolver = ContinuousTimeEvolver<ValidatedTag>;
+        // The sign of the state identifies each original branch for x'=0.
+        // Control accepted durations through a real validated solver, while
+        // recording the actual unmodified requests from the evolution runner.
+        class UnequalIntegrator : public GradedTaylorSeriesIntegrator {
+          public:
+            using Request = std::pair<StepSizeType, StepSizeType>;
+            struct Requests {
+                std::vector<Request> left, right;
+            };
+            std::shared_ptr<Requests> requests = std::make_shared<Requests>();
+            StepSizeType right_cap;
+            explicit UnequalIntegrator(StepSizeType cap)
+                : GradedTaylorSeriesIntegrator(StepMaximumError(1e-8)), right_cap(cap) {}
+            UnequalIntegrator* clone() const override { return new UnequalIntegrator(*this); }
+            ValidatedIntegrationStep _unconditioned_step(const ValidatedIntegrationRequest& request) const override {
+                const bool left = request.initial()[0u].upper_bound().get_d() < 0.25;
+                auto& trace = left ? requests->left : requests->right;
+                trace.emplace_back(request.initial_time(), request.time_step());
+                const auto bound = left ? StepSizeType(0.125_x) : right_cap;
+                const auto cap = request.time_step() < bound ? request.time_step() : bound;
+                const auto* field = request.field_as<ValidatedVectorMultivariateFunction>();
+                return GradedTaylorSeriesIntegrator::_unconditioned_step(
+                    ValidatedIntegrationRequest(*field, request.initial(), suggest(cap), request.initial_time()));
+            }
+        };
+        RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 0});
+        for (const bool meet: {false, true}) {
+            UnequalIntegrator integrator(meet ? StepSizeType(0.375_x) : StepSizeType(0.3125_x));
+            Evolver evolver(equation, integrator);
+            auto& config = evolver.configuration();
+            config.set_maximum_step_size(0.5);
+            config.set_enable_reconditioning(false);
+            config.set_initial_subdivision_depth(1u);
+            const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+            const auto baseline = evolver.evolution_history(initial, Real(0.5_x), Semantics::UPPER);
+            validate_evolution_history(baseline.history);
+            ARIADNE_TESTING_REQUIRE(baseline.project_orbit().final().size() == 2u);
+            const auto expected = *integrator.requests;
+            ARIADNE_TESTING_REQUIRE(expected.left.size() == 4u && expected.right.size() == 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL(expected.left[1u].first, StepSizeType(0.125_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(expected.left[2u].first, StepSizeType(0.25_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(expected.left[3u].first, StepSizeType(0.375_x));
+            ARIADNE_TESTING_EXPECT_EQUAL(expected.right[1u].first, integrator.right_cap);
+            *integrator.requests = {};
+            config.set_recombination_group_size(2u);
+            const auto result = evolver.evolution_history(initial, Real(0.5_x), Semantics::UPPER);
+            validate_evolution_history(result.history);
+            const auto& actual = *integrator.requests;
+            const auto check_requests = [&](const auto& observed, const auto& reference, std::size_t count) {
+                ARIADNE_TESTING_REQUIRE(observed.size() >= count && reference.size() >= count);
+                for (std::size_t i = 0u; i != count; ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL(observed[i].first, reference[i].first);
+                    ARIADNE_TESTING_EXPECT_EQUAL(observed[i].second, reference[i].second);
+                }
+            };
+            // Left's third step straddles the other branch's 5/16 clock
+            // in the nonmeeting case. Its proposal must not be truncated.
+            check_requests(actual.left, expected.left, meet ? 3u : 4u);
+            check_requests(actual.right, expected.right, meet ? 1u : 2u);
+            const auto root = result.history.root().value();
+            const auto children = result.history.children(root);
+            ARIADNE_TESTING_REQUIRE(children.size() == (meet ? 3u : 2u));
+            std::size_t replacements = 0u;
+            for (const auto child: children) {
+                const auto& metadata = result.history.metadata(child);
+                if (metadata.recombined_checkpoints.empty())
+                    continue;
+                ++replacements;
+                ARIADNE_TESTING_REQUIRE(metadata.recombined_checkpoints.size() == 2u);
+                const auto& replacement = result.history.object(child).entries.front().work;
+                ARIADNE_TESTING_EXPECT_EQUAL(replacement.first, Dyadic(0.375_x));
+                ARIADNE_TESTING_PROVE(!replacement.step_history);
+                for (const auto source: metadata.recombined_checkpoints) {
+                    const auto& trajectory = result.history.object(source.trajectory);
+                    const auto& work = trajectory.entries.at(source.entry).work;
+                    ARIADNE_TESTING_EXPECT_EQUAL(work.first, replacement.first);
+                    ARIADNE_TESTING_PROVE(!trajectory.entries.at(source.entry).result);
+                }
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(replacements, meet ? 1u : 0u);
+            const auto projected = result.project_orbit();
+            ARIADNE_TESTING_REQUIRE(projected.final().size() == (meet ? 1u : 2u));
+            ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-1.0_x, 1.0_x}}),
+                                         cast_exact_box(projected.final().bounding_box().euclidean_set())));
+            if (!meet) {
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.left.size(), expected.left.size());
+                ARIADNE_TESTING_EXPECT_EQUAL(actual.right.size(), expected.right.size());
+                ARIADNE_TESTING_EXPECT_EQUAL(projected.reach().size(), baseline.project_orbit().reach().size());
+            }
+        }
+    }
+
     Void test_adaptive_history_does_not_inherit_subthreshold_steps() {
         const Dyadic cap(0.5_x);
         const Dyadic tiny(1, 30u);
@@ -1131,6 +1285,8 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_genealogical_unsplit_initial);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_initial_partition_precedes_propagation);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_ordinary_recombination_at_native_time);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_recombination_respects_independent_adaptive_clocks);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_step_proposal_per_orbit);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_directional_equation_carried_requests);

@@ -29,12 +29,14 @@
 #include "evolution/continuous_time_validated_evolver.hpp"
 
 #include <algorithm>
+#include <map>
 #include <stdexcept>
 
 #include "algebra/vector.hpp"
 #include "continuous_integration.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/initial_subdivision.hpp"
+#include "evolution/ordinary_recombination.hpp"
 #include "evolution/orbit.hpp"
 #include "evolution_time.hpp"
 #include "function/constraint.hpp"
@@ -215,19 +217,56 @@ auto ContinuousTimeEvolver<ValidatedTag>::evolution_history(
             return local;
         });
     SizeType reach_count = 0u;
-    for (auto id: admitted) {
-        for (;;) {
-            const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
-            auto local = _local_step(work, time, semantics, reach_count);
-            if (local.successors.size() > 1u || local.kind == StepKind::INITIAL_SUBDIVISION)
-                throw std::logic_error("Ordinary continuous propagation cannot subdivide");
-            for (const auto& contribution: local.contributions)
-                if (contribution.kind == EvolutionSetKind::REACH)
-                    ++reach_count;
-            const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(local), false);
-            if (next.empty())
-                break;
-            id = next.front();
+    const auto work_at = [&](EvolutionCheckpointId id) -> const TimedEnclosureType& {
+        return run.history.object(id.trajectory).entries.at(id.entry).work;
+    };
+    const auto execute = [&](EvolutionCheckpointId id) {
+        auto local = _local_step(work_at(id), time, semantics, reach_count);
+        if (local.successors.size() > 1u || local.kind == StepKind::INITIAL_SUBDIVISION)
+            throw std::logic_error("Ordinary continuous propagation cannot subdivide");
+        for (const auto& contribution: local.contributions)
+            if (contribution.kind == EvolutionSetKind::REACH)
+                ++reach_count;
+        return publish_evolution_step(run.history, run.publication_order, id, std::move(local), false);
+    };
+    const auto group_size = configuration().recombination_group_size();
+    if (semantics == Semantics::UPPER && group_size >= 2u && admitted.size() > 1u &&
+        EvolutionDetail::ordinary_recombination_eligible(initial)) {
+        // Order pending work by its actual exact relative clock. A later
+        // checkpoint can wait for an earlier branch, but cannot impose a
+        // shorter step or any particular accepted duration on that branch.
+        std::map<TimeStepType, std::vector<EvolutionCheckpointId>> frontier;
+        for (const auto id: admitted)
+            frontier[work_at(id).first].push_back(id);
+        const TimeStepType end_time(time.get(DoublePrecision()).upper_raw());
+        while (!frontier.empty()) {
+            auto earliest = frontier.begin();
+            const auto clock = earliest->first;
+            auto ready = std::move(earliest->second);
+            frontier.erase(earliest);
+            if (clock > TimeStepType(0u) && clock < end_time && ready.size() > 1u) {
+                ready = EvolutionDetail::recombine_ordinary_frontier(
+                    run.history, ready, group_size, configuration().recombination_context(),
+                    [](const TimedEnclosureType& work) -> const TimeStepType& { return work.first; },
+                    [](const TimedEnclosureType& work) -> const LabelledEnclosure& { return work.second; },
+                    [](const TimedEnclosureType&) { return true; },
+                    [](const TimedEnclosureType& work, LabelledEnclosure enclosure) {
+                        // The recombined chart has no accepted native history.
+                        return TimedEnclosureType(work.first, enclosure);
+                    });
+            }
+            for (const auto id: ready)
+                for (const auto next: execute(id))
+                    frontier[work_at(next).first].push_back(next);
+        }
+    } else {
+        for (auto id: admitted) {
+            for (;;) {
+                const auto next = execute(id);
+                if (next.empty())
+                    break;
+                id = next.front();
+            }
         }
     }
     return run;
@@ -496,6 +535,7 @@ OutputStream&
        << ",\n enable_adaptive_step_proposal=" << enable_adaptive_step_proposal()
        << ",\n coordinated_accuracy=" << coordinated_accuracy().has_value()
        << ",\n initial_subdivision_depth=" << initial_subdivision_depth()
+       << ",\n recombination_group_size=" << recombination_group_size()
        << ",\n maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n maximum_spacial_error=" << maximum_spacial_error()
        << ",\n enable_reconditioning=" << enable_reconditioning()

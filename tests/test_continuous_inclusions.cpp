@@ -74,6 +74,32 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         }
     }
 
+    Void test_ordinary_recombination_of_inclusion() {
+        RealVariable x("x"), u("u");
+        const OrdinaryDifferentialAlgebraicInclusion system({dot(x) = u}, RealVariablesBox({-1 <= u <= 1}));
+        TaylorPicardIntegrator integrator(step_maximum_error = 1e-6);
+        ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator, ConstantApproximation(), ConstantApproximation());
+        auto& config = evolver.configuration();
+        config.set_maximum_step_size(0.0625);
+        config.set_enable_reconditioning(false);
+        config.set_initial_subdivision_depth(1u);
+        config.set_recombination_group_size(2u);
+        const auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}}));
+        const auto orbit = evolver.orbit(initial, Real(0.125_x), Semantics::UPPER);
+        const auto view = orbit.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
+        std::size_t edges = 0u;
+        view->visit_edges([&](const GenealogyEdge& edge) {
+            if (edge.operation == GenealogyOperation::RECOMBINATION)
+                ++edges;
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(edges, 2u);
+        ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.25_x, 0.25_x}}),
+                                     cast_exact_box(orbit.final()[0u].euclidean_set().bounding_box())));
+    }
+
     Void test_reconditioning_has_no_winner_statistics() {
         RealVariable x("x"), u("u");
         const OrdinaryDifferentialAlgebraicInclusion system({dot(x) = u}, RealVariablesBox({-1 <= u <= 1}));
@@ -654,6 +680,7 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_continuous_inclusions");
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_explicit_reach_and_endpoint_choices);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_ordinary_recombination_of_inclusion);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_reconditioning_has_no_winner_statistics);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_affine_dynamics_with_uncertain_inputs);
     ARIADNE_TESTING_ADD_TEST(TestContinuousInclusions, test_switching_inputs_are_independent_between_steps);

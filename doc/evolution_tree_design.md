@@ -2200,3 +2200,36 @@ positive same-tick replacement, radius rejection, unchanged LOWER and
 zero/one-step horizons, independent input images and conservative
 abstention for unsupported auxiliary charts. Continuous ordinary
 recombination and the joint-current-input image contract remain open.
+
+## Optional ordinary validated continuous recombination
+
+Share ordinary numerical grouping and replacement between the discrete
+and continuous runners, with native clock and chart accessors and a
+callback to construct fresh replacement work. The continuous opt-in
+scheduler orders pending checkpoints by their exact relative Dyadic
+clock. It considers groups only at equal positive native clocks before
+the upper dyadic horizon. A later branch can wait for an earlier branch,
+but no integrator request or accepted step is changed to align clocks.
+No numerical subdivision or STL sampling grid is introduced. The
+default and LOWER execution retain their original linear traversal.
+
+The common reference recombiner preserves state, absolute and dwell time,
+and bound constant parameters jointly. Relative clock equality is
+required separately, since the ordinary integrator uses that clock to
+compute its remaining horizon. A replacement starts with no carried
+step, adaptive proposal, or coordinated controller. Existing reach and
+intermediate contributions and source provenance remain intact.
+Unsupported current-input-dependent auxiliary charts remain excluded.
+The C++ and Python configurations use the same group-size and radius
+context contract as ordinary discrete evolution.
+
+Regressions exercise an accepted equal-clock merge, fresh numerical
+history, radius rejection, unchanged initial/horizon and LOWER
+semantics, an independent-input inclusion, and Python configuration
+access. A separate validated solver probe forces distinct accepted
+durations on two initial branches. It compares actual integrator
+requests with the no-recombination baseline up to a natural meeting at
+3/8, and throughout a nonmeeting run whose other branch reaches 5/16.
+The latter must not introduce a step at 5/16 on the earlier branch.
+Only the natural meeting produces a replacement. CI validation remains
+necessary before declaring ordinary recombination complete.

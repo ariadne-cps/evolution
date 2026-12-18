@@ -280,6 +280,10 @@ Void export_continuous_time_evolver_configuration(pybind11::module& module) {
     continuous_time_evolver_configuration_class.def("set_enable_adaptive_step_proposal", &ConfigurationType::set_enable_adaptive_step_proposal);
     continuous_time_evolver_configuration_class.def("initial_subdivision_depth", &ConfigurationType::initial_subdivision_depth);
     continuous_time_evolver_configuration_class.def("set_initial_subdivision_depth", &ConfigurationType::set_initial_subdivision_depth);
+    continuous_time_evolver_configuration_class.def("recombination_group_size", &ConfigurationType::recombination_group_size);
+    continuous_time_evolver_configuration_class.def("set_recombination_group_size", &ConfigurationType::set_recombination_group_size);
+    continuous_time_evolver_configuration_class.def("recombination_context", &ConfigurationType::recombination_context, pybind11::return_value_policy::copy);
+    continuous_time_evolver_configuration_class.def("set_recombination_context", &ConfigurationType::set_recombination_context);
     continuous_time_evolver_configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
     continuous_time_evolver_configuration_class.def("set_maximum_spacial_error", &ConfigurationType::set_maximum_spacial_error);
     continuous_time_evolver_configuration_class.def("set_enable_reconditioning", &ConfigurationType::set_enable_reconditioning);

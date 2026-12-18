@@ -218,3 +218,22 @@ This checkpoint is unvalidated until Ubuntu, macOS, Windows, Coverage,
 and Sanitizers have passed on the exact v6.59 commit. Continuous and
 both hybrid test families remain in the complete CI gate; Format is
 non-blocking. No capacity-matrix cell changes on this test-only fix.
+
+## Producer semantics and common parameter evidence
+
+The ordinary discrete run and its Orbit carry the same Semantics. The
+callback runner only schedules work: requesting UPPER or LOWER scheduling
+does not validate an arbitrary numerical callback, and its result is NONE.
+The native equation and inclusion evolvers publish their own guaranteed
+semantics before returning the run. The existing conservative exclusions
+for unverified overridden equation steps and unsupported empty input boxes
+remain in force, now through NONE rather than a second classification.
+
+Horizon evidence uses that single semantics and the recorded completion
+of the branches. The witness audit is independent of whether the native
+producer is an equation or an inclusion: preserved parameter domains and
+coordinate kinds form a common prefix, and only independent INPUT axes
+may be appended. The native producer owns the numerical correctness of
+these charts; the audit verifies actual coordinate compatibility, domain
+inclusion and constraints before certifying a common nonempty box.
+No numerical producer classification is part of the run interface.

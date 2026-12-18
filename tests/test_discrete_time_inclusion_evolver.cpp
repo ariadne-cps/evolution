@@ -148,10 +148,13 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         DiscreteTimeInclusionEvolver evolver(inclusion);
         const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
         const auto upper = evolver.evolution_history(initial, Integer(3), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(upper.image_contract == DiscreteImageContract::INDEPENDENT_NONEMPTY_INPUT_BOX);
+        ARIADNE_TESTING_PROVE(upper.semantics == Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(upper.project_orbit().semantics() == Semantics::UPPER);
         const auto upper_evidence = discrete_horizon_evidence(upper, Integer(3));
         ARIADNE_TESTING_PROVE(upper_evidence.upper_coverage_under_source_contract);
         const auto lower = evolver.evolution_history(initial, Integer(3), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(lower.semantics == Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(lower.project_orbit().semantics() == Semantics::LOWER);
         const auto lower_evidence = discrete_horizon_evidence(lower, Integer(3));
         ARIADNE_TESTING_PROVE(!lower_evidence.upper_coverage_under_source_contract);
         ARIADNE_TESTING_REQUIRE(lower_evidence.lower_candidates.size() == 1u);

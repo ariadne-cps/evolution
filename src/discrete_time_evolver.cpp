@@ -99,10 +99,10 @@ DiscreteEvolutionRun DiscreteTimeEvolver<ValidatedTag>::evolution_history(
         return _local_step(work, termination, semantics);
     }, configuration().initial_subdivision_depth(), configuration().recombination_group_size(),
        configuration().recombination_context(), termination);
-    // A derived evolver can override the numerical step. Do not silently
-    // attribute the built-in parametric image contract to that override.
+    // Only the native numerical producer can assert its guarantees. An
+    // unverified derived numerical step retains the runner's NONE semantics.
     if (typeid(*this) == typeid(DiscreteTimeEvolver<ValidatedTag>))
-        run.image_contract = DiscreteImageContract::PARAMETRIC_MAP;
+        run.semantics = semantics;
     return run;
 }
 

@@ -305,15 +305,28 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(evidence.lower_candidates.size() == 1u);
         ARIADNE_TESTING_PROVE(evidence.lower_candidates.front().seed == evidence.lower_candidates.front().terminal);
 
-        // A callback with identical topology and output roles cannot assert
-        // the built-in numerical contract.
+        // A callback with identical topology and output roles still has
+        // NONE semantics: the scheduling policy is not a numerical guarantee.
         const auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
             [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
                 return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
             });
+        ARIADNE_TESTING_PROVE(opaque.semantics == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(opaque.project_orbit().semantics() == Semantics::NONE);
         evidence = discrete_horizon_evidence(opaque, Integer(0));
         ARIADNE_TESTING_PROVE(evidence.all_recorded_branches_reach_horizon);
         ARIADNE_TESTING_PROVE(!evidence.upper_coverage_under_source_contract);
+        ARIADNE_TESTING_PROVE(evidence.lower_candidates.empty());
+        const auto opaque_lower = run_discrete_evolution_history(initial, Semantics::LOWER,
+            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+            });
+        ARIADNE_TESTING_PROVE(opaque_lower.semantics == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(discrete_horizon_evidence(opaque_lower, Integer(0)).lower_candidates.empty());
+        ARIADNE_TESTING_PROVE(linear.semantics == Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(linear.project_orbit().semantics() == Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(lower.semantics == Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(lower.project_orbit().semantics() == Semantics::LOWER);
     }
 
     Void test_common_parameter_witness() {

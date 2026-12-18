@@ -83,7 +83,7 @@ DiscreteEvolutionRun DiscreteTimeInclusionEvolver::evolution_history(
     }, configuration().initial_subdivision_depth(), configuration().recombination_group_size(),
        configuration().recombination_context(), stop);
     if (!this->system().inputs().is_empty())
-        run.image_contract = DiscreteImageContract::INDEPENDENT_NONEMPTY_INPUT_BOX;
+        run.semantics = semantics;
     return run;
 }
 

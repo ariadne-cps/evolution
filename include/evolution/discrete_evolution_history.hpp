@@ -113,24 +113,11 @@ using DiscreteEvolutionCommittedResult = DiscreteEvolutionResult<EvolutionCheckp
 /** @brief Shared tree instantiated for ordinary validated discrete work. */
 using DiscreteEvolutionHistory = EvolutionHistory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
 
-/** @brief Numerical image contract supplied by a recognized native producer.
- *  @details The generic callback runner does not establish this contract.
- *  Both native contracts assume the supplied source represents admissible
- *  initial conditions and the system maps are defined on those conditions.
- *  Neither contract asserts that the source contains an admissible witness.
- */
-enum class DiscreteImageContract : std::uint8_t {
-    UNKNOWN,
-    PARAMETRIC_MAP,
-    INDEPENDENT_NONEMPTY_INPUT_BOX
-};
-
 /** @brief Retained genealogy and ordered projection of a successful run. */
 struct DiscreteEvolutionRun {
-    Semantics semantics;
+    Semantics semantics = Semantics::NONE; //!< Guarantees of the numerical producer, not the scheduling policy.
     DiscreteEvolutionHistory history;
     std::vector<EvolutionCheckpointId> publication_order;
-    DiscreteImageContract image_contract = DiscreteImageContract::UNKNOWN;
 
     const LabelledEnclosure& initial() const { return history.object(history.root().value()).entries.front().work.enclosure; }
     TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
@@ -161,14 +148,17 @@ struct DiscreteEvolutionRun {
  *  preserve the original independent linear execution order.
  *  Each propagation step has at most one successor. Failed callbacks
  *  throw without returning a successful run. A size-limit stop is not horizon coverage.
+ *  The scheduling semantics controls recombination only. An arbitrary callback
+ *  supplies no numerical guarantee, so the returned run has Semantics::NONE.
+ *  A validated evolver assigns its own guarantees before publishing the run.
  */
 template<class Advance>
-DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& initial, Semantics semantics,
+DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& initial, Semantics scheduling_semantics,
                                                     Advance advance, std::size_t initial_subdivision_depth = 0u,
                                                     std::size_t recombination_group_size = 0u,
                                                     const EnclosureRecombinationContext& recombination_context = {},
                                                     std::optional<Integer> recombination_horizon = std::nullopt) {
-    DiscreteEvolutionRun run{semantics, {}, {}};
+    DiscreteEvolutionRun run{Semantics::NONE, {}, {}};
     using Trajectory = EvolutionTrajectory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
     Trajectory seed;
     seed.entries.push_back({{Integer(0), initial}, std::nullopt, std::nullopt});
@@ -194,7 +184,7 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
             throw std::logic_error("Ordinary discrete propagation cannot subdivide");
         return publish_evolution_step(run.history, run.publication_order, id, std::move(result), false);
     };
-    if (semantics == Semantics::UPPER && recombination_group_size >= 2u && recombination_horizon &&
+    if (scheduling_semantics == Semantics::UPPER && recombination_group_size >= 2u && recombination_horizon &&
         admitted.size() > 1u && EvolutionDetail::ordinary_recombination_eligible(initial)) {
         auto frontier = admitted;
         while (!frontier.empty()) {

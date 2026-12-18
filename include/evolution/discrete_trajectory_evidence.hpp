@@ -89,8 +89,6 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
         return history.object(id.trajectory).entries.at(id.entry);
     };
     const auto tick_at = [&](EvolutionCheckpointId id) -> const Integer& { return entry_at(id).work.tick; };
-    const auto recognized = run.image_contract == DiscreteImageContract::PARAMETRIC_MAP ||
-                            run.image_contract == DiscreteImageContract::INDEPENDENT_NONEMPTY_INPUT_BOX;
     bool complete = tick_at({*root, 0u}) == Integer(0);
     std::vector<DerivationTreeNodeId> nodes{*root};
     for (std::size_t n = 0u; n != nodes.size(); ++n) {
@@ -100,10 +98,11 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
         const auto& trajectory = history.object(node);
         const auto& metadata = history.metadata(node);
         const auto& seed_tick = trajectory.entries.front().work.tick;
-        // The only nonzero-tick new trajectories are outer replacements.
+        // The only nonzero-tick new trajectories are replacements. NONE
+        // may record the same topology without certifying physical coverage.
         bool linear = metadata.recombined_checkpoints.empty() && seed_tick == Integer(0);
         if (!metadata.recombined_checkpoints.empty()) {
-            if (run.semantics != Semantics::UPPER || seed_tick <= Integer(0) || seed_tick >= horizon)
+            if (run.semantics == Semantics::LOWER || seed_tick <= Integer(0) || seed_tick >= horizon)
                 complete = false;
             for (const auto source: metadata.recombined_checkpoints)
                 if (tick_at(source) != seed_tick)
@@ -139,7 +138,7 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
                                      != trajectory.retired_entries.end();
                 // The structural audit already requires every retired entry
                 // to be represented by an explicit replacement.
-                if (!valid || !retired || run.semantics != Semantics::UPPER || tick <= Integer(0) || tick >= horizon)
+                if (!valid || !retired || run.semantics == Semantics::LOWER || tick <= Integer(0) || tick >= horizon)
                     complete = false;
                 linear = false;
                 continue;
@@ -175,7 +174,7 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
                             local.contribution_tick && *local.contribution_tick == tick &&
                             local.contributions.size() == 1u && local.contributions.front().kind == EvolutionSetKind::FINAL &&
                             i + 1u == trajectory.entries.size();
-                    if (valid && linear && recognized && run.semantics == Semantics::LOWER)
+                    if (valid && linear && run.semantics == Semantics::LOWER)
                         evidence.lower_candidates.push_back({{node, 0u}, {node, i}});
                     break;
                 case DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT:
@@ -190,7 +189,7 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
         }
     }
     evidence.all_recorded_branches_reach_horizon = complete;
-    evidence.upper_coverage_under_source_contract = complete && recognized && run.semantics == Semantics::UPPER;
+    evidence.upper_coverage_under_source_contract = complete && run.semantics == Semantics::UPPER;
     return evidence;
 }
 
@@ -240,11 +239,11 @@ inline std::optional<std::vector<ExactBoxType>> discrete_witness_parameter_boxes
             const auto& previous = entries[k - 1u].work.enclosure;
             const auto previous_domain = previous.parameter_domain();
             const auto previous_count = previous.number_of_parameters();
-            if (count < previous_count ||
-                (run.image_contract == DiscreteImageContract::PARAMETRIC_MAP && count != previous_count))
+            if (count < previous_count)
                 return std::nullopt;
-            // Native ordinary propagation preserves existing coordinates
-            // and appends only independent INPUT coordinates.
+            // Native ordinary propagation preserves existing coordinates;
+            // only independent INPUT coordinates may be appended. This is
+            // the common layout check, irrespective of the numerical producer.
             for (SizeType i = 0u; i != previous_count; ++i)
                 if (!same(domain[i], previous_domain[i]) ||
                     enclosure.variable_kinds()[i] != previous.variable_kinds()[i])

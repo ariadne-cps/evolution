@@ -36,6 +36,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -310,6 +311,95 @@ std::vector<EvolutionCheckpointId> publish_canonical_step(
     auto& metadata = history.metadata(id.trajectory);
     --metadata.pending_entries;
     metadata.complete = metadata.pending_entries == 0u;
+    return next;
+}
+
+/** @brief One replacement work item with the exact source provenance in its metadata. */
+template<class W, class M>
+struct EvolutionReplacement {
+    W work;
+    M metadata;
+};
+
+/** @brief Install a numerically accepted recombination and retire its pending sources.
+ *  @details The caller serializes access and establishes numerical compatibility
+ *  and upper coverage. All source IDs and output provenance are checked before
+ *  modifying the history. Sources retain their original canonical identities;
+ *  replacement seeds have no ordinary producer or successor ordinal.
+ *  The closest common ancestor is structural placement, not a physical edge.
+ *  Queue, progress accounting and numerical acceptance remain caller policies.
+ *  An exception after mutation invalidates the run.
+ */
+template<class W, class R, class M>
+std::vector<EvolutionCheckpointId> publish_recombination(
+    EvolutionHistory<W, R, M>& history, const std::vector<EvolutionCheckpointId>& sources,
+    std::vector<EvolutionReplacement<W, M>> replacements) {
+    using Entry = EvolutionEntry<W, R>;
+    if (sources.size() < 2u || replacements.empty() || replacements.size() >= sources.size())
+        throw std::logic_error("Recombination must reduce pending checkpoint count");
+    const auto entry_at = [&](EvolutionCheckpointId id) -> const Entry& {
+        if (!history.contains(id.trajectory) || id.entry >= history.object(id.trajectory).entries.size())
+            throw std::logic_error("Recombination refers to an unknown checkpoint");
+        return history.object(id.trajectory).entries.at(id.entry);
+    };
+    std::unordered_set<const Entry*> selected;
+    std::unordered_map<const M*, std::size_t> counts;
+    for (const auto id: sources) {
+        const auto& entry = entry_at(id);
+        const auto& trajectory = history.object(id.trajectory);
+        const auto& metadata = history.metadata(id.trajectory);
+        if (!selected.insert(&entry).second || entry.result || metadata.complete ||
+            std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(), id.entry) != trajectory.retired_entries.end())
+            throw std::logic_error("Recombination source is not distinct pending work");
+        if (++counts[&metadata] > metadata.pending_entries)
+            throw std::logic_error("Invalid recombination pending count");
+    }
+    std::unordered_set<const Entry*> represented;
+    for (const auto& replacement: replacements) {
+        const auto& metadata = replacement.metadata;
+        if (metadata.origin || metadata.recombined_checkpoints.empty())
+            throw std::logic_error("Replacement has invalid seed provenance");
+        for (const auto source: metadata.recombined_checkpoints) {
+            const auto* entry = &entry_at(source);
+            if (!selected.contains(entry))
+                throw std::logic_error("Replacement references an unselected source");
+            represented.insert(entry);
+        }
+    }
+    if (represented.size() != selected.size())
+        throw std::logic_error("Replacement provenance omits a pending source");
+
+    const auto first = sources.front().trajectory;
+    std::vector<DerivationTreeNodeId> candidates{first};
+    const auto ancestors = history.ancestors(first);
+    candidates.insert(candidates.end(), ancestors.begin(), ancestors.end());
+    const auto parent = std::find_if(candidates.begin(), candidates.end(), [&](const auto candidate) {
+        return std::all_of(sources.begin(), sources.end(), [&](const auto source) {
+            if (source.trajectory == candidate)
+                return true;
+            const auto parents = history.ancestors(source.trajectory);
+            return std::find(parents.begin(), parents.end(), candidate) != parents.end();
+        });
+    });
+    if (parent == candidates.end())
+        throw std::logic_error("Checkpoints have no common genealogy root");
+
+    std::vector<EvolutionCheckpointId> next;
+    next.reserve(replacements.size());
+    for (auto& replacement: replacements) {
+        EvolutionTrajectory<W, R> trajectory;
+        trajectory.entries.push_back({std::move(replacement.work), std::nullopt, std::nullopt});
+        replacement.metadata.pending_entries = 1u;
+        replacement.metadata.complete = false;
+        const auto node = history.add_child(*parent, std::move(trajectory), std::move(replacement.metadata));
+        next.push_back({node, 0u});
+    }
+    for (const auto source: sources) {
+        history.object(source.trajectory).retired_entries.push_back(source.entry);
+        auto& metadata = history.metadata(source.trajectory);
+        --metadata.pending_entries;
+        metadata.complete = metadata.pending_entries == 0u;
+    }
     return next;
 }
 

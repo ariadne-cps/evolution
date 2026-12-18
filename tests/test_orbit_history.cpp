@@ -364,6 +364,77 @@ class TestOrbitHistory : public Testing::ContextFixture {
         view->validate_structure();
     }
 
+    void test_shared_recombination_publication() {
+        using Work = std::unique_ptr<int>;
+        struct Committed {
+            std::vector<EvolutionCheckpointId> successors;
+        };
+        struct Transient {
+            std::vector<Work> successors;
+            Committed commit(const std::vector<EvolutionCheckpointId>& ids) && { return {ids}; }
+        };
+        using Metadata = EvolutionTrajectoryMetadata;
+        using Replacement = EvolutionDetail::EvolutionReplacement<Work, Metadata>;
+        EvolutionHistory<Work, Committed> history;
+        EvolutionTrajectory<Work, Committed> initial;
+        initial.entries.push_back({std::make_unique<int>(0), std::nullopt, std::nullopt});
+        Metadata metadata;
+        metadata.pending_entries = 1u;
+        const auto root = history.create_root(std::move(initial), metadata);
+        std::vector<EvolutionCheckpointId> order;
+        Transient branch;
+        for (int i = 1; i <= 3; ++i)
+            branch.successors.push_back(std::make_unique<int>(i));
+        const auto sources = publish_evolution_step(history, order, {root, 0u}, std::move(branch), true);
+        ARIADNE_TESTING_REQUIRE(sources.size() == 3u);
+        const auto make_replacement = [](int value, std::vector<EvolutionCheckpointId> provenance) {
+            Metadata meta;
+            meta.recombined_checkpoints = std::move(provenance);
+            return Replacement{std::make_unique<int>(value), std::move(meta)};
+        };
+        std::vector<Replacement> incomplete;
+        incomplete.push_back(make_replacement(4, {sources[0u], sources[1u]}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(EvolutionDetail::publish_recombination(history, sources, std::move(incomplete)));
+        ARIADNE_TESTING_EXPECT_EQUAL(history.size(), 4u);
+        validate_evolution_history(history);
+        std::vector<Replacement> duplicate;
+        duplicate.push_back(make_replacement(4, {sources[0u], sources[1u]}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(EvolutionDetail::publish_recombination(
+            history, std::vector<EvolutionCheckpointId>({sources[0u], sources[1u], sources[0u]}), std::move(duplicate)));
+        validate_evolution_history(history);
+
+        std::vector<Replacement> replacements;
+        replacements.push_back(make_replacement(4, {sources[0u], sources[1u]}));
+        replacements.push_back(make_replacement(5, {sources[1u], sources[2u]}));
+        const auto* first = replacements.front().work.get();
+        const auto next = EvolutionDetail::publish_recombination(history, sources, std::move(replacements));
+        ARIADNE_TESTING_REQUIRE(next.size() == 2u);
+        ARIADNE_TESTING_PROVE(history.object(root).entries.front().result->successors == sources);
+        ARIADNE_TESTING_EXPECT_EQUAL(order.size(), 1u);
+        for (const auto id: sources) {
+            const auto& trajectory = history.object(id.trajectory);
+            ARIADNE_TESTING_PROVE(!trajectory.entries.at(id.entry).result);
+            ARIADNE_TESTING_PROVE(trajectory.retired_entries == std::vector<std::size_t>{id.entry});
+            ARIADNE_TESTING_PROVE(history.metadata(id.trajectory).complete);
+        }
+        ARIADNE_TESTING_PROVE(history.object(next.front().trajectory).entries.front().work.get() == first);
+        for (const auto id: next) {
+            ARIADNE_TESTING_PROVE(history.parent(id.trajectory) == std::optional<DerivationTreeNodeId>(root));
+            ARIADNE_TESTING_PROVE(!history.metadata(id.trajectory).origin);
+            ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(id.trajectory).pending_entries, 1u);
+        }
+        validate_evolution_history(history);
+        // Repeated replacement retains the previous replacement identities.
+        std::vector<Replacement> again;
+        again.push_back(make_replacement(6, next));
+        const auto last = EvolutionDetail::publish_recombination(history, next, std::move(again));
+        ARIADNE_TESTING_REQUIRE(last.size() == 1u);
+        ARIADNE_TESTING_PROVE(history.metadata(last.front().trajectory).recombined_checkpoints == next);
+        validate_evolution_history(history);
+        publish_evolution_step(history, order, last.front(), Transient{}, false);
+        validate_evolution_history(history);
+    }
+
     void test_branching_and_replacement() {
         TreeRun run;
         auto initial = seed(0);
@@ -522,6 +593,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_publication_requires_pending_nonretired_source);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_mixed_canonical_publication_preserves_metadata_and_order);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_canonical_invariants);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_shared_recombination_publication);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_branching_and_replacement);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_independent_roots_and_shared_lifetime);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_native_observation_lifetime);

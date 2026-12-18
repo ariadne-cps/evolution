@@ -2139,3 +2139,32 @@ of metadata and policies, comprehensive validation, and then quantified
 STL. Tests exercise valid pending and completed histories, continuation,
 branching and replacement, and deliberately corrupted provenance,
 accounting, retirement and cycles. CI validation remains required.
+
+## Common canonical recombination publication
+
+Extract the structural replacement operation into the common history layer.
+The caller supplies numerically accepted replacement work with exact source
+provenance and its own policy metadata. Before modifying the history, the
+common publisher checks distinct pending sources, available pending counts,
+effective reduction of checkpoint count, and representation of every
+selected source. A source may contribute to several outputs. Replacement
+seeds use the closest existing common ancestor for structural placement,
+and retain their actual source identities without altering original
+producer results. Retire each source exactly once and update local pending
+and completion metadata. Move the replacement payload into the canonical
+entry; no extra publication-order record is created for the structural
+operation itself.
+
+The continuous hybrid scheduler delegates to this operation, retaining its
+existing grouping, numerical acceptance, adaptive-history reset, timing
+barriers, admission and progress bookkeeping. The shared core does not
+imply physical trajectory compatibility or numerical soundness. A move-only
+regression covers rejected incomplete and duplicate sources, multi-output
+provenance, repeated replacement, canonical identity and local accounting.
+
+This is the first ordinary recombination prerequisite. Ordinary discrete
+and continuous scheduling and configuration remain to be integrated.
+The current reference numerical recombiner preserves state, absolute and
+dwell clocks and bound constant parameters; current-input-dependent
+auxiliaries (STATE_INPUTS) need a separate joint-image preservation
+contract before ordinary multi-source recombination may use them.

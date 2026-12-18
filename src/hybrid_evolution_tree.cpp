@@ -738,30 +738,6 @@ class TreeHybridEvolutionBackend::Impl {
         }
     }
 
-    /** @brief Find the closest existing common ancestor for a multi-branch replacement. */
-    HybridEvolutionTree::NodeId common_ancestor(
-        const std::vector<HybridEvolutionCheckpointId>& sources) const {
-        const auto first = sources.front().trajectory;
-        std::vector<HybridEvolutionTree::NodeId> candidates{first};
-        const auto ancestors = history.ancestors(first);
-        candidates.insert(candidates.end(), ancestors.begin(), ancestors.end());
-        for (const auto candidate: candidates) {
-            bool shared = true;
-            for (const auto source: sources) {
-                if (source.trajectory == candidate)
-                    continue;
-                const auto parents = history.ancestors(source.trajectory);
-                if (std::find(parents.begin(), parents.end(), candidate) == parents.end()) {
-                    shared = false;
-                    break;
-                }
-            }
-            if (shared)
-                return candidate;
-        }
-        throw std::logic_error("Checkpoints have no common genealogy root");
-    }
-
     /** @brief Recombine compatible pending checkpoints from any part of the tree.
      *  A processed entry is never replaced; all selected source IDs remain in
      *  append-only history with their original result-less checkpoint records.
@@ -900,7 +876,8 @@ class TreeHybridEvolutionBackend::Impl {
                                 << " elapsed_seconds=" << elapsed_seconds);
                 continue;
             }
-            const auto parent = common_ancestor(group);
+            std::vector<EvolutionDetail::EvolutionReplacement<HybridEvolutionWorkItem, HybridEvolutionTrajectoryMetadata>> replacements;
+            replacements.reserve(result.outputs.size());
             for (const auto& output: result.outputs) {
                 const auto representative = group[output.source_indices.front()];
                 auto work = history.object(representative.trajectory)
@@ -912,27 +889,19 @@ class TreeHybridEvolutionBackend::Impl {
                 work.step_history.reset();
                 work.previous_carried_step.reset();
                 work.controller.reset();
-                HybridEvolutionTrajectory trajectory;
-                trajectory.entries.push_back({work, std::nullopt, std::nullopt});
                 HybridEvolutionTrajectoryMetadata metadata;
-                metadata.pending_entries = 1u;
                 metadata.recombination_time_barrier = merge_time;
                 for (const auto index: output.source_indices)
                     metadata.recombined_checkpoints.push_back(group[index]);
-                const auto created = history.add_child(parent, std::move(trajectory), std::move(metadata));
-                ready.push_back({created, 0u});
-                progress_tracker.add_pending(history.object(created).entries.front().work.enclosure);
+                replacements.push_back({std::move(work), std::move(metadata)});
             }
-            for (const auto checkpoint: group) {
+            const auto next = EvolutionDetail::publish_recombination(history, group, std::move(replacements));
+            for (const auto checkpoint: next) {
+                ready.push_back(checkpoint);
+                progress_tracker.add_pending(history.object(checkpoint.trajectory).entries.front().work.enclosure);
+            }
+            for (const auto checkpoint: group)
                 progress_tracker.remove_pending(history.object(checkpoint.trajectory).entries.at(checkpoint.entry).work.enclosure);
-                history.object(checkpoint.trajectory).retired_entries.push_back(checkpoint.entry);
-                auto& metadata = history.metadata(checkpoint.trajectory);
-                if (metadata.pending_entries == 0u)
-                    throw std::logic_error("Invalid checkpoint pending count");
-                --metadata.pending_entries;
-                if (metadata.pending_entries == 0u)
-                    metadata.complete = true;
-            }
             LOGGING_PRINTLN("RECOMBINE accepted"
                             << " progress=" << 100.0 * progress_tracker.snapshot().completion_rate()
                             << " location=" << location

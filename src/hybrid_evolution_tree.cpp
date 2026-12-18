@@ -147,12 +147,8 @@ bool compatible_checkpoints(const HybridEvolutionTree& tree,
            a.enclosure.state_space() == b.enclosure.state_space() &&
            a.enclosure.auxiliary_space() == b.enclosure.auxiliary_space() &&
            a.enclosure.previous_events() == b.enclosure.previous_events() &&
-           a.enclosure.continuous_set().has_constant_parameter_binding() == b.enclosure.continuous_set().has_constant_parameter_binding() &&
-           a.enclosure.continuous_set().constant_parameter_space() == b.enclosure.continuous_set().constant_parameter_space() &&
-           a.enclosure.continuous_set().auxiliary_arguments() == b.enclosure.continuous_set().auxiliary_arguments() &&
-           a.enclosure.continuous_set().auxiliary_parameter_count() == b.enclosure.continuous_set().auxiliary_parameter_count() &&
-           identical(make_formula(a.enclosure.continuous_set().auxiliary_mapping()),
-                     make_formula(b.enclosure.continuous_set().auxiliary_mapping()));
+           EvolutionDetail::compatible_recombination_charts(a.enclosure.continuous_set(),
+                                                             b.enclosure.continuous_set());
 }
 
 } // namespace
@@ -850,21 +846,7 @@ class TreeHybridEvolutionBackend::Impl {
                                 << " elapsed_seconds=" << elapsed_seconds);
                 continue;
             }
-            std::vector<bool> represented(group.size(), false);
-            bool full_coverage = true;
-            for (const auto& output: result.outputs) {
-                if (output.source_indices.empty())
-                    full_coverage = false;
-                for (const auto index: output.source_indices) {
-                    if (index >= group.size()) {
-                        full_coverage = false;
-                    } else {
-                        represented[index] = true;
-                    }
-                }
-            }
-            if (!full_coverage ||
-                !std::all_of(represented.begin(), represented.end(), [](bool covered) { return covered; })) {
+            if (!EvolutionDetail::has_complete_recombination_provenance(result, group.size())) {
                 LOGGING_PRINTLN("RECOMBINE rejected: incomplete provenance"
                                 << " sources=" << group.size() << " outputs=" << result.outputs.size()
                                 << " elapsed_seconds=" << elapsed_seconds);

@@ -139,6 +139,55 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         check_collection(lower_partitioned.project_orbit().final(), {{-2.0, 1.0}, {-1.0, 2.0}});
     }
 
+    Void test_upper_recombination_preserves_input_image() {
+        const RealVariable x("x"), u("u"), a("a");
+        const DifferenceAlgebraicInclusion inclusion(
+            List<PrimedRealAssignment>{next(x) = x + u},
+            RealVariablesBox({-1 <= u <= 1}));
+        DiscreteTimeInclusionEvolver evolver(inclusion);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        evolver.configuration().set_initial_subdivision_depth(1u);
+        evolver.configuration().set_recombination_group_size(2u);
+        const auto merged = evolver.orbit(initial, Integer(2), Semantics::UPPER);
+        const auto view = merged.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
+        ARIADNE_TESTING_REQUIRE(merged.final().size() == 1u);
+        const auto bounds = merged.final()[0u].euclidean_set().bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= -3.0);
+        ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 3.0);
+
+        // The current reference recombiner does not preserve the current
+        // physical input map jointly with state for STATE_INPUTS auxiliaries.
+        const DifferenceAlgebraicInclusion with_auxiliary(
+            List<PrimedRealAssignment>{next(x) = x + a},
+            List<RealAssignment>{let(a) = x + u},
+            RealVariablesBox({-1 <= u <= 1}));
+        DiscreteTimeInclusionEvolver auxiliary_evolver(with_auxiliary);
+        auxiliary_evolver.configuration().set_initial_subdivision_depth(1u);
+        const auto seed = auxiliary_evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto separate = auxiliary_evolver.orbit(seed, Integer(2), Semantics::UPPER);
+        auxiliary_evolver.configuration().set_recombination_group_size(2u);
+        const auto unsupported = auxiliary_evolver.orbit(seed, Integer(2), Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(unsupported.final().size() == separate.final().size());
+        ARIADNE_TESTING_EXPECT_EQUAL(unsupported.final().size(), 2u);
+        const auto unsupported_view = unsupported.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(unsupported_view.has_value());
+        unsupported_view->validate_structure();
+        unsupported_view->visit_edges([&](const GenealogyEdge& edge) {
+            ARIADNE_TESTING_PROVE(edge.operation != GenealogyOperation::RECOMBINATION);
+        });
+        for (std::size_t i = 0u; i != unsupported.final().size(); ++i) {
+            const auto& final = unsupported.final()[i];
+            const auto& reference = separate.final()[i];
+            ARIADNE_TESTING_EXPECT_EQUAL(final.number_of_parameters(), reference.number_of_parameters());
+            ARIADNE_TESTING_EXPECT_EQUAL(final.auxiliary_arguments(), EnclosureFunctionArguments::STATE_INPUTS);
+            const auto actual_range = final.auxiliary_function()[0u].range();
+            const auto reference_range = reference.auxiliary_function()[0u].range();
+            ARIADNE_TESTING_PROVE(same(actual_range, reference_range));
+        }
+    }
+
     Void test_full_box_each_tick_and_copy() {
         const RealVariable x("x"), u("u");
         const DifferenceAlgebraicInclusion inclusion(
@@ -469,6 +518,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_inclusion_evolver");
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_genealogical_execution);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_upper_recombination_preserves_input_image);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_full_box_each_tick_and_copy);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_constrained_multidimensional_inputs_preserve_history);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_unsplit_upper_covers_full_input_image);

@@ -200,6 +200,38 @@ UpperBoxType constrained_image_bounds(const Enclosure& source,
 
 } // namespace
 
+bool EvolutionDetail::compatible_recombination_charts(const Enclosure& a, const Enclosure& b) {
+    return a.state_dimension() == b.state_dimension() &&
+           a.has_constant_parameter_binding() == b.has_constant_parameter_binding() &&
+           a.constant_parameter_space() == b.constant_parameter_space() &&
+           a.auxiliary_arguments() == b.auxiliary_arguments() &&
+           a.auxiliary_parameter_count() == b.auxiliary_parameter_count() &&
+           identical(make_formula(a.auxiliary_mapping()), make_formula(b.auxiliary_mapping()));
+}
+
+bool EvolutionDetail::ordinary_recombination_eligible(const LabelledEnclosure& enclosure) {
+    if (enclosure_has_input_arguments(enclosure.auxiliary_arguments()))
+        return false;
+    return enclosure.has_constant_parameter_binding() ||
+           std::find(enclosure.variable_kinds().begin(), enclosure.variable_kinds().end(),
+                     EnclosureVariableKind::PARAMETER) == enclosure.variable_kinds().end();
+}
+
+bool EvolutionDetail::has_complete_recombination_provenance(const EnclosureRecombinationResult& result,
+                                                             std::size_t source_count) {
+    std::vector<bool> represented(source_count, false);
+    for (const auto& output: result.outputs) {
+        if (output.source_indices.empty())
+            return false;
+        for (const auto index: output.source_indices) {
+            if (index >= source_count)
+                return false;
+            represented[index] = true;
+        }
+    }
+    return std::all_of(represented.begin(), represented.end(), [](bool covered) { return covered; });
+}
+
 EnclosureRecombinationContext::EnclosureRecombinationContext(ExactDouble maximum_enclosure_radius)
     : _maximum_enclosure_radius(maximum_enclosure_radius) {
     ARIADNE_PRECONDITION_MSG(std::isfinite(maximum_enclosure_radius.get_d()) && maximum_enclosure_radius >= 0.0_x,

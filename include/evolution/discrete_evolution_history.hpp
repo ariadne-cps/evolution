@@ -30,9 +30,11 @@
 #define ARIADNE_DISCRETE_EVOLUTION_HISTORY_HPP
 
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include "evolution/enclosure_recombiner.hpp"
 #include "evolution/evolution_history.hpp"
 #include "evolution/initial_subdivision.hpp"
 #include "evolution/genealogy_operation.hpp"
@@ -128,13 +130,87 @@ struct DiscreteEvolutionRun {
     }
 };
 
-/** @brief Admit optional pieces of the original initial source, then execute each as a linear sequence.
- *  @details Each propagation step has at most one successor. Failed callbacks
+namespace EvolutionDetail {
+
+/** @brief Recombine compatible pending ordinary checkpoints at a native tick.
+ *  @details Never changes the frontier on numerical rejection. Original
+ *  contributions and producer IDs survive replacement. Initial and terminal
+ *  checkpoints are not merged; the caller invokes this only between ticks.
+ */
+inline std::vector<EvolutionCheckpointId> recombine_discrete_frontier(
+    DiscreteEvolutionHistory& history, const std::vector<EvolutionCheckpointId>& frontier,
+    const Integer& horizon, std::size_t maximum_group_size, const EnclosureRecombinationContext& context) {
+    std::vector<EvolutionCheckpointId> ready;
+    const auto work = [&](EvolutionCheckpointId id) -> const DiscreteEvolutionCheckpoint& {
+        return history.object(id.trajectory).entries.at(id.entry).work;
+    };
+    for (std::size_t first = 0u; first < frontier.size();) {
+        const auto& anchor = work(frontier[first]);
+        if (anchor.tick >= horizon || !ordinary_recombination_eligible(anchor.enclosure)) {
+            ready.push_back(frontier[first++]);
+            continue;
+        }
+        std::size_t end = first + 1u;
+        while (end < frontier.size() && end - first < maximum_group_size) {
+            const auto& candidate = work(frontier[end]);
+            if (candidate.tick != anchor.tick ||
+                !ordinary_recombination_eligible(candidate.enclosure) ||
+                candidate.enclosure.state_space() != anchor.enclosure.state_space() ||
+                candidate.enclosure.auxiliary_space() != anchor.enclosure.auxiliary_space() ||
+                !compatible_recombination_charts(anchor.enclosure, candidate.enclosure))
+                break;
+            ++end;
+        }
+        std::vector<EvolutionCheckpointId> group(frontier.begin() + static_cast<std::ptrdiff_t>(first),
+                                                  frontier.begin() + static_cast<std::ptrdiff_t>(end));
+        first = end;
+        if (group.size() < 2u) {
+            ready.push_back(group.front());
+            continue;
+        }
+        List<Enclosure> sources;
+        for (const auto id: group)
+            sources.append(work(id).enclosure.euclidean_set());
+        const auto result = ReferenceEnclosureRecombiner{}.recombine(sources, context);
+        if (result.outputs.empty() || result.outputs.size() >= group.size() ||
+            !result.discarded_sources.empty() || !result.radius_limit_satisfied ||
+            !has_complete_recombination_provenance(result, group.size())) {
+            ready.insert(ready.end(), group.begin(), group.end());
+            continue;
+        }
+        std::vector<EvolutionReplacement<DiscreteEvolutionCheckpoint, EvolutionTrajectoryMetadata>> replacements;
+        replacements.reserve(result.outputs.size());
+        for (const auto& output: result.outputs) {
+            const auto& representative = work(group[output.source_indices.front()]);
+            EvolutionTrajectoryMetadata metadata;
+            for (const auto index: output.source_indices)
+                metadata.recombined_checkpoints.push_back(group[index]);
+            replacements.push_back({{representative.tick,
+                                     LabelledEnclosure(output.enclosure, representative.enclosure.state_space(),
+                                                        representative.enclosure.auxiliary_space())},
+                                    std::move(metadata)});
+        }
+        const auto next = publish_recombination(history, group, std::move(replacements));
+        ready.insert(ready.end(), next.begin(), next.end());
+    }
+    return ready;
+}
+
+} // namespace EvolutionDetail
+
+/** @brief Admit optional initial pieces, then execute the native discrete evolution.
+ *  @details With explicit UPPER recombination, advance the pending frontier
+ *  by native ticks and consider effective reductions between steps. Otherwise
+ *  preserve the original independent linear execution order.
+ *  Each propagation step has at most one successor. Failed callbacks
  *  throw without returning a successful run. A size-limit stop is not horizon coverage.
  */
 template<class Advance>
 DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& initial, Semantics semantics,
-                                                    Advance advance, std::size_t initial_subdivision_depth = 0u) {
+                                                    Advance advance, std::size_t initial_subdivision_depth = 0u,
+                                                    std::size_t recombination_group_size = 0u,
+                                                    const EnclosureRecombinationContext& recombination_context = {},
+                                                    std::optional<Integer> recombination_horizon = std::nullopt) {
     DiscreteEvolutionRun run{semantics, {}, {}};
     using Trajectory = EvolutionTrajectory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
     Trajectory seed;
@@ -154,16 +230,33 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
                 local.successors.push_back({work.tick, std::move(piece)});
             return local;
         });
-    for (auto id: admitted) {
-        for (;;) {
-            const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
-            auto result = advance(work);
-            if (result.successors.size() > 1u || result.kind == DiscreteEvolutionStepKind::INITIAL_SUBDIVISION)
-                throw std::logic_error("Ordinary discrete propagation cannot subdivide");
-            const auto next = publish_evolution_step(run.history, run.publication_order, id, std::move(result), false);
-            if (next.empty())
-                break;
-            id = next.front();
+    const auto execute = [&](EvolutionCheckpointId id) {
+        const auto& work = run.history.object(id.trajectory).entries.at(id.entry).work;
+        auto result = advance(work);
+        if (result.successors.size() > 1u || result.kind == DiscreteEvolutionStepKind::INITIAL_SUBDIVISION)
+            throw std::logic_error("Ordinary discrete propagation cannot subdivide");
+        return publish_evolution_step(run.history, run.publication_order, id, std::move(result), false);
+    };
+    if (semantics == Semantics::UPPER && recombination_group_size >= 2u && recombination_horizon &&
+        admitted.size() > 1u && EvolutionDetail::ordinary_recombination_eligible(initial)) {
+        auto frontier = admitted;
+        while (!frontier.empty()) {
+            std::vector<EvolutionCheckpointId> next;
+            for (const auto id: frontier) {
+                const auto successors = execute(id);
+                next.insert(next.end(), successors.begin(), successors.end());
+            }
+            frontier = EvolutionDetail::recombine_discrete_frontier(run.history, next, *recombination_horizon,
+                                                                      recombination_group_size, recombination_context);
+        }
+    } else {
+        for (auto id: admitted) {
+            for (;;) {
+                const auto next = execute(id);
+                if (next.empty())
+                    break;
+                id = next.front();
+            }
         }
     }
     return run;

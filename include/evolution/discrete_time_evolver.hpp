@@ -145,6 +145,9 @@ class DiscreteTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInter
     //! \brief Maximum bisection depth during initial admission; zero disables it.
     SizeType _initial_subdivision_depth = 0u;
 
+    SizeType _recombination_group_size = 0u;
+    EnclosureRecombinationContext _recombination_context;
+
     //! \brief Allow premature termination of lower evolution.
     Bool _enable_premature_termination;
 
@@ -154,6 +157,20 @@ class DiscreteTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInter
     //! Do not enable this policy for a restart from an already reached enclosure.
     SizeType initial_subdivision_depth() const { return _initial_subdivision_depth; }
     Void set_initial_subdivision_depth(SizeType value) { _initial_subdivision_depth = value; }
+
+    /** @brief Maximum group size for optional UPPER recombination between native ticks.
+     *  @details Zero disables recombination; enabled groups require at least two
+     *  checkpoints. LOWER and unsupported current-input charts remain unchanged.
+     */
+    SizeType recombination_group_size() const { return _recombination_group_size; }
+    Void set_recombination_group_size(SizeType value) {
+        if (value == 1u)
+            throw std::invalid_argument("Recombination group size must be zero or at least two");
+        _recombination_group_size = value;
+    }
+    /** @brief Numerical radius limit for recombination, independent of LOWER stopping. */
+    const EnclosureRecombinationContext& recombination_context() const { return _recombination_context; }
+    Void set_recombination_context(const EnclosureRecombinationContext& value) { _recombination_context = value; }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const RealType value) { _maximum_enclosure_radius = value; }

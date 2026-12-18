@@ -53,12 +53,14 @@ namespace Ariadne {
  *  results require an actual nonempty reached subset of that joint set.
  *  The evolver does not establish this premise by sampling or recentering.
  *  Every newly allocated input is still independent and full.
- *  UPPER may subdivide the enclosure while LOWER applies the discrete
- *  map directly, as with ordinary difference equations. LOWER may stop
- *  an oversized branch when its explicit premature-termination option
- *  is enabled, but never publishes independently split children. The
- *  numerical enclosure representation and preserved parameter constraints
- *  are the same; no continuous-time integration is involved.
+ *  Initial admission can optionally partition the original source under
+ *  either semantics. During propagation no numerical subdivision occurs.
+ *  Optional UPPER recombination between ticks is available for charts
+ *  without current-input-dependent auxiliaries; the original input history
+ *  remains in source checkpoints, not as physical input values in a merged
+ *  parameterisation. LOWER may stop an oversized branch under its explicit
+ *  premature-termination option and never recombines. No continuous-time
+ *  integration is involved.
  *
  *  This class is separate from the equation-only DiscreteTimeEvolver<ValidatedTag>
  *  to preserve that class's existing strongly typed SystemType contract.

@@ -2168,3 +2168,35 @@ The current reference numerical recombiner preserves state, absolute and
 dwell clocks and bound constant parameters; current-input-dependent
 auxiliaries (STATE_INPUTS) need a separate joint-image preservation
 contract before ordinary multi-source recombination may use them.
+
+## Optional ordinary validated discrete recombination
+
+Ordinary equations and inclusions share the discrete history runner.
+The new opt-in group-size setting (zero by default, otherwise at least
+two) enables tick-frontier execution under UPPER only. After one
+actual propagation step, compatible pending checkpoints at the same
+native tick are grouped in bounded consecutive collections. Do not
+merge initial admission or horizon checkpoints. No runtime subdivision
+is reintroduced. Default and LOWER execution retain their independent
+linear traversal order. The recombination radius context is separate
+from the LOWER stopping radius.
+
+The ordinary scheduler uses the existing reference numerical recombiner
+and common canonical replacement publisher. Chart compatibility and
+complete output provenance checks are shared with the hybrid scheduler.
+Accept only effective reductions, with no discarded source, a satisfied
+radius request and complete original-source provenance. Rejected groups
+continue unchanged. Old reach contributions are retained at their native
+ticks, and original producer IDs are not rewritten. Current-input
+dependent auxiliary charts and unbound generic physical parameters are
+ineligible. Inclusions without current-input auxiliaries introduce the
+next independent whole input box as before; historical input choices
+remain in their original checkpoints rather than being interpreted as
+physical input axes of the replacement chart. This is a covering outer
+operation, not a witness or cross-time compatibility certificate.
+
+The configuration is exposed in C++ and Python. Regressions cover
+positive same-tick replacement, radius rejection, unchanged LOWER and
+zero/one-step horizons, independent input images and conservative
+abstention for unsupported auxiliary charts. Continuous ordinary
+recombination and the joint-current-input image contract remain open.

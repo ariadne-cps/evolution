@@ -37,6 +37,24 @@
 
 namespace Ariadne {
 
+namespace EvolutionDetail {
+
+/** @brief Check the chart metadata required by the reference recombiner. */
+bool compatible_recombination_charts(const Enclosure&, const Enclosure&);
+
+/** @brief Check whether an ordinary continuation can use the current outer recombiner.
+ *  @details Current-input-dependent auxiliary maps and unbound generic physical
+ *  parameters are not supported by its joint-image contract.
+ */
+bool ordinary_recombination_eligible(const LabelledEnclosure&);
+
+/** @brief Check exact input-index provenance for a complete replacement collection.
+ *  @details This checks bookkeeping, not the numerical outer-coverage proof.
+ */
+bool has_complete_recombination_provenance(const EnclosureRecombinationResult&, std::size_t source_count);
+
+} // namespace EvolutionDetail
+
 /** @brief Shared owning handle to an immutable recombination strategy. */
 class EnclosureRecombiner : public Handle<const EnclosureRecombinerInterface> {
   public:

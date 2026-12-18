@@ -245,6 +245,62 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         check_projection(lower_partitioned, Semantics::LOWER, {{0.0, 1.0}, {1.0, 2.0}}, {{0.0, 1.0}, {1.0, 2.0}});
     }
 
+    Void test_upper_recombination_between_ticks() {
+        const RealVariable x("x");
+        const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
+        DiscreteTimeEvolver<ValidatedTag> evolver(map);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        auto& config = evolver.configuration();
+        config.set_initial_subdivision_depth(1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(config.recombination_group_size(), 0u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(config.set_recombination_group_size(1u));
+        const auto separate = evolver.orbit(initial, Integer(2), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(separate.final().size(), 2u);
+        config.set_recombination_group_size(2u);
+        const auto merged = evolver.orbit(initial, Integer(2), Semantics::UPPER);
+        const auto view = merged.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
+        std::size_t retired = 0u, replacement_edges = 0u;
+        view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
+            if (entry.status == GenealogyCheckpointStatus::RETIRED) {
+                ++retired;
+                const auto tick = view->observation(entry.id).clock.get<Integer>();
+                ARIADNE_TESTING_REQUIRE(tick != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(*tick, Integer(1));
+            }
+        });
+        view->visit_edges([&](const GenealogyEdge& edge) {
+            if (edge.operation == GenealogyOperation::RECOMBINATION) {
+                ++replacement_edges;
+                const auto tick = view->observation(edge.target).clock.get<Integer>();
+                ARIADNE_TESTING_REQUIRE(tick != nullptr);
+                ARIADNE_TESTING_EXPECT_EQUAL(*tick, Integer(1));
+            }
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(retired, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(replacement_edges, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(merged.reach().size(), 3u);
+        ARIADNE_TESTING_REQUIRE(merged.final().size() == 1u);
+        const auto bounds = merged.final()[0u].euclidean_set().bounding_box()[0u];
+        ARIADNE_TESTING_PROVE(bounds.lower_bound().raw().get_d() <= 1.0);
+        ARIADNE_TESTING_PROVE(bounds.upper_bound().raw().get_d() >= 3.0);
+
+        // No numerical step is invented at initial admission or at the horizon.
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(initial, Integer(0), Semantics::UPPER).final().size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(initial, Integer(1), Semantics::UPPER).final().size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(evolver.orbit(initial, Integer(2), Semantics::LOWER).final().size(), 2u);
+        config.set_recombination_context(EnclosureRecombinationContext(0.125_x));
+        const auto rejected = evolver.orbit(initial, Integer(2), Semantics::UPPER);
+        ARIADNE_TESTING_EXPECT_EQUAL(rejected.final().size(), 2u);
+        const auto rejected_view = rejected.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(rejected_view.has_value());
+        rejected_view->validate_structure();
+        rejected_view->visit_edges([&](const GenealogyEdge& edge) {
+            ARIADNE_TESTING_PROVE(edge.operation != GenealogyOperation::RECOMBINATION);
+        });
+    }
+
     Void test_stopping_policies() {
         RealVariable x("x"), other("other");
         DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
@@ -500,6 +556,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_genealogical_execution);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_upper_recombination_between_ticks);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_stopping_policies);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_witness_and_upper_unsplit);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_constrained_source_matches_continuous_admission);

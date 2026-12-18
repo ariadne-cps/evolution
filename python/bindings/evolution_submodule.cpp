@@ -291,6 +291,10 @@ Void export_discrete_time_evolver_configuration(pybind11::module& module) {
     pybind11::class_<ConfigurationType> configuration_class(module, "DiscreteTimeValidatedEvolverConfiguration");
     configuration_class.def("initial_subdivision_depth", &ConfigurationType::initial_subdivision_depth);
     configuration_class.def("set_initial_subdivision_depth", &ConfigurationType::set_initial_subdivision_depth);
+    configuration_class.def("recombination_group_size", &ConfigurationType::recombination_group_size);
+    configuration_class.def("set_recombination_group_size", &ConfigurationType::set_recombination_group_size);
+    configuration_class.def("recombination_context", &ConfigurationType::recombination_context, pybind11::return_value_policy::copy);
+    configuration_class.def("set_recombination_context", &ConfigurationType::set_recombination_context);
     configuration_class.def("set_maximum_enclosure_radius", &ConfigurationType::set_maximum_enclosure_radius);
     configuration_class.def("set_enable_premature_termination", &ConfigurationType::set_enable_premature_termination);
     configuration_class.def("__repr__", &__cstr__<ConfigurationType>);

@@ -96,7 +96,8 @@ DiscreteEvolutionRun DiscreteTimeEvolver<ValidatedTag>::evolution_history(
     const auto prepared = _prepare_initial(initial, semantics);
     return run_discrete_evolution_history(prepared, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
         return _local_step(work, termination, semantics);
-    }, configuration().initial_subdivision_depth());
+    }, configuration().initial_subdivision_depth(), configuration().recombination_group_size(),
+       configuration().recombination_context(), termination);
 }
 
 DiscreteEvolutionStepResult DiscreteTimeEvolver<ValidatedTag>::_local_step(
@@ -177,6 +178,7 @@ OutputStream&
     DiscreteTimeEvolverConfiguration<ValidatedTag>::_write(OutputStream& os) const {
     os << "DiscreteTimeEvolverConfiguration<ValidatedTag>"
        << ",\n  initial_subdivision_depth=" << initial_subdivision_depth()
+       << ",\n  recombination_group_size=" << recombination_group_size()
        << ",\n  maximum_enclosure_radius=" << maximum_enclosure_radius()
        << ",\n  enable_premature_termination=" << enable_premature_termination()
        << "\n)\n";

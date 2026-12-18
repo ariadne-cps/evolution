@@ -159,6 +159,7 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
         ARIADNE_TESTING_EXPECT_EQUAL(native->forest.roots.size(), 2u);
         const auto view = retained.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
         ARIADNE_TESTING_REQUIRE(!view->roots().empty());
         const auto observed_root = view->roots().front();
         const auto observation = view->observation(observed_root);

@@ -2116,3 +2116,26 @@ A new move-only mixed-placement regression exercises interleaved children
 and same-node continuation, policy metadata, exact origin ordinals, retained
 edge evidence, pointer identity, and installation before producer commit.
 Existing numerical and scheduler regressions retain their expectations.
+
+## Common canonical genealogy invariant audit
+
+Add an explicit read-only audit to the shared history and the uniform
+genealogy view. It checks canonical successor identities in both directions
+against native origins, including retired destinations. It checks seed
+provenance, local pending counts and completion, valid retirement records,
+and representation of retired checkpoints by replacement provenance.
+Recombination can reference multiple sources, and the same source may
+contribute to several replacement outputs. A topological check of the
+actual checkpoint graph detects cycles even across replacement edges.
+The audit works on quiescent partial or completed canonical histories;
+opaque custom results cannot be certified by this audit. It uses temporary
+structural storage, not numerical copies or a persistent reverse index.
+It is an explicit diagnostic, not part of the numerical scheduling hot path.
+
+Structural validity is not a certificate of coverage, nonemptiness,
+continuation to the requested horizon, or witness compatibility. The
+next consolidation steps remain ordinary recombination, simplification
+of metadata and policies, comprehensive validation, and then quantified
+STL. Tests exercise valid pending and completed histories, continuation,
+branching and replacement, and deliberately corrupted provenance,
+accounting, retirement and cycles. CI validation remains required.

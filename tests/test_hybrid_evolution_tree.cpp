@@ -481,6 +481,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(retained->history->root().has_value());
         const auto view = actual.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
         ARIADNE_TESTING_REQUIRE(!view->roots().empty());
         const auto observed_root = view->roots().front();
         const auto observation = view->observation(observed_root);
@@ -676,6 +677,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 ARIADNE_TESTING_EXPECT_EQUAL(tree.size(), 7u);
                 const auto view = orbit.history().genealogy();
                 ARIADNE_TESTING_REQUIRE(view.has_value() && view->roots().size() == 1u);
+                view->validate_structure();
                 std::size_t admission_edges = 0u;
                 view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
                     for (const auto& edge: view->successors(entry.id)) {
@@ -969,6 +971,9 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             AuditedFrontierBackendFactory(LocationFrontierAdmissionPolicy{}, grouping, {}, audit));
         // Recombination is an outer operation and is unavailable for LOWER.
         const auto orbit = evolver.orbit(initial, HybridTime(0.5_x, 2), Semantics::UPPER);
+        const auto genealogy = orbit.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(genealogy.has_value());
+        genealogy->validate_structure();
         ARIADNE_TESTING_PROVE(audit->transition_successors >= 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->selected_groups, 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(audit->numerical_calls, 1u);

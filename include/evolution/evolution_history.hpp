@@ -35,6 +35,7 @@
 #include <optional>
 #include <stdexcept>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -106,6 +107,147 @@ struct EvolutionForest {
     };
     std::vector<TreeRun> roots;
 };
+
+/** @brief Check canonical checkpoint provenance and local accounting.
+ *  @details Explicit, read-only audit of a quiescent history, including pending
+ *  work. Throws logic_error on an invariant violation. No numerical payloads
+ *  are copied; auxiliary graph storage is temporary. Structural consistency
+ *  does not certify physical coverage, existence, or witness compatibility.
+ */
+template<class W, class R, class M>
+void validate_evolution_history(const EvolutionHistory<W, R, M>& history) {
+    using Entry = EvolutionEntry<W, R>;
+    const auto root = history.root();
+    if (!root)
+        return;
+
+    const auto require = [](bool condition, const char* message) {
+        if (!condition)
+            throw std::logic_error(message);
+    };
+    const auto successor_id = [](const auto& successor) -> EvolutionCheckpointId {
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(successor)>, EvolutionCheckpointId>)
+            return successor;
+        else
+            return successor.checkpoint;
+    };
+    const auto entry_at = [&](EvolutionCheckpointId id) -> const Entry& {
+        require(history.contains(id.trajectory), "Genealogy refers to a foreign trajectory");
+        const auto& entries = history.object(id.trajectory).entries;
+        require(id.entry < entries.size(), "Genealogy refers to an unknown checkpoint");
+        return entries.at(id.entry);
+    };
+
+    std::vector<DerivationTreeNodeId> nodes{*root};
+    std::unordered_map<const Entry*, std::size_t> index;
+    for (std::size_t i = 0u; i != nodes.size(); ++i) {
+        const auto node = nodes[i];
+        const auto children = history.children(node);
+        nodes.insert(nodes.end(), children.begin(), children.end());
+        const auto& entries = history.object(node).entries;
+        require(!entries.empty(), "Genealogy trajectory has no seed");
+        for (const auto& entry: entries)
+            index.emplace(&entry, index.size());
+    }
+
+    std::vector<std::vector<std::size_t>> outgoing(index.size());
+    std::vector<std::size_t> indegree(index.size(), 0u);
+    std::vector<bool> retired(index.size(), false), replaced(index.size(), false);
+    const auto add_edge = [&](const Entry& source, const Entry& target) {
+        const auto from = index.at(&source);
+        const auto to = index.at(&target);
+        outgoing[from].push_back(to);
+        ++indegree[to];
+    };
+
+    // Retirement is a property of the original pending checkpoint, not a
+    // replacement of the producer's recorded successor identity.
+    for (const auto node: nodes) {
+        const auto& trajectory = history.object(node);
+        for (const auto ordinal: trajectory.retired_entries) {
+            require(ordinal < trajectory.entries.size(), "Unknown retired checkpoint");
+            const auto& entry = trajectory.entries.at(ordinal);
+            const auto id = index.at(&entry);
+            require(!retired[id] && !entry.result, "Duplicate or committed retired checkpoint");
+            retired[id] = true;
+        }
+    }
+
+    for (const auto node: nodes) {
+        const auto& trajectory = history.object(node);
+        const auto& metadata = history.metadata(node);
+        const auto parent = history.parent(node);
+        const auto& seed = trajectory.entries.front();
+        require(!seed.origin, "Genealogy seed has a same-trajectory origin");
+        require(!metadata.origin || metadata.recombined_checkpoints.empty(), "Conflicting seed provenance");
+        if (!parent) {
+            require(!metadata.origin && metadata.recombined_checkpoints.empty(), "Physical root has a predecessor");
+        } else {
+            require(metadata.origin.has_value() || !metadata.recombined_checkpoints.empty(), "Child seed has no provenance");
+        }
+        const auto check_origin = [&](EvolutionCheckpointId source, std::size_t ordinal, EvolutionCheckpointId target) {
+            const auto& entry = entry_at(source);
+            require(entry.result.has_value(), "Genealogy origin has no committed producer");
+            require(ordinal < entry.result->successors.size(), "Genealogy origin has an invalid successor ordinal");
+            require(successor_id(entry.result->successors.at(ordinal)) == target, "Genealogy origin does not match canonical successor");
+            add_edge(entry, entry_at(target));
+        };
+        if (parent && metadata.origin)
+            check_origin({*parent, metadata.origin->entry}, metadata.origin->successor, {node, 0u});
+        for (const auto& source_id: metadata.recombined_checkpoints) {
+            const auto& source = entry_at(source_id);
+            const auto source_index = index.at(&source);
+            require(retired[source_index], "Recombination source is not retired");
+            // A source may legitimately contribute to several replacement
+            // outputs. Do not require a one-to-one recombination relation.
+            replaced[source_index] = true;
+            add_edge(source, seed);
+        }
+
+        std::size_t pending = 0u;
+        for (std::size_t i = 0u; i != trajectory.entries.size(); ++i) {
+            const auto& entry = trajectory.entries[i];
+            if (i != 0u) {
+                require(entry.origin.has_value() && entry.origin->entry < i, "Invalid same-trajectory origin");
+                check_origin({node, entry.origin->entry}, entry.origin->successor, {node, i});
+            }
+            if (!entry.result) {
+                if (!retired[index.at(&entry)])
+                    ++pending;
+                continue;
+            }
+            for (std::size_t ordinal = 0u; ordinal != entry.result->successors.size(); ++ordinal) {
+                const auto target = successor_id(entry.result->successors.at(ordinal));
+                const auto& destination = entry_at(target);
+                if (target.trajectory == node) {
+                    require(target.entry > i && destination.origin.has_value(), "Invalid continuation successor");
+                    require(destination.origin->entry == i && destination.origin->successor == ordinal, "Continuation successor origin mismatch");
+                } else {
+                    const auto& child = history.metadata(target.trajectory);
+                    require(target.entry == 0u && history.parent(target.trajectory) == std::optional<DerivationTreeNodeId>(node),
+                            "Branch successor is not a direct child seed");
+                    require(child.origin.has_value() && child.recombined_checkpoints.empty(), "Branch successor has invalid provenance");
+                    require(child.origin->entry == i && child.origin->successor == ordinal, "Branch successor origin mismatch");
+                }
+            }
+        }
+        require(metadata.pending_entries == pending, "Genealogy pending count mismatch");
+        require(metadata.complete == (pending == 0u), "Genealogy local completion mismatch");
+    }
+
+    require(retired == replaced, "Retired checkpoint has no recorded replacement");
+    // Tree placement alone does not exclude cycles through cross-node
+    // recombination provenance. Check the actual directed checkpoint graph.
+    std::vector<std::size_t> ready;
+    for (std::size_t i = 0u; i != indegree.size(); ++i)
+        if (indegree[i] == 0u)
+            ready.push_back(i);
+    for (std::size_t i = 0u; i != ready.size(); ++i)
+        for (const auto target: outgoing[ready[i]])
+            if (--indegree[target] == 0u)
+                ready.push_back(target);
+    require(ready.size() == index.size(), "Cyclic genealogy provenance");
+}
 
 namespace EvolutionDetail {
 

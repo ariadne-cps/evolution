@@ -173,6 +173,16 @@ class EvolutionGenealogyView {
         return result;
     }
 
+    /** @brief Audit the native canonical histories without projecting their Orbit.
+     *  @details Throws logic_error on inconsistent structure or an opaque
+     *  result without canonical successor identities. This does not certify
+     *  physical trajectory coverage or existence.
+     */
+    void validate_structure() const {
+        for (const auto& tree: _trees)
+            tree.validate(tree.address);
+    }
+
     /** @brief Adapt a supported immutable native run without projecting its Orbit.
      *  @details Supports a single value-owned tree, shared const tree or forest
      *  of the common EvolutionHistory. Unsupported run types return nullopt.
@@ -220,6 +230,7 @@ class EvolutionGenealogyView {
         std::optional<GenealogyLocalResult> (*local_result)(const void*, EvolutionCheckpointId,
                                                             const std::shared_ptr<const void>&, TimeDomainType);
         void (*visit)(const void*, std::size_t, const Visitor&);
+        void (*validate)(const void*);
     };
 
     std::shared_ptr<const void> _owner;
@@ -347,6 +358,18 @@ class EvolutionGenealogyView {
                         visitor(describe(native, {index, {node, i}}));
                     const auto children = native.children(node);
                     pending.insert(pending.end(), children.rbegin(), children.rend());
+                }
+            },
+            [](const void* address) {
+                if constexpr (requires(const R& result) {
+                    static_cast<EvolutionCheckpointId>(result.successors.at(std::size_t{}));
+                } || requires(const R& result) {
+                    static_cast<EvolutionCheckpointId>(result.successors.at(std::size_t{}).checkpoint);
+                }) {
+                    validate_evolution_history(*static_cast<const Tree*>(address));
+                } else {
+                    (void)address;
+                    throw std::logic_error("Cannot validate opaque genealogy successor identities");
                 }
             }
         });

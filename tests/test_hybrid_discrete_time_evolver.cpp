@@ -87,6 +87,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(run != nullptr);
         const auto view = orbit.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
         view->visit_checkpoints([&](const GenealogyCheckpoint& entry) {
             const auto& current = run->history.object(entry.id.native.trajectory).entries.at(entry.id.native.entry);
             ARIADNE_TESTING_REQUIRE(current.result.has_value());

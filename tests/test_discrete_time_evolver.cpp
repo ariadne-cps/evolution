@@ -126,6 +126,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(handle.get<int>() == nullptr);
         const auto view = handle.genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
         ARIADNE_TESTING_REQUIRE(!view->roots().empty());
         const auto observed_root = view->roots().front();
         const auto observation = view->observation(observed_root);

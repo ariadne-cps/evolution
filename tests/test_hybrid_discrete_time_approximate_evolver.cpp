@@ -164,6 +164,7 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         ARIADNE_TESTING_PROVE(retained.history().get<int>() == nullptr);
         const auto view = retained.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
         ARIADNE_TESTING_REQUIRE(!view->roots().empty());
         const auto observed_root = view->roots().front();
         const auto observation = view->observation(observed_root);

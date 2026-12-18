@@ -155,6 +155,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(native->history.children(native->history.root().value()).empty());
         const auto view = retained.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
         const auto roots = view->roots();
         ARIADNE_TESTING_REQUIRE(roots.size() == 1u);
         ARIADNE_TESTING_REQUIRE(!view->roots().empty());

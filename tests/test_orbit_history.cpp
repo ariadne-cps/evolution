@@ -287,6 +287,83 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(history.object(root).entries.at(1u).result.has_value());
     }
 
+    void test_canonical_invariants() {
+        struct Committed {
+            std::vector<EvolutionCheckpointId> successors;
+        };
+        struct Transient {
+            std::vector<int> successors;
+            Committed commit(const std::vector<EvolutionCheckpointId>& ids) && { return {ids}; }
+        };
+        struct Run {
+            Semantics semantics = Semantics::UPPER;
+            EvolutionHistory<int, Committed> history;
+            TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }
+        };
+        Run run;
+        auto& history = run.history;
+        EvolutionTrajectory<int, Committed> initial;
+        initial.entries.push_back({0, std::nullopt, std::nullopt});
+        EvolutionTrajectoryMetadata metadata;
+        metadata.pending_entries = 1u;
+        const auto root = history.create_root(std::move(initial), metadata);
+        const EvolutionCheckpointId root_id{root, 0u};
+        std::vector<EvolutionCheckpointId> order;
+        validate_evolution_history(history);
+        const auto next = publish_evolution_step(history, order, root_id, Transient{{1}}, false);
+        const auto children = publish_evolution_step(history, order, next.front(), Transient{{2, 3}}, true);
+        validate_evolution_history(history);
+
+        auto& continuation = history.object(root).entries.at(1u);
+        continuation.origin->successor = 1u;
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        continuation.origin->successor = 0u;
+        auto& result = *history.object(root).entries.front().result;
+        result.successors.front().entry = 99u;
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        result.successors.front() = next.front();
+        history.metadata(root).pending_entries = 1u;
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        history.metadata(root).pending_entries = 0u;
+
+        // Both children retire without being committed. A replacement must
+        // explicitly retain both sources while the original edges stay intact.
+        for (const auto id: children) {
+            history.object(id.trajectory).retired_entries.push_back(0u);
+            history.metadata(id.trajectory).pending_entries = 0u;
+            history.metadata(id.trajectory).complete = true;
+        }
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        EvolutionTrajectory<int, Committed> replacement;
+        replacement.entries.push_back({4, std::nullopt, std::nullopt});
+        EvolutionTrajectoryMetadata replacement_metadata;
+        replacement_metadata.pending_entries = 1u;
+        replacement_metadata.recombined_checkpoints = children;
+        const auto merged = history.add_child(root, std::move(replacement), std::move(replacement_metadata));
+        validate_evolution_history(history);
+        history.metadata(merged).recombined_checkpoints.push_back(root_id);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        history.metadata(merged).recombined_checkpoints.pop_back();
+        history.object(children.front().trajectory).retired_entries.push_back(0u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        history.object(children.front().trajectory).retired_entries.pop_back();
+        // A retired replacement referring to itself has valid IDs but a cycle.
+        history.object(merged).retired_entries.push_back(0u);
+        history.metadata(merged).pending_entries = 0u;
+        history.metadata(merged).complete = true;
+        history.metadata(merged).recombined_checkpoints.push_back({merged, 0u});
+        ARIADNE_TESTING_EXPECT_EXCEPTION(validate_evolution_history(history));
+        history.metadata(merged).recombined_checkpoints.pop_back();
+        history.object(merged).retired_entries.clear();
+        history.metadata(merged).pending_entries = 1u;
+        history.metadata(merged).complete = false;
+        publish_evolution_step(history, order, {merged, 0u}, Transient{}, false);
+        validate_evolution_history(history);
+        const auto view = OrbitHistoryHandle::take(std::move(run)).genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        view->validate_structure();
+    }
+
     void test_branching_and_replacement() {
         TreeRun run;
         auto initial = seed(0);
@@ -444,6 +521,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_transient_successors_transfer_unique_payloads);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_publication_requires_pending_nonretired_source);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_mixed_canonical_publication_preserves_metadata_and_order);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_canonical_invariants);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_branching_and_replacement);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_independent_roots_and_shared_lifetime);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_native_observation_lifetime);

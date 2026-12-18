@@ -2071,3 +2071,24 @@ admission edges while preserving the original numerical assertions.
 All eight production genealogy families now distinguish transient numerical
 work from committed successor references. The hybrid scheduler retains its
 specialized publication logic because of admission and recombination.
+
+## Retire the legacy value-owned publication path
+
+All eight production families now use canonical successor ownership, and
+all five CI workflows passed the validated continuous hybrid migration.
+Remove the equal-transient-and-retained-type branch from the common
+publish_evolution_step implementation. Require distinct result types and an
+rvalue commit(ids) returning the exact retained type at compile time. Move
+all generated work into canonical destination entries before committing the
+producer and recording publication order. Reject already committed, retired,
+and unregistered or completed sources before modifying the tree, preventing
+pending-count underflow and accidental re-execution after recombination.
+The failure contract is unchanged: a failure after mutation invalidates the
+run, not a transactional rollback. The generic read-only history adapter can
+still represent opaque synthetic result types; it is not a publication API.
+The move-only regression now explicitly checks the publication contract and
+that duplicate publication cannot modify the tree or order. A separate
+regression checks unregistered and retired source rejection and permits an
+independent pending entry to complete normally. The validated continuous
+hybrid scheduler still has its specialized publication path; sharing that
+logic safely with the common publisher is the next consolidation step.

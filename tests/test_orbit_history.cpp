@@ -42,6 +42,23 @@ namespace {
 using History = EvolutionHistory<int, int>;
 using Trajectory = EvolutionTrajectory<int, int>;
 
+// The publication contract must reject the old same-type result even if
+// it is copyable and otherwise has a valid commit member.
+template<class W, class R, class S>
+concept CanPublishEvolutionStep = requires(EvolutionHistory<W, R>& history,
+                                           std::vector<EvolutionCheckpointId>& order,
+                                           EvolutionCheckpointId id, S&& result) {
+    publish_evolution_step(history, order, id, std::move(result), false);
+};
+
+struct LegacyResult {
+    std::vector<int> successors;
+    LegacyResult commit(const std::vector<EvolutionCheckpointId>&) && {
+        return std::move(*this);
+    }
+};
+static_assert(!CanPublishEvolutionStep<int, LegacyResult, LegacyResult>);
+
 struct TreeRun {
     Semantics semantics = Semantics::UPPER;
     History history;
@@ -92,6 +109,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
                 return {ids};
             }
         };
+        static_assert(CanPublishEvolutionStep<Work, Committed, Transient>);
         EvolutionHistory<Work, Committed> history;
         EvolutionTrajectory<Work, Committed> initial;
         initial.entries.push_back({std::make_unique<int>(0), std::nullopt, std::nullopt});
@@ -110,6 +128,9 @@ class TestOrbitHistory : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(history.object(root).entries.front().result->successors == next);
         ARIADNE_TESTING_PROVE(history.object(root).entries.at(1u).work.get() == expected);
         ARIADNE_TESTING_EXPECT_EXCEPTION(publish_evolution_step(history, order, root_id, Transient{}, false));
+        ARIADNE_TESTING_EXPECT_EQUAL(order.size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(history.object(root).entries.size(), 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 1u);
 
         Transient branch;
         branch.successors.push_back(std::make_unique<int>(2));
@@ -131,6 +152,51 @@ class TestOrbitHistory : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(history.metadata(id.trajectory).complete);
         }
         ARIADNE_TESTING_PROVE(order == std::vector<EvolutionCheckpointId>({root_id, next.front(), children[0u], children[1u]}));
+    }
+
+    void test_publication_requires_pending_nonretired_source() {
+        struct Committed {
+            std::vector<EvolutionCheckpointId> successors;
+        };
+        struct Transient {
+            std::vector<int> successors;
+            Committed commit(const std::vector<EvolutionCheckpointId>& ids) && { return {ids}; }
+        };
+        EvolutionHistory<int, Committed> history;
+        EvolutionTrajectory<int, Committed> initial;
+        initial.entries.push_back({0, std::nullopt, std::nullopt});
+        EvolutionTrajectoryMetadata metadata;
+        const auto root = history.create_root(std::move(initial), metadata);
+        const EvolutionCheckpointId root_id{root, 0u};
+        std::vector<EvolutionCheckpointId> order;
+        // An unregistered checkpoint cannot underflow the pending count.
+        ARIADNE_TESTING_EXPECT_EXCEPTION(
+            publish_evolution_step(history, order, root_id, Transient{{1}}, false));
+        ARIADNE_TESTING_PROVE(order.empty());
+        ARIADNE_TESTING_EXPECT_EQUAL(history.object(root).entries.size(), 1u);
+        ARIADNE_TESTING_PROVE(!history.object(root).entries.front().result);
+        ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 0u);
+
+        // A retired checkpoint cannot be re-executed even when another
+        // checkpoint of the same trajectory is still pending.
+        history.object(root).retired_entries.push_back(0u);
+        history.object(root).entries.push_back({2, std::nullopt, std::nullopt});
+        history.metadata(root).pending_entries = 1u;
+        ARIADNE_TESTING_EXPECT_EXCEPTION(
+            publish_evolution_step(history, order, root_id, Transient{{3}}, true));
+        ARIADNE_TESTING_PROVE(order.empty());
+        ARIADNE_TESTING_PROVE(history.children(root).empty());
+        ARIADNE_TESTING_EXPECT_EQUAL(history.object(root).entries.size(), 2u);
+        ARIADNE_TESTING_PROVE(!history.object(root).entries.front().result);
+        ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 1u);
+
+        const EvolutionCheckpointId pending{root, 1u};
+        ARIADNE_TESTING_PROVE(publish_evolution_step(history, order, pending, Transient{}, false).empty());
+        ARIADNE_TESTING_PROVE(history.metadata(root).complete);
+        ARIADNE_TESTING_EXPECT_EQUAL(history.metadata(root).pending_entries, 0u);
+        ARIADNE_TESTING_PROVE(order == std::vector<EvolutionCheckpointId>{pending});
+        ARIADNE_TESTING_PROVE(!history.object(root).entries.front().result);
+        ARIADNE_TESTING_PROVE(history.object(root).entries.at(1u).result.has_value());
     }
 
     void test_branching_and_replacement() {
@@ -288,6 +354,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_orbit_history");
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_transient_successors_transfer_unique_payloads);
+    ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_publication_requires_pending_nonretired_source);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_branching_and_replacement);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_independent_roots_and_shared_lifetime);
     ARIADNE_TESTING_ADD_TEST(TestOrbitHistory, test_native_observation_lifetime);

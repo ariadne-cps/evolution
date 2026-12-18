@@ -30,6 +30,7 @@
 #define ARIADNE_EVOLUTION_HISTORY_HPP
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
@@ -110,34 +111,39 @@ struct EvolutionForest {
  *  @details The caller serializes access and decides whether successors derive
  *  distinct trajectories. No scheduling or numerical coverage claim is made here.
  *  Returned identities follow the result's successor order.
- *  A distinct transient result S transfers its work to the new entries;
- *  its rvalue commit(ids) creates the retained R with ordered successor
- *  identities instead of a second copy of the numerical checkpoints.
- *  Equal S and R retain the legacy value-owned result during migration.
- *  On failure the caller must discard the unsuccessful run.
+ *  The transient result S must differ from R and provide an rvalue
+ *  commit(ids) returning R. Successor work is moved into the new entries;
+ *  only then is the retained result installed and publication recorded.
+ *  The source must be pending, not committed or retired.
+ *  On failure the caller must discard the unsuccessful run; the publisher
+ *  does not roll back entries already installed by a failing computation.
  */
 template<class W, class R, class M, class S>
+    requires (!std::is_same_v<R, S>) &&
+             requires(S&& result, const std::vector<EvolutionCheckpointId>& ids) {
+                 { std::move(result).commit(ids) } -> std::same_as<R>;
+             }
 std::vector<EvolutionCheckpointId> publish_evolution_step(
     EvolutionHistory<W, R, M>& history, std::vector<EvolutionCheckpointId>& publication_order,
     EvolutionCheckpointId id, S result, bool branches) {
-    auto& entry = history.object(id.trajectory).entries.at(id.entry);
-    if (entry.result)
-        throw std::logic_error("Cannot publish an evolution checkpoint twice");
-    const auto count = result.successors.size();
-    if constexpr (std::is_same_v<R, S>) {
-        entry.result = std::move(result);
-        publication_order.push_back(id);
+    {
+        const auto& trajectory = history.object(id.trajectory);
+        const auto& entry = trajectory.entries.at(id.entry);
+        const auto& metadata = history.metadata(id.trajectory);
+        if (entry.result)
+            throw std::logic_error("Cannot publish an evolution checkpoint twice");
+        if (std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(),
+                      id.entry) != trajectory.retired_entries.end())
+            throw std::logic_error("Cannot publish a retired evolution checkpoint");
+        if (metadata.complete || metadata.pending_entries == 0u)
+            throw std::logic_error("Cannot publish an evolution checkpoint without pending work");
     }
+    const auto count = result.successors.size();
     std::vector<EvolutionCheckpointId> next;
     next.reserve(count);
     for (std::size_t ordinal = 0u; ordinal != count; ++ordinal) {
-        // Appending entries may invalidate the reference to the original entry.
-        W successor = [&]() -> W {
-            if constexpr (std::is_same_v<R, S>)
-                return history.object(id.trajectory).entries.at(id.entry).result->successors.at(ordinal);
-            else
-                return std::move(result.successors.at(ordinal));
-        }();
+        // No reference to the producer survives appending an entry.
+        W successor = std::move(result.successors.at(ordinal));
         const EvolutionEntryOrigin origin{id.entry, ordinal};
         if (branches) {
             EvolutionTrajectory<W, R> child;
@@ -155,10 +161,8 @@ std::vector<EvolutionCheckpointId> publish_evolution_step(
             next.push_back({id.trajectory, index});
         }
     }
-    if constexpr (!std::is_same_v<R, S>) {
-        history.object(id.trajectory).entries.at(id.entry).result.emplace(std::move(result).commit(next));
-        publication_order.push_back(id);
-    }
+    history.object(id.trajectory).entries.at(id.entry).result.emplace(std::move(result).commit(next));
+    publication_order.push_back(id);
     auto& metadata = history.metadata(id.trajectory);
     --metadata.pending_entries;
     metadata.complete = metadata.pending_entries == 0u;

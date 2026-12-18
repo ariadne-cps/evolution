@@ -163,6 +163,44 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         ARIADNE_TESTING_EXPECT_EQUAL(candidate.terminal.entry, 3u);
     }
 
+    Void test_common_input_history_witness() {
+        const RealVariable x("x"), u("u"), a("a");
+        const DifferenceAlgebraicInclusion inclusion(
+            List<PrimedRealAssignment>{next(x) = x + u},
+            List<RealAssignment>{let(a) = x + u},
+            RealVariablesBox({-1 <= u <= 1}));
+        DiscreteTimeInclusionEvolver evolver(inclusion);
+        const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
+        const auto run = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
+        const auto evidence = discrete_horizon_evidence(run, Integer(2));
+        ARIADNE_TESTING_REQUIRE(evidence.lower_candidates.size() == 1u);
+        const auto candidate = evidence.lower_candidates.front();
+        // x0=0, u0=1/2, u1=-1/4, u2=3/4.
+        const ExactBoxType parameters({{0.0_x, 0.0_x}, {0.5_x, 0.5_x},
+                                      {-0.25_x, -0.25_x}, {0.75_x, 0.75_x}});
+        const auto boxes = discrete_witness_parameter_boxes(run, Integer(2), candidate, parameters);
+        ARIADNE_TESTING_REQUIRE(boxes.has_value() && boxes->size() == 3u);
+        for (SizeType i = 0u; i != boxes->size(); ++i)
+            ARIADNE_TESTING_EXPECT_EQUAL(boxes->at(i).dimension(), 2u + i);
+        const auto state = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
+        const auto auxiliary = EffectiveScalarMultivariateFunction::coordinate(2u, 1u);
+        const auto states = discrete_witness_ranges(run, Integer(2), candidate, parameters, state);
+        const auto outputs = discrete_witness_ranges(run, Integer(2), candidate, parameters, auxiliary,
+                                                     EnclosureFunctionArguments::STATE_AUXILIARY);
+        ARIADNE_TESTING_REQUIRE(states.has_value() && outputs.has_value());
+        const double expected_state[] = {0.0, 0.5, 0.25};
+        const double expected_aux[] = {0.5, 0.25, 1.0};
+        for (SizeType i = 0u; i != 3u; ++i) {
+            ARIADNE_TESTING_EXPECT_WITHIN(states->at(i).lower_bound().raw().get_d(), expected_state[i], 1e-12);
+            ARIADNE_TESTING_EXPECT_WITHIN(states->at(i).upper_bound().raw().get_d(), expected_state[i], 1e-12);
+            ARIADNE_TESTING_EXPECT_WITHIN(outputs->at(i).lower_bound().raw().get_d(), expected_aux[i], 1e-12);
+            ARIADNE_TESTING_EXPECT_WITHIN(outputs->at(i).upper_bound().raw().get_d(), expected_aux[i], 1e-12);
+        }
+        auto invalid = parameters;
+        invalid[2u] = ExactIntervalType(2, 2);
+        ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(run, Integer(2), candidate, invalid));
+    }
+
     Void test_upper_recombination_preserves_input_image() {
         const RealVariable x("x"), u("u"), a("a");
         const DifferenceAlgebraicInclusion inclusion(
@@ -543,6 +581,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_inclusion_evolver");
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_genealogical_execution);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_discrete_inclusion_horizon_evidence);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_common_input_history_witness);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_upper_recombination_preserves_input_image);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_full_box_each_tick_and_copy);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_constrained_multidimensional_inputs_preserve_history);

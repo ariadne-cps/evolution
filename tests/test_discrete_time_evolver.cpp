@@ -316,6 +316,53 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!evidence.upper_coverage_under_source_contract);
     }
 
+    Void test_common_parameter_witness() {
+        const RealVariable x("x");
+        const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = -x});
+        DiscreteTimeEvolver<ValidatedTag> evolver(equation);
+        auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
+        initial.new_positive_state_constraint(coordinate - Real(1 / 4_q));
+        initial.new_negative_state_constraint(coordinate - Real(1 / 2_q));
+        const auto run = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
+        const auto evidence = discrete_horizon_evidence(run, Integer(2));
+        ARIADNE_TESTING_REQUIRE(evidence.lower_candidates.size() == 1u);
+        const auto candidate = evidence.lower_candidates.front();
+        const ExactBoxType witness({{0.375_x, 0.375_x}});
+        const auto boxes = discrete_witness_parameter_boxes(run, Integer(2), candidate, witness);
+        ARIADNE_TESTING_REQUIRE(boxes.has_value() && boxes->size() == 3u);
+        for (const auto& box: *boxes)
+            ARIADNE_TESTING_PROVE(same(box, witness));
+        const auto ranges = discrete_witness_ranges(run, Integer(2), candidate, witness, coordinate);
+        ARIADNE_TESTING_REQUIRE(ranges.has_value() && ranges->size() == 3u);
+        ARIADNE_TESTING_PROVE(ranges->at(0u).lower_bound().raw().get_d() > 0.0);
+        ARIADNE_TESTING_PROVE(ranges->at(1u).upper_bound().raw().get_d() < 0.0);
+        ARIADNE_TESTING_PROVE(ranges->at(2u).lower_bound().raw().get_d() > 0.0);
+        ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(
+            run, Integer(2), candidate, ExactBoxType({{0.0_x, 0.0_x}})));
+        ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(
+            run, Integer(2), candidate, ExactBoxType({{0.375_x, 0.75_x}})));
+        ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(
+            run, Integer(2), candidate, ExactBoxType({{0.375_x, 0.125_x}})));
+        ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(run, Integer(1), candidate, witness));
+        ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(run, Integer(2), candidate, ExactBoxType(0u)));
+
+        // Each tick of x'=-x permits a positive state in its outer
+        // image, but the same nonzero initial choice cannot be
+        // positive at both ticks. Never select independent witnesses.
+        const auto unconstrained = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto free_run = evolver.evolution_history(unconstrained, Integer(1), Semantics::LOWER);
+        const auto free_evidence = discrete_horizon_evidence(free_run, Integer(1));
+        ARIADNE_TESTING_REQUIRE(free_evidence.lower_candidates.size() == 1u);
+        for (const auto& point: {ExactBoxType({{-0.5_x, -0.5_x}}), ExactBoxType({{0.5_x, 0.5_x}})}) {
+            const auto trace = discrete_witness_ranges(free_run, Integer(1),
+                free_evidence.lower_candidates.front(), point, coordinate);
+            ARIADNE_TESTING_REQUIRE(trace.has_value() && trace->size() == 2u);
+            ARIADNE_TESTING_PROVE(trace->at(0u).upper_bound().raw().get_d() < 0.0 ||
+                                 trace->at(1u).upper_bound().raw().get_d() < 0.0);
+        }
+    }
+
     Void test_upper_recombination_between_ticks() {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
@@ -628,6 +675,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_genealogical_execution);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_discrete_horizon_evidence);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_common_parameter_witness);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_upper_recombination_between_ticks);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_stopping_policies);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_witness_and_upper_unsplit);

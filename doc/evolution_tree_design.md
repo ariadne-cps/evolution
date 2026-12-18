@@ -2328,3 +2328,29 @@ same-tick replacement, independent input history, zero horizon, early
 LOWER stopping, and a temporally malformed sibling with intact canonical
 provenance. Prefix queries, proof of admissible seed existence, and
 hybrid/continuous evidence remain subsequent work.
+
+## Common parameter witness queries for ordinary discrete LOWER
+
+A full-horizon LOWER candidate can now be checked against one nonempty
+finite exact parameter box in its terminal chart. Every earlier tick
+uses its prefix, including the initial state and previously introduced
+inputs. The query checks native layout preservation and appended INPUT
+coordinates, containment in both parameter and reduced domains, and
+validated inclusion of every constraint range in its allowed interval.
+No success is inferred from failure to prove emptiness. The query
+requires the existing physical source and defined-dynamics contract;
+it cannot turn an arbitrary outer reached set into an admissible source.
+
+The associated observable-range query evaluates the native correlated
+maps on those same prefixes, including tick zero. Several formula atoms
+may use the same terminal box. This supplies conservative bounds for
+a common choice, rather than independently chosen witnesses at each
+tick. It is not a general satisfiability solver: unresolved constraints,
+an unsupported layout, or a box outside the domain produce no certificate.
+Search/refinement, joint temporal-formula evaluation, and more general
+continuous and hybrid witness contracts remain separate work.
+
+Regressions cover a constrained interior seed, a sign-flipping equation
+that cannot have independently selected positive witnesses at successive
+ticks, rejected infeasible boxes, and a single inclusion input history
+with the correct current-input auxiliary at every tick.

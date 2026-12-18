@@ -30,10 +30,13 @@
 #define ARIADNE_DISCRETE_TRAJECTORY_EVIDENCE_HPP
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
 #include "evolution/discrete_evolution_history.hpp"
+#include "function/function.hpp"
+#include "function/functional.hpp"
 
 namespace Ariadne {
 
@@ -189,6 +192,126 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
     evidence.all_recorded_branches_reach_horizon = complete;
     evidence.upper_coverage_under_source_contract = complete && recognized && run.semantics == Semantics::UPPER;
     return evidence;
+}
+
+/** @brief Certify a nonempty common parameter box on one LOWER candidate.
+ *  @details The supplied box is in the terminal chart, including every
+ *  independent input coordinate introduced along the path. Each earlier
+ *  checkpoint uses its exact prefix, never an independently chosen box.
+ *  Verify the native parameter layout, domain inclusion and all constraints
+ *  using validated ranges. A singleton is allowed; an empty or unproved
+ *  feasible box is not. The result is conditional on the supplied initial
+ *  chart having its physical source meaning: its selected feasible
+ *  parameters must represent actual admissible initial states and any
+ *  already-bound inputs. An arbitrary reached outer enclosure cannot
+ *  acquire that meaning through this function. No numerical search or
+ *  nonemptiness inference from a reached state image is performed.
+ *
+ *  The returned boxes are in native tick order. Failure to certify a
+ *  requested box returns nullopt, not proof that no witness exists.
+ */
+inline std::optional<std::vector<ExactBoxType>> discrete_witness_parameter_boxes(
+    const DiscreteEvolutionRun& run, const Integer& horizon,
+    const DiscreteWitnessCandidate& candidate, const ExactBoxType& terminal_parameters) {
+    const auto evidence = discrete_horizon_evidence(run, horizon);
+    const auto found = std::find_if(evidence.lower_candidates.begin(), evidence.lower_candidates.end(),
+        [&](const DiscreteWitnessCandidate& item) {
+            return item.seed == candidate.seed && item.terminal == candidate.terminal;
+        });
+    if (found == evidence.lower_candidates.end() || terminal_parameters.is_empty() ||
+        !definitely(terminal_parameters.is_bounded()))
+        return std::nullopt;
+
+    const auto& entries = run.history.object(candidate.seed.trajectory).entries;
+    const auto& terminal = entries.at(candidate.terminal.entry).work.enclosure;
+    if (terminal_parameters.dimension() != terminal.number_of_parameters())
+        return std::nullopt;
+
+    std::vector<ExactBoxType> boxes;
+    boxes.reserve(entries.size());
+    for (std::size_t k = 0u; k != entries.size(); ++k) {
+        const auto& enclosure = entries[k].work.enclosure;
+        const auto domain = enclosure.parameter_domain();
+        const auto count = enclosure.number_of_parameters();
+        if (domain.dimension() != count || count > terminal_parameters.dimension() ||
+            enclosure.variable_kinds().size() != count)
+            return std::nullopt;
+        if (k != 0u) {
+            const auto& previous = entries[k - 1u].work.enclosure;
+            const auto previous_domain = previous.parameter_domain();
+            const auto previous_count = previous.number_of_parameters();
+            if (count < previous_count ||
+                (run.image_contract == DiscreteImageContract::PARAMETRIC_MAP && count != previous_count))
+                return std::nullopt;
+            // Native ordinary propagation preserves existing coordinates
+            // and appends only independent INPUT coordinates.
+            for (SizeType i = 0u; i != previous_count; ++i)
+                if (!same(domain[i], previous_domain[i]) ||
+                    enclosure.variable_kinds()[i] != previous.variable_kinds()[i])
+                    return std::nullopt;
+            for (SizeType i = previous_count; i != count; ++i)
+                if (enclosure.variable_kinds()[i] != EnclosureVariableKind::INPUT)
+                    return std::nullopt;
+        }
+
+        ExactBoxType prefix(count);
+        for (SizeType i = 0u; i != count; ++i)
+            prefix[i] = terminal_parameters[i];
+        if (!definitely(subset(prefix, domain)) ||
+            !definitely(subset(prefix, enclosure.reduced_domain())))
+            return std::nullopt;
+
+        // An outer contractor's failure to prove emptiness is not a
+        // witness. Require every constraint range to lie inside its
+        // admissible interval, including equalities and zero dimensions.
+        const auto bounds = enclosure.constraint_bounds();
+        for (SizeType i = 0u; i != enclosure.number_of_constraints(); ++i) {
+            const auto& constraint = enclosure.constraint(i);
+            const UpperIntervalType range = count == 0u ? constraint.function().range()
+                                                        : Ariadne::apply(constraint.function(), prefix);
+            if (definitely(range.is_empty()) ||
+                !definitely(subset(cast_exact_interval(range), bounds[i])))
+                return std::nullopt;
+        }
+        boxes.push_back(std::move(prefix));
+    }
+    return boxes;
+}
+
+/** @brief Bound a physical observable on one common feasible parameter box.
+ *  @details Uses the same certified terminal box and its native prefixes
+ *  for every tick, including tick zero. Bounds are outer enclosures of
+ *  observable values, not independently selectable witnesses. The caller
+ *  may use the same box for multiple atoms of a temporal formula.
+ *  A failed feasibility check returns nullopt. The source contract and
+ *  the numerical image contract of discrete_witness_parameter_boxes apply.
+ */
+inline std::optional<std::vector<UpperIntervalType>> discrete_witness_ranges(
+    const DiscreteEvolutionRun& run, const Integer& horizon,
+    const DiscreteWitnessCandidate& candidate, const ExactBoxType& terminal_parameters,
+    const EffectiveScalarMultivariateFunction& observable,
+    EnclosureFunctionArguments arguments = EnclosureFunctionArguments::STATE) {
+    const auto boxes = discrete_witness_parameter_boxes(run, horizon, candidate, terminal_parameters);
+    if (!boxes)
+        return std::nullopt;
+    const auto& entries = run.history.object(candidate.seed.trajectory).entries;
+    std::vector<UpperIntervalType> ranges;
+    ranges.reserve(boxes->size());
+    for (std::size_t k = 0u; k != boxes->size(); ++k) {
+        const auto& enclosure = entries[k].work.enclosure;
+        const auto map = enclosure.argument_function(
+            arguments, enclosure_has_parameter_arguments(arguments) ? enclosure.constant_parameter_count()
+                       : enclosure_has_input_arguments(arguments) ? enclosure.auxiliary_parameter_count() : 0u);
+        if (map.result_size() != observable.argument_size())
+            throw std::invalid_argument("Discrete witness observable argument size mismatch");
+        const auto function = compose(observable, map);
+        const auto& box = boxes->at(k);
+        const UpperIntervalType range = box.dimension() == 0u ? function.range() : Ariadne::apply(function, box);
+        if (definitely(range.is_empty()))
+            return std::nullopt;
+        ranges.push_back(range);
+    }
+    return ranges;
 }
 
 } // namespace Ariadne

@@ -32,6 +32,7 @@
 #include <stdexcept>
 
 #include "evolution/discrete_time_inclusion_evolver.hpp"
+#include "evolution/discrete_trajectory_evidence.hpp"
 #include "logging/test_runner.hpp"
 #include "system/difference_algebraic_inclusion.hpp"
 
@@ -137,6 +138,29 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         const auto lower_root = lower_partitioned.history.root().value();
         ARIADNE_TESTING_EXPECT_EQUAL(lower_partitioned.history.children(lower_root).size(), 2u);
         check_collection(lower_partitioned.project_orbit().final(), {{-2.0, 1.0}, {-1.0, 2.0}});
+    }
+
+    Void test_discrete_inclusion_horizon_evidence() {
+        const RealVariable x("x"), u("u");
+        const DifferenceAlgebraicInclusion inclusion(
+            List<PrimedRealAssignment>{next(x) = x + u},
+            RealVariablesBox({-1 <= u <= 1}));
+        DiscreteTimeInclusionEvolver evolver(inclusion);
+        const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
+        const auto upper = evolver.evolution_history(initial, Integer(3), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(upper.image_contract == DiscreteImageContract::INDEPENDENT_NONEMPTY_INPUT_BOX);
+        const auto upper_evidence = discrete_horizon_evidence(upper, Integer(3));
+        ARIADNE_TESTING_PROVE(upper_evidence.upper_coverage_under_source_contract);
+        const auto lower = evolver.evolution_history(initial, Integer(3), Semantics::LOWER);
+        const auto lower_evidence = discrete_horizon_evidence(lower, Integer(3));
+        ARIADNE_TESTING_PROVE(!lower_evidence.upper_coverage_under_source_contract);
+        ARIADNE_TESTING_REQUIRE(lower_evidence.lower_candidates.size() == 1u);
+        const auto& candidate = lower_evidence.lower_candidates.front();
+        const auto& path = lower.history.object(candidate.seed.trajectory).entries;
+        ARIADNE_TESTING_REQUIRE(path.size() == 4u);
+        for (std::size_t i = 0u; i != path.size(); ++i)
+            ARIADNE_TESTING_EXPECT_EQUAL(path[i].work.enclosure.number_of_parameters(), 1u + i);
+        ARIADNE_TESTING_EXPECT_EQUAL(candidate.terminal.entry, 3u);
     }
 
     Void test_upper_recombination_preserves_input_image() {
@@ -518,6 +542,7 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_inclusion_evolver");
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_genealogical_execution);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_discrete_inclusion_horizon_evidence);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_upper_recombination_preserves_input_image);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_full_box_each_tick_and_copy);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeInclusionEvolver, test_constrained_multidimensional_inputs_preserve_history);

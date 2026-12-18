@@ -113,11 +113,24 @@ using DiscreteEvolutionCommittedResult = DiscreteEvolutionResult<EvolutionCheckp
 /** @brief Shared tree instantiated for ordinary validated discrete work. */
 using DiscreteEvolutionHistory = EvolutionHistory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
 
+/** @brief Numerical image contract supplied by a recognized native producer.
+ *  @details The generic callback runner does not establish this contract.
+ *  Both native contracts assume the supplied source represents admissible
+ *  initial conditions and the system maps are defined on those conditions.
+ *  Neither contract asserts that the source contains an admissible witness.
+ */
+enum class DiscreteImageContract : std::uint8_t {
+    UNKNOWN,
+    PARAMETRIC_MAP,
+    INDEPENDENT_NONEMPTY_INPUT_BOX
+};
+
 /** @brief Retained genealogy and ordered projection of a successful run. */
 struct DiscreteEvolutionRun {
     Semantics semantics;
     DiscreteEvolutionHistory history;
     std::vector<EvolutionCheckpointId> publication_order;
+    DiscreteImageContract image_contract = DiscreteImageContract::UNKNOWN;
 
     const LabelledEnclosure& initial() const { return history.object(history.root().value()).entries.front().work.enclosure; }
     TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }

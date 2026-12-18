@@ -78,10 +78,13 @@ DiscreteTimeInclusionEvolver::OrbitType
 DiscreteEvolutionRun DiscreteTimeInclusionEvolver::evolution_history(
     const EnclosureType& initial, const TerminationType& stop, Semantics semantics) const {
     const auto seed = _prepare_initial(initial, stop, semantics);
-    return run_discrete_evolution_history(seed, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
+    auto run = run_discrete_evolution_history(seed, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
         return _local_step(work, stop, semantics);
     }, configuration().initial_subdivision_depth(), configuration().recombination_group_size(),
        configuration().recombination_context(), stop);
+    if (!this->system().inputs().is_empty())
+        run.image_contract = DiscreteImageContract::INDEPENDENT_NONEMPTY_INPUT_BOX;
+    return run;
 }
 
 DiscreteTimeInclusionEvolver::EnclosureType DiscreteTimeInclusionEvolver::_prepare_initial(

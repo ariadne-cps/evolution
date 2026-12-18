@@ -29,6 +29,7 @@
 #include "evolution/discrete_time_evolver.hpp"
 
 #include <stdexcept>
+#include <typeinfo>
 
 #include "algebra/vector.hpp"
 #include "evolution/enclosure.hpp"
@@ -94,10 +95,15 @@ DiscreteTimeEvolver<ValidatedTag>::EnclosureType
 DiscreteEvolutionRun DiscreteTimeEvolver<ValidatedTag>::evolution_history(
     const EnclosureType& initial, const TerminationType& termination, Semantics semantics) const {
     const auto prepared = _prepare_initial(initial, semantics);
-    return run_discrete_evolution_history(prepared, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
+    auto run = run_discrete_evolution_history(prepared, semantics, [&](const DiscreteEvolutionCheckpoint& work) {
         return _local_step(work, termination, semantics);
     }, configuration().initial_subdivision_depth(), configuration().recombination_group_size(),
        configuration().recombination_context(), termination);
+    // A derived evolver can override the numerical step. Do not silently
+    // attribute the built-in parametric image contract to that override.
+    if (typeid(*this) == typeid(DiscreteTimeEvolver<ValidatedTag>))
+        run.image_contract = DiscreteImageContract::PARAMETRIC_MAP;
+    return run;
 }
 
 DiscreteEvolutionStepResult DiscreteTimeEvolver<ValidatedTag>::_local_step(

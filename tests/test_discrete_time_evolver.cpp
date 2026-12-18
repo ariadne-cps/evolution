@@ -39,6 +39,7 @@
 #include "algebra/vector.hpp"
 #include "drawing/labelled_figure.hpp"
 #include "evolution/discrete_time_evolver.hpp"
+#include "evolution/discrete_trajectory_evidence.hpp"
 #include "evolution/genealogy_time_slice.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
@@ -246,6 +247,73 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto lower_partitioned = evolver.evolution_history(initial, Integer(1), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(lower_partitioned.history.children(lower_partitioned.history.root().value()).size(), 2u);
         check_projection(lower_partitioned, Semantics::LOWER, {{0.0, 1.0}, {1.0, 2.0}}, {{0.0, 1.0}, {1.0, 2.0}});
+    }
+
+    Void test_discrete_horizon_evidence() {
+        const RealVariable x("x");
+        const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
+        DiscreteTimeEvolver<ValidatedTag> evolver(map);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        auto& config = evolver.configuration();
+
+        const auto linear = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
+        auto evidence = discrete_horizon_evidence(linear, Integer(2));
+        ARIADNE_TESTING_PROVE(evidence.all_recorded_branches_reach_horizon);
+        ARIADNE_TESTING_PROVE(evidence.upper_coverage_under_source_contract);
+        ARIADNE_TESTING_PROVE(evidence.lower_candidates.empty());
+        ARIADNE_TESTING_PROVE(!discrete_horizon_evidence(linear, Integer(1)).upper_coverage_under_source_contract);
+        ARIADNE_TESTING_PROVE(!discrete_horizon_evidence(linear, Integer(3)).upper_coverage_under_source_contract);
+        ARIADNE_TESTING_EXPECT_EXCEPTION(discrete_horizon_evidence(linear, Integer(-1)));
+
+        config.set_initial_subdivision_depth(1u);
+        config.set_recombination_group_size(2u);
+        const auto merged = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(merged.project_orbit().final().size() == 1u);
+        evidence = discrete_horizon_evidence(merged, Integer(2));
+        ARIADNE_TESTING_PROVE(evidence.upper_coverage_under_source_contract);
+        ARIADNE_TESTING_PROVE(evidence.lower_candidates.empty());
+
+        const auto lower = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
+        evidence = discrete_horizon_evidence(lower, Integer(2));
+        ARIADNE_TESTING_PROVE(evidence.all_recorded_branches_reach_horizon);
+        ARIADNE_TESTING_PROVE(!evidence.upper_coverage_under_source_contract);
+        ARIADNE_TESTING_REQUIRE(evidence.lower_candidates.size() == 2u);
+        for (const auto& candidate: evidence.lower_candidates) {
+            ARIADNE_TESTING_PROVE(candidate.seed.trajectory == candidate.terminal.trajectory);
+            ARIADNE_TESTING_EXPECT_EQUAL(candidate.seed.entry, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL(candidate.terminal.entry, 2u);
+        }
+        // Corrupt a single terminal clock without changing structural provenance.
+        auto malformed = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
+        const auto branch = malformed.history.children(malformed.history.root().value()).front();
+        malformed.history.object(branch).entries.back().work.tick = Integer(3);
+        validate_evolution_history(malformed.history);
+        evidence = discrete_horizon_evidence(malformed, Integer(2));
+        ARIADNE_TESTING_PROVE(!evidence.all_recorded_branches_reach_horizon);
+        ARIADNE_TESTING_EXPECT_EQUAL(evidence.lower_candidates.size(), 1u);
+
+        config.set_initial_subdivision_depth(0u);
+        config.set_enable_premature_termination(true);
+        config.set_maximum_enclosure_radius(0.125);
+        const auto stopped = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
+        evidence = discrete_horizon_evidence(stopped, Integer(2));
+        ARIADNE_TESTING_PROVE(!evidence.all_recorded_branches_reach_horizon);
+        ARIADNE_TESTING_PROVE(evidence.lower_candidates.empty());
+
+        const auto zero = evolver.evolution_history(initial, Integer(0), Semantics::LOWER);
+        evidence = discrete_horizon_evidence(zero, Integer(0));
+        ARIADNE_TESTING_REQUIRE(evidence.lower_candidates.size() == 1u);
+        ARIADNE_TESTING_PROVE(evidence.lower_candidates.front().seed == evidence.lower_candidates.front().terminal);
+
+        // A callback with identical topology and output roles cannot assert
+        // the built-in numerical contract.
+        const auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
+            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+            });
+        evidence = discrete_horizon_evidence(opaque, Integer(0));
+        ARIADNE_TESTING_PROVE(evidence.all_recorded_branches_reach_horizon);
+        ARIADNE_TESTING_PROVE(!evidence.upper_coverage_under_source_contract);
     }
 
     Void test_upper_recombination_between_ticks() {
@@ -559,6 +627,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_discrete_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_genealogical_execution);
+    ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_discrete_horizon_evidence);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_upper_recombination_between_ticks);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_stopping_policies);
     ARIADNE_TESTING_ADD_TEST(TestDiscreteTimeEvolver, test_lower_witness_and_upper_unsplit);

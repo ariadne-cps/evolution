@@ -2296,3 +2296,35 @@ state or numerical scheduling policy is introduced. Tests exercise
 native-to-view adaptation, ordinary sampled and validated horizons,
 lower size-limit and uncertified stops, blocked sampled paths, hybrid
 time limits and opaque results.
+
+## Conditional ordinary discrete horizon evidence
+
+The native ordinary discrete equation and inclusion producers record their
+numerical image contract once per run. A generic callback or derived
+equation evolver with a potentially overridden numerical step does not
+automatically assert this contract. The inclusion contract requires a
+nonempty independent input box. These are producer contracts, not
+independent re-verification of arbitrary numerical payloads.
+
+The explicit discrete_horizon_evidence query checks canonical structure,
+native integer ticks, full-horizon terminal roles, initial admission,
+same-tick outer replacement, and the required progression contributions.
+It separates recorded horizon completeness from conditional UPPER
+coverage under the recognized native image contract and the caller's
+admissible source and defined dynamics. Empty or unresolved admission
+without successors is conservatively not certified by this query.
+
+LOWER candidates identify one uninterrupted admitted trajectory from
+its tick-zero seed to the requested horizon, with no recombination.
+A stopped or malformed sibling need not invalidate a different candidate.
+Each candidate still requires evidence of an actual admissible initial
+witness; arbitrary nonempty outer images and independently chosen
+intermediate states cannot serve as physical witnesses. The candidate
+does not assert satisfaction of any temporal formula. No exact-time
+existence is inferred from numerical horizon completion.
+
+Tests cover recognized and opaque producers, full-horizon mismatch,
+same-tick replacement, independent input history, zero horizon, early
+LOWER stopping, and a temporally malformed sibling with intact canonical
+provenance. Prefix queries, proof of admissible seed existence, and
+hybrid/continuous evidence remain subsequent work.

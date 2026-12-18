@@ -541,8 +541,6 @@ OutputStream& HybridEnclosure::repr(OutputStream& os) const {
               << ", " << this->time_function() << ")";
 }
 
-HybridExactBox under_approximation(const HybridRealBox& hbx);
-
 ValidatedLowerKleenean inside(const HybridEnclosure& he, const HybridRealBox& hbx) {
     return he.inside(under_approximation(hbx));
 }

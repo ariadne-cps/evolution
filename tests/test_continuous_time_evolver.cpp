@@ -135,6 +135,7 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(lower_entries.size() == 1u && lower_entries[0u].result.has_value());
         ARIADNE_TESTING_PROVE(lower.history.children(lower_root).empty());
         ARIADNE_TESTING_PROVE(lower_entries[0u].result->kind == Evolver::StepKind::LOWER_SIZE_LIMIT);
+        ARIADNE_TESTING_PROVE(lower_entries[0u].result->genealogy_stop_reason() == GenealogyStopReason::LOWER_SIZE_LIMIT);
         ARIADNE_TESTING_PROVE(lower_entries[0u].result->successors.empty());
         const auto stopped = lower.project_orbit();
         ARIADNE_TESTING_PROVE(stopped.reach().empty());
@@ -174,6 +175,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             if (local) {
                 ARIADNE_TESTING_REQUIRE(expected.has_value());
                 ARIADNE_TESTING_PROVE(local->native.get<Evolver::CommittedResult>().get() == &*expected);
+                ARIADNE_TESTING_PROVE(local->stop_reason == (expected->kind == Evolver::StepKind::HORIZON
+                    ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE));
                 ARIADNE_TESTING_REQUIRE(local->successor_count.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(*local->successor_count, expected->successors.size());
                 const auto outgoing = view->successors(entry.id);

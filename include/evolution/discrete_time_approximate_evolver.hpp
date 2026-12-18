@@ -135,6 +135,11 @@ class DiscreteTimeEvolver<ApproximateTag>
     struct LocalResult {
         std::vector<Successor> successors;
 
+        /** @brief Report sampled horizon termination, not a validated certificate. */
+        GenealogyStopReason genealogy_stop_reason() const {
+            return successors.empty() ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE;
+        }
+
         /** @brief A recorded ordinary sampled progression. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
             (void)successors.at(ordinal);

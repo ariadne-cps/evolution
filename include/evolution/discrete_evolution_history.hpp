@@ -75,6 +75,17 @@ struct DiscreteEvolutionResult {
     std::vector<Successor> successors;
     std::optional<Integer> contribution_tick = std::nullopt; //!< Common native index of all local outputs, if any.
 
+    /** @brief Report the recorded stopping decision, without certifying coverage. */
+    GenealogyStopReason genealogy_stop_reason() const {
+        switch (kind) {
+            case DiscreteEvolutionStepKind::ADVANCE: return GenealogyStopReason::NONE;
+            case DiscreteEvolutionStepKind::INITIAL_SUBDIVISION: return GenealogyStopReason::NONE;
+            case DiscreteEvolutionStepKind::HORIZON: return GenealogyStopReason::HORIZON;
+            case DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT: return GenealogyStopReason::LOWER_SIZE_LIMIT;
+            default: return GenealogyStopReason::UNKNOWN;
+        }
+    }
+
     /** @brief Numerical meaning of a recorded successor. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const {
         (void)successors.at(ordinal);

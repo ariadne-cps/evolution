@@ -162,6 +162,10 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
             const auto& tree = native->forest.roots.at(checkpoint.id.root_index).history;
             const auto& source = tree.object(checkpoint.id.native.trajectory).entries.at(checkpoint.id.native.entry);
             ARIADNE_TESTING_REQUIRE(source.result.has_value());
+            const auto local = view->local_result(checkpoint.id);
+            ARIADNE_TESTING_REQUIRE(local.has_value());
+            ARIADNE_TESTING_PROVE(local->stop_reason == (source.work.index == Integer(2)
+                ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE));
             const auto edges = view->successors(checkpoint.id);
             ARIADNE_TESTING_REQUIRE(edges.size() == source.result->successors.size());
             for (std::size_t ordinal = 0u; ordinal != edges.size(); ++ordinal) {

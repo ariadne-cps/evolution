@@ -548,6 +548,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
             const auto local = view->local_result(id);
             ARIADNE_TESTING_REQUIRE(local.has_value());
             ARIADNE_TESTING_PROVE(!local->successor_count.has_value());
+            ARIADNE_TESTING_PROVE(local->stop_reason == GenealogyStopReason::UNKNOWN);
             ARIADNE_TESTING_PROVE(local->contributions.empty());
             result = local->native;
             ARIADNE_TESTING_PROVE(result.get<int>().get() == &*native->history.object(root).entries.front().result);

@@ -138,6 +138,18 @@ class ContinuousTimeEvolver<ValidatedTag>
         std::vector<EvolutionContribution<EnclosureType>> contributions;
         std::vector<Successor> successors;
 
+        /** @brief Report the recorded stopping decision, without certifying coverage. */
+        GenealogyStopReason genealogy_stop_reason() const {
+            switch (kind) {
+                case StepKind::ADVANCE: return GenealogyStopReason::NONE;
+                case StepKind::INITIAL_SUBDIVISION: return GenealogyStopReason::NONE;
+                case StepKind::RECONDITIONING: return GenealogyStopReason::NONE;
+                case StepKind::HORIZON: return GenealogyStopReason::HORIZON;
+                case StepKind::LOWER_SIZE_LIMIT: return GenealogyStopReason::LOWER_SIZE_LIMIT;
+                default: return GenealogyStopReason::UNKNOWN;
+            }
+        }
+
         /** @brief Numerical meaning of a recorded successor. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
             (void)successors.at(ordinal);

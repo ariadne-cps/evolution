@@ -150,6 +150,11 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(lower.semantics() == Semantics::LOWER);
         ARIADNE_TESTING_PROVE(lower.has_history());
         check_committed_successors(lower);
+        const auto view = lower.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        const auto local = view->local_result(view->roots().front());
+        ARIADNE_TESTING_REQUIRE(local.has_value());
+        ARIADNE_TESTING_PROVE(local->stop_reason == GenealogyStopReason::UNCERTIFIED);
         const auto retained = lower.history().get<HybridDiscreteEvolutionRun>();
         ARIADNE_TESTING_REQUIRE(retained != nullptr);
         ARIADNE_TESTING_PROVE(retained->semantics == Semantics::LOWER);

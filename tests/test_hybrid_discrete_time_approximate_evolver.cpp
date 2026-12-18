@@ -513,6 +513,11 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         const auto& entry = tree.history.object(root).entries.at(0u);
         ARIADNE_TESTING_REQUIRE(entry.result.has_value());
         ARIADNE_TESTING_PROVE(entry.result->kind == Evolver::StepKind::BLOCKED);
+        const auto view = result.history().genealogy();
+        ARIADNE_TESTING_REQUIRE(view.has_value());
+        const auto local = view->local_result(view->roots().front());
+        ARIADNE_TESTING_REQUIRE(local.has_value());
+        ARIADNE_TESTING_PROVE(local->stop_reason == GenealogyStopReason::BLOCKED);
         ARIADNE_TESTING_PROVE(entry.result->successors.empty());
         ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete());
         const auto projected = run.project_orbit();

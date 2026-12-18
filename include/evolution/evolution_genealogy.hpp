@@ -320,6 +320,8 @@ class EvolutionGenealogyView {
                 GenealogyLocalResult result{GenealogyNativeRef::alias(owner, *local), std::nullopt, {}};
                 if constexpr (requires { local->successors.size(); })
                     result.successor_count = local->successors.size();
+                if constexpr (requires { static_cast<GenealogyStopReason>(local->genealogy_stop_reason()); })
+                    result.stop_reason = static_cast<GenealogyStopReason>(local->genealogy_stop_reason());
                 if constexpr (requires {
                     local->contributions.size();
                     static_cast<EvolutionSetKind>(local->contributions.at(std::size_t{}).kind);

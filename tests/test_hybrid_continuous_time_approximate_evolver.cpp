@@ -210,6 +210,13 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
             const auto& history = native->forest.roots.at(checkpoint.id.root_index).history;
             const auto& producer = history.object(checkpoint.id.native.trajectory).entries.at(checkpoint.id.native.entry);
             ARIADNE_TESTING_REQUIRE(producer.result.has_value());
+            const auto local = view->local_result(checkpoint.id);
+            ARIADNE_TESTING_REQUIRE(local.has_value());
+            if (producer.result->kind == Kind::FLOW || producer.result->kind == Kind::RESET)
+                ARIADNE_TESTING_PROVE(local->stop_reason == GenealogyStopReason::NONE);
+            if (producer.result->kind == Kind::TIME_HORIZON)
+                ARIADNE_TESTING_PROVE(local->stop_reason == GenealogyStopReason::TIME_LIMIT);
+            ARIADNE_TESTING_PROVE(local->stop_reason != GenealogyStopReason::UNKNOWN);
             const auto edges = view->successors(checkpoint.id);
             ARIADNE_TESTING_REQUIRE(edges.size() == producer.result->successors.size());
             for (std::size_t ordinal = 0u; ordinal != edges.size(); ++ordinal) {

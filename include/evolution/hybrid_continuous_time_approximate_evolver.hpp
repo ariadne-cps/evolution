@@ -117,6 +117,21 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
         Vector<FloatDPApproximation> inputs;
         std::vector<Successor> successors;
 
+        /** @brief Report the recorded stopping decision, without certifying coverage. */
+        GenealogyStopReason genealogy_stop_reason() const {
+            switch (kind) {
+                case StepKind::FLOW: return GenealogyStopReason::NONE;
+                case StepKind::RESET: return GenealogyStopReason::NONE;
+                case StepKind::TIME_HORIZON: return GenealogyStopReason::TIME_LIMIT;
+                case StepKind::JUMP_LIMIT: return GenealogyStopReason::JUMP_LIMIT;
+                case StepKind::TIME_AND_JUMP_LIMIT: return GenealogyStopReason::TIME_AND_JUMP_LIMIT;
+                case StepKind::TERMINATING_EVENT: return GenealogyStopReason::TERMINATING_EVENT;
+                case StepKind::INVARIANT_OR_PROGRESS: return GenealogyStopReason::INVARIANT_OR_PROGRESS;
+                case StepKind::LIMIT_UNRESOLVED: return GenealogyStopReason::LIMIT_UNRESOLVED;
+                default: return GenealogyStopReason::UNKNOWN;
+            }
+        }
+
         /** @brief Distinguish sampled flows from instantaneous resets. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
             (void)successors.at(ordinal);

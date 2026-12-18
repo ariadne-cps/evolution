@@ -123,11 +123,37 @@ struct GenealogyContribution {
     GenealogyNativeRef discrete_tick = {}; //!< Integer, when explicitly recorded.
 };
 
+/** @brief Recorded local stopping decision, independent of topology and proof status.
+ *  @details NONE means no explicit stopping reason was recorded; UNKNOWN means
+ *  the native result does not expose a recognized classification. A stopping
+ *  reason may coexist with successors. HORIZON and TIME_LIMIT describe local
+ *  numerical decisions, not proofs of exact-time coverage, nonemptiness or
+ *  witness compatibility. Pending and retired checkpoints have no local result.
+ */
+enum class GenealogyStopReason : std::uint8_t {
+    UNKNOWN,
+    NONE,
+    HORIZON,
+    TIME_LIMIT,
+    JUMP_LIMIT,
+    TIME_AND_JUMP_LIMIT,
+    TERMINATING_EVENT,
+    BLOCKED,
+    UNCERTIFIED,
+    LOWER_SIZE_LIMIT,
+    EMPTY,
+    PAST_HORIZON,
+    NO_CONTINUATION,
+    INVARIANT_OR_PROGRESS,
+    LIMIT_UNRESOLVED
+};
+
 /** @brief Committed native result and local outputs in recorded order. */
 struct GenealogyLocalResult {
     GenealogyNativeRef native;
     std::optional<std::size_t> successor_count;
     std::vector<GenealogyContribution> contributions;
+    GenealogyStopReason stop_reason = GenealogyStopReason::UNKNOWN;
 };
 
 } // namespace Ariadne

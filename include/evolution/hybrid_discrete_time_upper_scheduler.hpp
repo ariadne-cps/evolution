@@ -112,6 +112,18 @@ struct HybridDiscreteEvolutionResult {
     std::vector<Successor> successors;
     std::optional<Integer> contribution_tick = std::nullopt; //!< Common absolute index of all local outputs, if any.
 
+    /** @brief Report the recorded stopping decision, without certifying coverage. */
+    GenealogyStopReason genealogy_stop_reason() const {
+        switch (kind) {
+            case HybridDiscreteEvolutionStepKind::ADVANCE: return GenealogyStopReason::NONE;
+            case HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION: return GenealogyStopReason::NONE;
+            case HybridDiscreteEvolutionStepKind::HORIZON: return GenealogyStopReason::HORIZON;
+            case HybridDiscreteEvolutionStepKind::BLOCKED: return GenealogyStopReason::BLOCKED;
+            case HybridDiscreteEvolutionStepKind::UNCERTIFIED: return GenealogyStopReason::UNCERTIFIED;
+            default: return GenealogyStopReason::UNKNOWN;
+        }
+    }
+
     /** @brief Numerical meaning of a transient next-index branch. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const
         requires std::is_same_v<Successor, HybridDiscreteEvolutionCheckpoint> {

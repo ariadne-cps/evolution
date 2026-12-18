@@ -2276,3 +2276,23 @@ fixtures explicitly initialize their pending counts where appropriate.
 Hybrid whole-source urgent continuation eligibility and the recombination
 time barrier are intentionally retained as distinct scheduling information,
 not as additional structural completion flags or STL certificates.
+
+## Common native stopping observations
+
+The uniform genealogy local result now exposes a read-only stopping
+classification derived from the native result. Ordinary validated
+horizon and lower size-limit decisions, hybrid blocked and uncertified
+decisions, and continuous hybrid time/jump/event stops remain distinct.
+Ordinary sampled terminal results denote numerical horizon completion;
+opaque custom results default to UNKNOWN. NONE is the absence of a
+recorded stopping reason, not a proof of continuation. Pending and
+retired entries still have no committed local result. Mixed hybrid
+results may record both a stopping reason and successors.
+
+These labels do not establish physical horizon coverage, nonemptiness,
+exact-time existence or compatible witnesses. In particular a numerical
+horizon stop is not a quantified STL certificate. No additional stored
+state or numerical scheduling policy is introduced. Tests exercise
+native-to-view adaptation, ordinary sampled and validated horizons,
+lower size-limit and uncertified stops, blocked sampled paths, hybrid
+time limits and opaque results.

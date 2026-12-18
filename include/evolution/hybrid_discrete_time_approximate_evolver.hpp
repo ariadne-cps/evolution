@@ -201,6 +201,16 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
         StepKind kind;
         std::vector<Successor> successors;
 
+        /** @brief Report the recorded stopping decision, without certifying coverage. */
+        GenealogyStopReason genealogy_stop_reason() const {
+            switch (kind) {
+                case StepKind::ADVANCE: return GenealogyStopReason::NONE;
+                case StepKind::HORIZON: return GenealogyStopReason::HORIZON;
+                case StepKind::BLOCKED: return GenealogyStopReason::BLOCKED;
+                default: return GenealogyStopReason::UNKNOWN;
+            }
+        }
+
         /** @brief Numerical meaning of a transient next-index branch. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const
             requires std::is_same_v<Successor, Checkpoint> {

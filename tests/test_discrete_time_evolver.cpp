@@ -142,6 +142,8 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             const auto local = view->local_result(entry.id);
             ARIADNE_TESTING_REQUIRE(local.has_value());
             ARIADNE_TESTING_PROVE(local->native.get<DiscreteEvolutionCommittedResult>().get() == &*native_entry.result);
+            ARIADNE_TESTING_PROVE(local->stop_reason == (native_entry.result->kind == DiscreteEvolutionStepKind::HORIZON
+                ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE));
             ARIADNE_TESTING_REQUIRE(local->successor_count.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(*local->successor_count, native_entry.result->successors.size());
             const auto edges = view->successors(entry.id);
@@ -202,6 +204,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(stopped_entries.size() == 1u);
         ARIADNE_TESTING_REQUIRE(stopped_entries[0u].result.has_value());
         ARIADNE_TESTING_PROVE(stopped_entries[0u].result->kind == DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT);
+        ARIADNE_TESTING_PROVE(stopped_entries[0u].result->genealogy_stop_reason() == GenealogyStopReason::LOWER_SIZE_LIMIT);
         ARIADNE_TESTING_PROVE(stopped.history.metadata(stopped_root).complete());
         ARIADNE_TESTING_PROVE(stopped.project_orbit().final().empty());
         check_projection(stopped, Semantics::LOWER, {}, {});

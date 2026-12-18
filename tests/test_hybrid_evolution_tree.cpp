@@ -498,6 +498,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(local.has_value() == native_result.has_value());
             if (local) {
                 ARIADNE_TESTING_EXPECT_EQUAL(local->contributions.size(), native_result->contributions.size());
+                ARIADNE_TESTING_PROVE(local->stop_reason != GenealogyStopReason::UNKNOWN);
+                if (native_result->stop_reason == HybridEvolutionStopReason::TIME_LIMIT)
+                    ARIADNE_TESTING_PROVE(local->stop_reason == GenealogyStopReason::TIME_LIMIT);
+                if (native_result->stop_reason == HybridEvolutionStopReason::NONE)
+                    ARIADNE_TESTING_PROVE(local->stop_reason == GenealogyStopReason::NONE);
                 for (std::size_t i = 0u; i != local->contributions.size(); ++i) {
                     const auto& output = local->contributions[i];
                     ARIADNE_TESTING_PROVE(output.kind == native_result->contributions[i].kind);

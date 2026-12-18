@@ -407,7 +407,7 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
             const auto& entries = run.history.object(root).entries;
             ARIADNE_TESTING_REQUIRE(entries.size() == 3u);
             ARIADNE_TESTING_PROVE(run.history.children(root).empty());
-            ARIADNE_TESTING_PROVE(run.history.metadata(root).complete);
+            ARIADNE_TESTING_PROVE(run.history.metadata(root).complete());
             ARIADNE_TESTING_EXPECT_EQUAL(entries[2u].work.second.number_of_parameters(), 4u);
             ARIADNE_TESTING_PROVE(entries[2u].work.second.variable_kinds()[2u] == EnclosureVariableKind::INPUT);
             ARIADNE_TESTING_PROVE(entries[2u].work.second.variable_kinds()[3u] == EnclosureVariableKind::INPUT);

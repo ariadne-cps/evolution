@@ -189,7 +189,7 @@ class TestApproximateInclusions : public Testing::ContextFixture {
                 const auto root = tree.history.root().value();
                 const auto& entries = tree.history.object(root).entries;
                 ARIADNE_TESTING_REQUIRE(entries.size() == 4u);
-                ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+                ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete());
                 ARIADNE_TESTING_PROVE(tree.history.children(root).empty());
                 auto actual = projected.curve(i).begin();
                 auto expected = flat.curve(i).begin();
@@ -293,7 +293,7 @@ class TestApproximateInclusions : public Testing::ContextFixture {
             const auto& entries = tree.history.object(root).entries;
             ARIADNE_TESTING_REQUIRE(entries.size() == 4u);
             ARIADNE_TESTING_PROVE(tree.history.children(root).empty());
-            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete);
+            ARIADNE_TESTING_PROVE(tree.history.metadata(root).complete());
             for (SizeType j = 0u; j != entries.size(); ++j) {
                 const auto& entry = entries[j];
                 ARIADNE_TESTING_REQUIRE(entry.result.has_value());

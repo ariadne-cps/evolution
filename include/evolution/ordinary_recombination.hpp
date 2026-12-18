@@ -84,9 +84,7 @@ std::vector<EvolutionCheckpointId> recombine_ordinary_frontier(
         for (const auto id: group)
             sources.append(chart(work(id)).euclidean_set());
         const auto result = ReferenceEnclosureRecombiner{}.recombine(sources, context);
-        if (result.outputs.empty() || result.outputs.size() >= group.size() ||
-            !result.discarded_sources.empty() || !result.radius_limit_satisfied ||
-            !has_complete_recombination_provenance(result, group.size())) {
+        if (recombination_rejection(result, group.size()) != RecombinationRejection::NONE) {
             ready.insert(ready.end(), group.begin(), group.end());
             continue;
         }

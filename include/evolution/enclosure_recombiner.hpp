@@ -48,10 +48,18 @@ bool compatible_recombination_charts(const Enclosure&, const Enclosure&);
  */
 bool ordinary_recombination_eligible(const LabelledEnclosure&);
 
-/** @brief Check exact input-index provenance for a complete replacement collection.
- *  @details This checks bookkeeping, not the numerical outer-coverage proof.
+/** @brief Structural or numerical reason to reject a candidate replacement. */
+enum class RecombinationRejection : std::uint8_t {
+    NONE, NO_REDUCTION, DISCARDED_SOURCE, RADIUS_LIMIT, INCOMPLETE_PROVENANCE
+};
+
+/** @brief Check the common acceptance contract before publishing replacements.
+ *  @details Require an effective reduction, no discarded inputs, satisfied
+ *  radius limits and complete original-source provenance. This does not
+ *  independently prove the numerical outer-coverage contract or replace
+ *  optional scheduler-specific quality policies.
  */
-bool has_complete_recombination_provenance(const EnclosureRecombinationResult&, std::size_t source_count);
+RecombinationRejection recombination_rejection(const EnclosureRecombinationResult&, std::size_t source_count);
 
 } // namespace EvolutionDetail
 

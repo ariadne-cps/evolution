@@ -217,19 +217,27 @@ bool EvolutionDetail::ordinary_recombination_eligible(const LabelledEnclosure& e
                      EnclosureVariableKind::PARAMETER) == enclosure.variable_kinds().end();
 }
 
-bool EvolutionDetail::has_complete_recombination_provenance(const EnclosureRecombinationResult& result,
-                                                             std::size_t source_count) {
+EvolutionDetail::RecombinationRejection EvolutionDetail::recombination_rejection(
+    const EnclosureRecombinationResult& result, std::size_t source_count) {
+    using Reason = RecombinationRejection;
+    if (result.outputs.empty() || result.outputs.size() >= source_count)
+        return Reason::NO_REDUCTION;
+    if (!result.discarded_sources.empty())
+        return Reason::DISCARDED_SOURCE;
+    if (!result.radius_limit_satisfied)
+        return Reason::RADIUS_LIMIT;
     std::vector<bool> represented(source_count, false);
     for (const auto& output: result.outputs) {
         if (output.source_indices.empty())
-            return false;
+            return Reason::INCOMPLETE_PROVENANCE;
         for (const auto index: output.source_indices) {
             if (index >= source_count)
-                return false;
+                return Reason::INCOMPLETE_PROVENANCE;
             represented[index] = true;
         }
     }
-    return std::all_of(represented.begin(), represented.end(), [](bool covered) { return covered; });
+    return std::all_of(represented.begin(), represented.end(), [](bool covered) { return covered; })
+               ? Reason::NONE : Reason::INCOMPLETE_PROVENANCE;
 }
 
 EnclosureRecombinationContext::EnclosureRecombinationContext(ExactDouble maximum_enclosure_radius)

@@ -836,8 +836,9 @@ class TreeHybridEvolutionBackend::Impl {
                 throw;
             }
             const double elapsed_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - merge_start).count();
-            if (result.outputs.empty() || result.outputs.size() >= group.size() ||
-                !result.discarded_sources.empty() || !result.radius_limit_satisfied) {
+            using Rejection = EvolutionDetail::RecombinationRejection;
+            const auto rejection = EvolutionDetail::recombination_rejection(result, group.size());
+            if (rejection != Rejection::NONE && rejection != Rejection::INCOMPLETE_PROVENANCE) {
                 LOGGING_PRINTLN("RECOMBINE rejected"
                                 << " sources=" << group.size()
                                 << " outputs=" << result.outputs.size()
@@ -846,7 +847,7 @@ class TreeHybridEvolutionBackend::Impl {
                                 << " elapsed_seconds=" << elapsed_seconds);
                 continue;
             }
-            if (!EvolutionDetail::has_complete_recombination_provenance(result, group.size())) {
+            if (rejection == Rejection::INCOMPLETE_PROVENANCE) {
                 LOGGING_PRINTLN("RECOMBINE rejected: incomplete provenance"
                                 << " sources=" << group.size() << " outputs=" << result.outputs.size()
                                 << " elapsed_seconds=" << elapsed_seconds);

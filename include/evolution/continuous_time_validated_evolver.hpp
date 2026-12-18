@@ -41,7 +41,7 @@
 #include "evolution/genealogy_observation.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/enclosure.hpp"
-#include "evolution/enclosure_recombiner_interface.hpp"
+#include "evolution/ordinary_recombination_configuration.hpp"
 #include "evolution/evolution_history.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
@@ -311,8 +311,7 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
     //! \brief Maximum bisection depth during initial admission; zero disables it.
     SizeType _initial_subdivision_depth = 0u;
 
-    SizeType _recombination_group_size = 0u;
-    EnclosureRecombinationContext _recombination_context;
+    EvolutionDetail::OrdinaryRecombinationConfiguration _recombination;
 
     //! \brief The maximum allowable approximation error in the parameter-to-space mapping of an enclosure set.
     //! Decreasing this value increases the accuracy of the computation of an over-approximation.
@@ -358,15 +357,11 @@ class ContinuousTimeEvolverConfiguration<ValidatedTag> : public ConfigurationInt
      *  @details Zero disables recombination; enabled groups require at least two
      *  checkpoints. Integration steps are never shortened to align branches.
      */
-    SizeType recombination_group_size() const { return _recombination_group_size; }
-    Void set_recombination_group_size(SizeType value) {
-        if (value == 1u)
-            throw std::invalid_argument("Recombination group size must be zero or at least two");
-        _recombination_group_size = value;
-    }
+    SizeType recombination_group_size() const { return _recombination.group_size(); }
+    Void set_recombination_group_size(SizeType value) { _recombination.set_group_size(value); }
     /** @brief Numerical radius limit for recombination, independent of LOWER stopping. */
-    const EnclosureRecombinationContext& recombination_context() const { return _recombination_context; }
-    Void set_recombination_context(const EnclosureRecombinationContext& value) { _recombination_context = value; }
+    const EnclosureRecombinationContext& recombination_context() const { return _recombination.context(); }
+    Void set_recombination_context(const EnclosureRecombinationContext& value) { _recombination.set_context(value); }
 
     const RealType& maximum_enclosure_radius() const { return _maximum_enclosure_radius; }
     Void set_maximum_enclosure_radius(const ApproximateRealType value) { _maximum_enclosure_radius = cast_exact(value); }

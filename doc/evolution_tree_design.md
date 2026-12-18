@@ -2233,3 +2233,28 @@ requests with the no-recombination baseline up to a natural meeting at
 The latter must not introduce a step at 5/16 on the earlier branch.
 Only the natural meeting produces a replacement. CI validation remains
 necessary before declaring ordinary recombination complete.
+
+## Common recombination configuration and acceptance
+
+Ordinary discrete and continuous validated configurations now own the same
+value type for the group-size bound and the numerical radius context.
+Existing C++ and Python accessors delegate to that type; the defaults,
+validation and copy semantics are identical. These settings carry no
+trajectory, admission or controller state.
+
+Both ordinary and hybrid scheduling use one replacement acceptance
+classification. Effective reduction, absence of discarded sources,
+certified radius compliance and complete input-index provenance are
+mandatory before canonical replacement. The separate hybrid quality
+gate, group selection, timing and dispatch policies retain their existing
+semantics. A structurally acceptable numerical result still relies on
+the recombiner's outer-coverage contract, not on a new proof of physical
+existence. Tests cover each rejection class, valid overlapping provenance,
+configuration validation and independent value copies.
+
+Local completion is presently stored both as a flag and a pending count.
+Eliminating that redundancy requires migrating native history consumers;
+it is deliberately separate from this policy refactor. The hybrid
+whole-source transition eligibility and recombination time barrier have
+distinct scheduling meanings and must not be collapsed into completion
+or interpreted as trajectory witness certificates.

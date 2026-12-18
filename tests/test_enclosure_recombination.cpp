@@ -32,6 +32,7 @@
 
 #include "algebra/sweeper.hpp"
 #include "evolution/enclosure_recombiner.hpp"
+#include "evolution/ordinary_recombination_configuration.hpp"
 #include "function/taylor_function.hpp"
 #include "logging/test_runner.hpp"
 #include "threading/thread_manager.hpp"
@@ -141,6 +142,55 @@ class TestEnclosureRecombination : public Testing::ContextFixture {
         const auto singleton = handle.recombine({empty, first});
         ARIADNE_TESTING_EXPECT_EQUAL(singleton.outputs.front().source_indices, List<SizeType>({1u}));
         ARIADNE_TESTING_EXPECT_EQUAL(description(singleton.outputs.front().enclosure), description(first));
+    }
+
+    void test_shared_recombination_configuration_and_acceptance() {
+        using EvolutionDetail::OrdinaryRecombinationConfiguration;
+        using EvolutionDetail::RecombinationRejection;
+        using EvolutionDetail::recombination_rejection;
+        using Reason = RecombinationRejection;
+        OrdinaryRecombinationConfiguration settings;
+        ARIADNE_TESTING_EXPECT_EQUAL(settings.group_size(), 0u);
+        ARIADNE_TESTING_PROVE(!settings.context().maximum_enclosure_radius());
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, settings.set_group_size(1u));
+        ARIADNE_TESTING_EXPECT_EQUAL(settings.group_size(), 0u);
+        settings.set_group_size(4u);
+        settings.set_context(EnclosureRecombinationContext(2.0_x));
+        auto copy = settings;
+        copy.set_group_size(0u);
+        copy.set_context(EnclosureRecombinationContext{});
+        ARIADNE_TESTING_EXPECT_EQUAL(settings.group_size(), 4u);
+        ARIADNE_TESTING_REQUIRE(settings.context().maximum_enclosure_radius().has_value());
+        ARIADNE_TESTING_EXPECT_EQUAL(settings.context().maximum_enclosure_radius()->get_d(), 2.0);
+        ARIADNE_TESTING_EXPECT_EQUAL(copy.group_size(), 0u);
+        ARIADNE_TESTING_PROVE(!copy.context().maximum_enclosure_radius());
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, settings.set_group_size(1u));
+        ARIADNE_TESTING_EXPECT_EQUAL(settings.group_size(), 4u);
+
+        Enclosure first(domain, EffectiveVectorMultivariateFunction{s}, config);
+        EnclosureRecombinationResult result;
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::NO_REDUCTION);
+        result.outputs.push_back({first, {0u, 1u}});
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 1u) == Reason::NO_REDUCTION);
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::NONE);
+        result.discarded_sources.append(0u);
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::DISCARDED_SOURCE);
+        result.discarded_sources.clear();
+        result.radius_limit_satisfied = false;
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::RADIUS_LIMIT);
+        result.radius_limit_satisfied = true;
+        result.outputs.front().source_indices = {0u};
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::INCOMPLETE_PROVENANCE);
+        result.outputs.front().source_indices = {0u, 1u, 2u};
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::INCOMPLETE_PROVENANCE);
+        result.outputs.front().source_indices.clear();
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::INCOMPLETE_PROVENANCE);
+        // Several outputs may cover different portions of the same source.
+        result.outputs.front().source_indices = {0u, 1u};
+        result.outputs.push_back({first, {1u, 2u}});
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 3u) == Reason::NONE);
+        result.outputs.back().source_indices.clear();
+        ARIADNE_TESTING_PROVE(recombination_rejection(result, 3u) == Reason::INCOMPLETE_PROVENANCE);
     }
 
     void test_optional_profile_preserves_recombination_results() {
@@ -765,6 +815,7 @@ int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_enclosure_recombination");
     ARIADNE_TESTING_ADD_TEST(TestEnclosureRecombination, test_handle_dispatch_clone_lifetime_and_context);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureRecombination, test_reference_batch_provenance_and_empty_inputs);
+    ARIADNE_TESTING_ADD_TEST(TestEnclosureRecombination, test_shared_recombination_configuration_and_acceptance);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureRecombination, test_optional_profile_preserves_recombination_results);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureRecombination, test_optional_per_source_profile_preserves_results);
     ARIADNE_TESTING_ADD_TEST(TestEnclosureRecombination, test_parallel_source_recombination_matches_reference);

@@ -341,23 +341,6 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
         .def("location", &HybridBoundedConstraintSet::location)
         .def("__str__", &__cstr__<HybridBoundedConstraintSet>);
 
-    pybind11::class_<HybridExactBox>(module, "HybridExactBox")
-        .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const ExactBoxType&>())
-        .def("location", [](const HybridExactBox& box) { return box.location(); })
-        .def("space", [](const HybridExactBox& box) { return box.space(); })
-        .def("euclidean_set", [](const HybridExactBox& box) { return box.euclidean_set(); });
-    pybind11::class_<HybridRealPoint>(module, "HybridRealPoint")
-        .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const Point<Real>&>())
-        .def("location", [](const HybridRealPoint& point) { return point.location(); })
-        .def("space", [](const HybridRealPoint& point) { return point.space(); })
-        .def("point", [](const HybridRealPoint& point) { return point.point(); });
-    pybind11::class_<HybridApproximatePoint>(module, "HybridApproximatePoint")
-        .def(pybind11::init<const DiscreteLocation&, const RealSpace&, const Point<FloatDPApproximation>&>())
-        .def(pybind11::init([](const HybridRealPoint& point) { return HybridApproximatePoint(point, dp); }))
-        .def("location", [](const HybridApproximatePoint& point) { return point.location(); })
-        .def("space", [](const HybridApproximatePoint& point) { return point.space(); })
-        .def("point", [](const HybridApproximatePoint& point) { return point.point(); });
-
     pybind11::class_<HybridEnclosure>(module, "HybridEnclosure")
         .def(pybind11::init<const DiscreteLocation&, const LabelledEnclosure&>())
         .def("location", &HybridEnclosure::location, reference_internal)

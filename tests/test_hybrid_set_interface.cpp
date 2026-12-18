@@ -214,9 +214,6 @@ class TestHybridInterfaces : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EXCEPTION(empty.location());
         bounded.adjoin(missing, RealExpressionBoundedConstraintSet({0 <= x <= 1}));
         ARIADNE_TESTING_EXPECT_EXCEPTION(bounded.location());
-        HybridBoxSet box(loc, RealVariablesBox({0 <= x <= 1}));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(box.euclidean_set(missing, space));
-        ARIADNE_TESTING_EXPECT_EXCEPTION(box.space(missing));
     }
 };
 

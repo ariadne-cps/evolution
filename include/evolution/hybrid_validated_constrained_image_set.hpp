@@ -83,9 +83,7 @@ class HybridValidatedConstrainedImageSet
         return os << static_cast<const Base&>(*this);
     }
     /** @brief Render the object. */
-    virtual Void draw(CanvasInterface& cnvs, const Set<DiscreteLocation>& locs, const Variables2d& vars) const override {
-        return this->Base::draw(cnvs, locs, vars);
-    }
+    virtual Void draw(CanvasInterface&, const Set<DiscreteLocation>&, const Variables2d&) const override;
 
     friend OutputStream& operator<<(OutputStream& os, const HybridValidatedConstrainedImageSet& hset) { return os << static_cast<const Base&>(hset); }
 

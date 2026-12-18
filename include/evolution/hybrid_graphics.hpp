@@ -29,13 +29,18 @@
 #ifndef ARIADNE_EVOLUTION_HYBRID_GRAPHICS_HPP
 #define ARIADNE_EVOLUTION_HYBRID_GRAPHICS_HPP
 
+#include <concepts>
 #include <iosfwd>
+#include <memory>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "drawing/labelled_figure.hpp"
 #include "drawing/labelled_graphics_interface.hpp"
 #include "evolution/hybrid_graphics_interface.hpp"
+#include "evolution/hybrid_set_draw.hpp"
 #include "hybrid/discrete_location.hpp"
 #include "logging/logging.hpp"
 #include "rendering/colour.hpp"
@@ -50,8 +55,38 @@ namespace Ariadne {
 struct HybridGraphicsObject {
     HybridGraphicsObject(const RenderingProperties& gp, const HybridDrawableInterface& sh)
         : properties(gp), shape_ptr(&sh) {}
+    HybridGraphicsObject(const RenderingProperties& gp, std::shared_ptr<const HybridDrawableInterface> shape)
+        : properties(gp), shape_ptr(shape.get()), _owned_shape(std::move(shape)) {}
     RenderingProperties properties;
     const HybridDrawableInterface* shape_ptr;
+
+  private:
+    std::shared_ptr<const HybridDrawableInterface> _owned_shape;
+};
+
+/** @brief Geometric hybrid set with an external drawing overload. */
+template<class Shape>
+concept HybridFigureShape = !std::derived_from<Shape, HybridDrawableInterface> &&
+                            requires(CanvasInterface& canvas, const Set<DiscreteLocation>& locations, const Variables2d& axes, const Shape& shape) {
+                                Ariadne::draw(canvas, locations, axes, shape);
+                            };
+
+/** @brief Adapts a geometric object for deferred drawing, owning temporary values. */
+template<HybridFigureShape Shape>
+class HybridFigureDrawable final : public HybridDrawableInterface {
+    std::shared_ptr<const Shape> _owned_shape;
+    const Shape& _shape;
+
+  public:
+    explicit HybridFigureDrawable(const Shape& shape) : _shape(shape) {}
+    explicit HybridFigureDrawable(Shape&& shape)
+        : _owned_shape(std::make_shared<Shape>(std::move(shape))), _shape(*_owned_shape) {}
+    explicit HybridFigureDrawable(const Shape&& shape)
+        : _owned_shape(std::make_shared<Shape>(shape)), _shape(*_owned_shape) {}
+
+    Void draw(CanvasInterface& canvas, const Set<DiscreteLocation>& locations, const Variables2d& axes) const override {
+        Ariadne::draw(canvas, locations, axes, _shape);
+    }
 };
 
 //! \brief Class for plotting figures of hybrid sets.
@@ -90,6 +125,13 @@ class HybridFigure {
     Colour get_fill_colour() const { return properties.fill_colour; }
 
     Void draw(const HybridDrawableInterface& shape) { objects.append(HybridGraphicsObject(this->properties, shape)); }
+    /** @brief Queue a geometric object and retain ownership when passed a temporary. */
+    template<class Shape>
+        requires HybridFigureShape<std::remove_cvref_t<Shape>>
+    Void draw(Shape&& shape) {
+        using Drawable = HybridFigureDrawable<std::remove_cvref_t<Shape>>;
+        objects.append(HybridGraphicsObject(this->properties, std::make_shared<Drawable>(std::forward<Shape>(shape))));
+    }
     Void clear() { objects.clear(); }
     /** @brief Render the object. */
     Void write(const char* filename) const;
@@ -140,6 +182,17 @@ inline Void draw(HybridFigure& fig, const HybridDrawableInterface& shape) { fig.
 
 inline HybridFigure& operator<<(HybridFigure& fig, const HybridDrawableInterface& shape) {
     fig.draw(shape);
+    return fig;
+}
+
+template<class Shape>
+    requires HybridFigureShape<std::remove_cvref_t<Shape>>
+inline Void draw(HybridFigure& fig, Shape&& shape) { fig.draw(std::forward<Shape>(shape)); }
+
+template<class Shape>
+    requires HybridFigureShape<std::remove_cvref_t<Shape>>
+inline HybridFigure& operator<<(HybridFigure& fig, Shape&& shape) {
+    fig.draw(std::forward<Shape>(shape));
     return fig;
 }
 

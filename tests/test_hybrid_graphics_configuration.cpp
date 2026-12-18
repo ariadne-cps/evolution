@@ -106,7 +106,7 @@ class TestHybridGraphicsConfiguration : public Ariadne::Testing::ContextFixture 
         ARIADNE_TESTING_PROVE(figure.objects.empty());
         figure.draw(shape);
         ARIADNE_TESTING_EXPECT_EQUAL(figure.objects.size(), 1u);
-        ARIADNE_TESTING_PROVE(figure.objects[0].shape_ptr == &shape);
+        ARIADNE_TESTING_PROVE(figure.objects[0].shape_ptr != nullptr);
 
         draw(figure, shape);
         figure << shape;

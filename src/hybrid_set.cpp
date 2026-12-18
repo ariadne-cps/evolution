@@ -42,113 +42,6 @@
 
 namespace Ariadne {
 
-ExactBoxType over_approximation(const RealBox&);
-ExactBoxType under_approximation(const RealBox&);
-ExactBoxType approximation(const RealBox&);
-HybridExactBox under_approximation(const HybridRealBox& hbx);
-HybridExactBox over_approximation(const HybridRealBox& hbx);
-
-HybridExactBox under_approximation(const HybridRealBox& hbx) {
-    return HybridExactBox(hbx.location(), hbx.space(), under_approximation(hbx.euclidean_set()));
-}
-
-HybridExactBox over_approximation(const HybridRealBox& hbx) {
-    return HybridExactBox(hbx.location(), hbx.space(), over_approximation(hbx.euclidean_set()));
-}
-
-/*
-template<class X> HybridPoint<X>::HybridPoint(const DiscreteLocation& q, const Map<RealVariable,X>& x)
-    : HybridPoint<X>(q,x.keys(),x.values())
-{
-}
-*/
-
-template<class X>
-HybridPoint<X>::HybridPoint(const DiscreteLocation& q, const List<Assignment<RealVariable, X>>& x)
-    : HybridBasicSet<Point<X>>(q, left_hand_sides(x), Point<X>(x.size(), [&x](SizeType i) { return x[i].right_hand_side(); })) {
-}
-
-template<class X>
-HybridPoint<X>::HybridPoint(const DiscreteLocation& q, const InitializerList<Assignment<RealVariable, X>>& x)
-    : HybridPoint<X>(q, List<Assignment<RealVariable, X>>(x)) {
-}
-
-template<class X>
-Map<RealVariable, X> HybridPoint<X>::values() const {
-    Map<RealVariable, X> r;
-    for (SizeType i = 0; i != this->space().dimension(); ++i) {
-        r.insert(this->space()[i], this->point()[i]);
-    }
-    return r;
-}
-
-HybridSetInterfaceBase* HybridBoxSet::_clone() const {
-    return new HybridBoxSet(*this);
-}
-Set<DiscreteLocation> HybridBoxSet::locations() const {
-    return {this->HybridVariablesBox<RealInterval>::location()};
-}
-Set<RealVariable> HybridBoxSet::variables(DiscreteLocation) const {
-    return this->HybridVariablesBox<RealInterval>::variables();
-}
-RealBox HybridBoxSet::euclidean_set(DiscreteLocation loc, RealSpace spc) const {
-    ARIADNE_PRECONDITION(this->location() == loc);
-    return this->HybridVariablesBox<RealInterval>::euclidean_set(spc);
-}
-RealSpace HybridBoxSet::space() const {
-    return RealSpace(make_list(this->HybridVariablesBox<RealInterval>::variables()));
-}
-RealSpace HybridBoxSet::space(DiscreteLocation loc) const {
-    static_cast<void>(loc);
-    ARIADNE_PRECONDITION(this->location() == loc);
-    return RealSpace(make_list(this->HybridVariablesBox<RealInterval>::variables()));
-}
-EuclideanSetInterfaceBase* HybridBoxSet::_euclidean_set(DiscreteLocation loc, RealSpace spc) const {
-    // The existing RealBoxSet adapter supplies every effective set view.
-    return new RealBoxSet(this->euclidean_set(loc, spc));
-}
-
-using DyadicBox = Box<Interval<Dyadic>>;
-
-LowerKleenean HybridBoxSet::is_empty() const {
-    return this->euclidean_set(this->space()).is_empty();
-}
-LowerKleenean HybridBoxSet::inside(const HybridExactBoxes& hbxs) const {
-    const DiscreteLocation& loc = this->location();
-    if (hbxs.has_location(loc)) {
-        const RealSpace& spc = hbxs.space(loc);
-        return this->euclidean_set(spc).inside(static_cast<DyadicBox>(hbxs.euclidean_set(loc)));
-    } else {
-        return this->is_empty();
-    }
-}
-LowerKleenean HybridBoxSet::inside(const HybridExactBox& hbx) const {
-    return (hbx.location() == this->location() and this->euclidean_set(hbx.space()).inside(static_cast<DyadicBox>(hbx.euclidean_set()))) or this->is_empty();
-}
-LowerKleenean HybridBoxSet::overlaps(const HybridExactBox& hbx) const {
-    return this->location() == hbx.location() and this->euclidean_set(hbx.space()).overlaps(static_cast<DyadicBox>(hbx.euclidean_set()));
-}
-LowerKleenean HybridBoxSet::separated(const HybridExactBox& hbx) const {
-    return this->location() != hbx.location() or this->euclidean_set(hbx.space()).separated(static_cast<DyadicBox>(hbx.euclidean_set()));
-}
-LowerKleenean HybridBoxSet::covers(const HybridExactBox& hbx) const {
-    return (this->location() == hbx.location() and this->euclidean_set(hbx.space()).covers(static_cast<DyadicBox>(hbx.euclidean_set()))) or hbx.euclidean_set().is_empty();
-}
-
-HybridUpperBoxes HybridBoxSet::bounding_box() const {
-    const DiscreteLocation& loc = this->location();
-    RealSpace spc(this->space());
-    RealBox bx = this->euclidean_set(spc);
-    UpperBoxType bbx(bx, dp);
-    HybridUpperBoxes res;
-    ExactBoxType exbbx = cast_exact_box(bbx);
-    res.insert(loc, spc, exbbx);
-    return res;
-}
-
-OutputStream& HybridBoxSet::_write(OutputStream& os) const {
-    return os << static_cast<const HybridVariablesBox<RealInterval>&>(*this);
-}
 HybridUpperBoxes HybridValidatedConstrainedImageSet::bounding_box() const {
     return this->Base::bounding_boxes();
 }
@@ -220,8 +113,8 @@ HybridUpperBoxes HybridBoundedConstraintSet::bounding_box() const {
         RealSpace spc = make_list(iter->second.variables());
         RealVariablesBox bnds = iter->second.bounds();
         RealBox rbx = bnds.euclidean_set(spc);
-        UpperBoxType ebx = over_approximation(rbx);
-        result.insert(iter->first, spc, ebx);
+        UpperBoxType ebx(rbx, dp);
+        result.insert(iter->first, spc, cast_exact_box(ebx));
     }
     return result;
 }
@@ -244,15 +137,4 @@ Vector<FloatDPApproximation> evaluate(const ApproximateVectorMultivariateFunctio
 
 template<>
 String class_name<InterpolatedCurve>() { return "InterpolatedCurve"; }
-template<>
-String class_name<Box<RealInterval>>() { return "RealBox"; }
-template<>
-String class_name<ExactBoxType>() { return "ExactFloatDPBox"; }
-template<>
-String class_name<UpperBoxType>() { return "UpperFloatDPBox"; }
-
-// Instantiations of mathematical hybrid points.
-template class HybridPoint<FloatDPApproximation>;
-template class HybridPoint<Real>;
-
 } // namespace Ariadne

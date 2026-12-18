@@ -168,20 +168,20 @@ class TestHybridDrawingAdapters : public Ariadne::Testing::ContextFixture {
         Set<DiscreteLocation> all;
 
         // A nonmatching location must not reach the Euclidean renderer.
-        shape.draw(canvas, excluded, axes);
+        Ariadne::draw(canvas, excluded, axes, shape);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 0u);
-        shape.draw(canvas, selected, axes);
+        Ariadne::draw(canvas, selected, axes, shape);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 1u);
-        shape.draw(canvas, all, axes);
+        Ariadne::draw(canvas, all, axes, shape);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 2u);
 
         // The base adapter follows the same empty-means-all contract.
         const HybridBasicSet<ExactBoxType>& base = shape;
-        base.draw(canvas, excluded, axes);
+        Ariadne::draw(canvas, excluded, axes, base);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 2u);
-        base.draw(canvas, selected, axes);
+        Ariadne::draw(canvas, selected, axes, base);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 3u);
-        base.draw(canvas, all, axes);
+        Ariadne::draw(canvas, all, axes, base);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 4u);
     }
 
@@ -196,11 +196,11 @@ class TestHybridDrawingAdapters : public Ariadne::Testing::ContextFixture {
 
         HybridBoxSet set(q, RealVariablesBox({0 <= x <= 2, 0 <= y <= 2}));
         RecordingCanvas set_canvas;
-        set.draw(set_canvas, excluded, axes);
+        Ariadne::draw(set_canvas, excluded, axes, set);
         ARIADNE_TESTING_EXPECT_EQUAL(set_canvas.boundaries, 0u);
-        set.draw(set_canvas, selected, axes);
+        Ariadne::draw(set_canvas, selected, axes, set);
         ARIADNE_TESTING_EXPECT_EQUAL(set_canvas.boundaries, 1u);
-        set.draw(set_canvas, all, axes);
+        Ariadne::draw(set_canvas, all, axes, set);
         ARIADNE_TESTING_EXPECT_EQUAL(set_canvas.boundaries, 2u);
 
         HybridExactBoxes boxes;
@@ -209,11 +209,11 @@ class TestHybridDrawingAdapters : public Ariadne::Testing::ContextFixture {
                                  {0, 1}
         }));
         RecordingCanvas boxes_canvas;
-        boxes.draw(boxes_canvas, excluded, axes);
+        Ariadne::draw(boxes_canvas, excluded, axes, boxes);
         ARIADNE_TESTING_EXPECT_EQUAL(boxes_canvas.boundaries, 0u);
-        boxes.draw(boxes_canvas, selected, axes);
+        Ariadne::draw(boxes_canvas, selected, axes, boxes);
         ARIADNE_TESTING_EXPECT_EQUAL(boxes_canvas.boundaries, 1u);
-        boxes.draw(boxes_canvas, all, axes);
+        Ariadne::draw(boxes_canvas, all, axes, boxes);
         ARIADNE_TESTING_EXPECT_EQUAL(boxes_canvas.boundaries, 2u);
     }
 
@@ -221,12 +221,12 @@ class TestHybridDrawingAdapters : public Ariadne::Testing::ContextFixture {
     Void check_location_filter(const Shape& shape,
                                DiscreteLocation loc, const Variables2d& axes) {
         RecordingCanvas canvas;
-        shape.draw(canvas, Set<DiscreteLocation>{DiscreteLocation(99)}, axes);
+        Ariadne::draw(canvas, Set<DiscreteLocation>{DiscreteLocation(99)}, axes, shape);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries + canvas.primitives, 0u);
-        shape.draw(canvas, Set<DiscreteLocation>{loc}, axes);
+        Ariadne::draw(canvas, Set<DiscreteLocation>{loc}, axes, shape);
         const SizeType selected = canvas.boundaries + canvas.primitives;
         ARIADNE_TESTING_PROVE(selected > 0u);
-        shape.draw(canvas, Set<DiscreteLocation>{}, axes);
+        Ariadne::draw(canvas, Set<DiscreteLocation>{}, axes, shape);
         ARIADNE_TESTING_PROVE(canvas.boundaries + canvas.primitives > selected);
     }
     Void test_remaining_drawable_adapters() {
@@ -250,7 +250,7 @@ class TestHybridDrawingAdapters : public Ariadne::Testing::ContextFixture {
         check_location_filter(boxes, loc, axes);
         HybridUpperBoxes empty_boxes;
         RecordingCanvas empty;
-        empty_boxes.draw(empty, {}, axes);
+        Ariadne::draw(empty, {}, axes, empty_boxes);
         ARIADNE_TESTING_EXPECT_EQUAL(empty.boundaries + empty.primitives, 0u);
         HybridBoundedConstraintSet bounded(loc, {0 <= x <= 1, 0 <= y <= 1});
         check_location_filter(bounded, loc, axes);
@@ -278,13 +278,15 @@ class TestHybridDrawingAdapters : public Ariadne::Testing::ContextFixture {
         HybridFigure figure;
         figure.set_axes(Axes2d(-2.0, x, 2.0, -3.0, y, 3.0));
         figure.draw(shape);
+        const HybridBoxSet effective(loc, RealVariablesBox({0 <= x <= 1, 0 <= y <= 1}));
+        figure << effective.bounding_box();
         figure.write("record-default.png");
         ARIADNE_TESTING_EXPECT_EQUAL(backend->width, 800u);
         ARIADNE_TESTING_EXPECT_EQUAL(backend->height, 800u);
         ARIADNE_TESTING_PROVE(!backend->animated);
         ARIADNE_TESTING_PROVE(backend->filename == "record-default.png");
         ARIADNE_TESTING_EXPECT_EQUAL(canvas->writes, 1u);
-        ARIADNE_TESTING_EXPECT_EQUAL(canvas->boundaries, 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(canvas->boundaries, 2u);
         figure.properties.is_animated = true;
         figure.write("record-sized.png", 320u, 240u);
         ARIADNE_TESTING_EXPECT_EQUAL(backend->width, 320u);
@@ -294,7 +296,7 @@ class TestHybridDrawingAdapters : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(canvas->writes, 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas->initialisations, 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas->finalisations, 2u);
-        ARIADNE_TESTING_EXPECT_EQUAL(canvas->boundaries, 2u);
+        ARIADNE_TESTING_EXPECT_EQUAL(canvas->boundaries, 4u);
         RecordingCanvas direct;
         Ariadne::draw(direct, Set<DiscreteLocation>{loc}, Variables2d(x, y), shape);
         ARIADNE_TESTING_EXPECT_EQUAL(direct.boundaries, 1u);

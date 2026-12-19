@@ -2374,3 +2374,24 @@ change coordinates. This is intentionally a sufficient coarse certificate;
 a formula that is inconclusive on the whole path may remain inconclusive
 even if a particular physical trajectory satisfies it. No reached outer
 point or independently chosen time-section is treated as an existence proof.
+
+## Native discrete hybrid path evidence
+
+The discrete hybrid scheduler already retains canonical successors for
+progressions, transitions and initial admission. A new read-only visitor
+streams whole horizon paths using those successors; no projected Orbit
+or second exploration tree is used. Initial subdivision consumes no tick.
+The audit checks absolute integer clocks, current-index contribution roles,
+transition target and event provenance, and whole-source certainty on
+LOWER edges. Missing, blocked or unsupported paths conservatively prevent
+an UPPER completeness certificate; they do not prevent finding a complete
+LOWER sibling. No extra producer classification is introduced.
+
+A LOWER path can certify existence by finding a nonempty feasible box in
+its admitted initial chart. Native whole-source branch guarantees preserve
+a physical continuation through resets, progressions and independent
+input introduction. No common parameter prefix across resets is assumed.
+The same constructive source feasibility helper is used by ordinary
+continuous evolution. The resulting evidence is deliberately whole-path
+and does not promise that tightening the seed automatically tightens
+reached numerical images.

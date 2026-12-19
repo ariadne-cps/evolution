@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "evolution/continuous_time_validated_evolver.hpp"
+#include "evolution/trajectory_seed_evidence.hpp"
 #include "function/function.hpp"
 #include "function/functional.hpp"
 #include "numeric/rational.hpp"
@@ -68,23 +69,6 @@ inline bool continuous_evidence_at(const LabelledEnclosure& enclosure, const Rat
     return clock && clock->lower_bound() == time && clock->upper_bound() == time;
 }
 
-/** @brief Sufficient constructive feasibility of one physical source parameter box. */
-inline bool continuous_seed_box_feasible(const LabelledEnclosure& seed, const ExactBoxType& box) {
-    const auto count = seed.number_of_parameters();
-    if (box.dimension() != count || box.is_empty() || !definitely(box.is_bounded()) ||
-        !definitely(subset(box, seed.parameter_domain())) ||
-        !definitely(subset(box, seed.reduced_domain())))
-        return false;
-    const auto bounds = seed.constraint_bounds();
-    for (SizeType i = 0u; i != seed.number_of_constraints(); ++i) {
-        const auto& constraint = seed.constraint(i);
-        const UpperIntervalType range = count == 0u ? constraint.function().range()
-                                                    : Ariadne::apply(constraint.function(), box);
-        if (definitely(range.is_empty()) || !definitely(subset(cast_exact_interval(range), bounds[i])))
-            return false;
-    }
-    return true;
-}
 
 } // namespace EvolutionDetail
 
@@ -242,7 +226,7 @@ inline bool continuous_witness_seed_feasible(
     if (std::find(candidates.begin(), candidates.end(), candidate) == candidates.end())
         return false;
     const auto& seed = run.history.object(candidate.seed.trajectory).entries.at(candidate.seed.entry).work.second;
-    return EvolutionDetail::continuous_seed_box_feasible(seed, box);
+    return EvolutionDetail::trajectory_seed_box_feasible(seed, box);
 }
 
 } // namespace Ariadne

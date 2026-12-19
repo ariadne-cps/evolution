@@ -33,6 +33,7 @@
 
 #include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "evolution/hybrid_discrete_time_evolver.hpp"
+#include "evolution/hybrid_discrete_trajectory_evidence.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/traits.hpp"
 #include "function/taylor_function.hpp"
@@ -192,6 +193,72 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 .blocked.size(),
             0u);
         ARIADNE_TESTING_EXPECT_EQUAL(source.time_range().lower_bound().raw().get_d(), 0.0);
+    }
+
+    Void test_native_hybrid_discrete_path_evidence() {
+        const RealVariable x("x");
+        const DiscreteLocation mode(1), target(2);
+        const DiscreteEvent event("choice");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x + 1}));
+        system.new_mode(target, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
+        system.new_permissive_transition(mode, event, target, {next(x) = x + 3}, x >= -1, x <= 2);
+        Evolver evolver(system);
+        evolver.configuration().set_initial_subdivision_depth(1u);
+        const Termination termination(Integer(0), Integer(1));
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            const auto orbit = evolver.orbit(initial(mode), termination, semantics);
+            const auto run = orbit.history().get<HybridDiscreteEvolutionRun>();
+            ARIADNE_TESTING_REQUIRE(run != nullptr);
+            std::vector<HybridDiscretePath> paths;
+            const bool complete = visit_hybrid_discrete_paths(*run, Integer(1), [&](const HybridDiscretePath& path) {
+                paths.push_back(path);
+                return true;
+            });
+            ARIADNE_TESTING_PROVE(complete == (semantics == Semantics::UPPER));
+            ARIADNE_TESTING_REQUIRE(paths.size() == 4u);
+            SizeType resets = 0u;
+            for (const auto& path: paths) {
+                ARIADNE_TESTING_REQUIRE(path.size() == 2u);
+                const auto& seed = run->history.object(path.front().trajectory).entries.at(path.front().entry).work;
+                const auto& end = run->history.object(path.back().trajectory).entries.at(path.back().entry).work;
+                ARIADNE_TESTING_EXPECT_EQUAL(seed.index, Integer(0));
+                ARIADNE_TESTING_EXPECT_EQUAL(end.index, Integer(1));
+                ARIADNE_TESTING_PROVE(!seed.incoming_branch);
+                ARIADNE_TESTING_REQUIRE(end.incoming_branch.has_value());
+                if (end.incoming_branch->event)
+                    ++resets;
+                ARIADNE_TESTING_PROVE(hybrid_discrete_witness_seed_feasible(*run, Integer(1), path, seed.enclosure.parameter_domain())
+                                      == (semantics == Semantics::LOWER));
+                ARIADNE_TESTING_PROVE(!hybrid_discrete_witness_seed_feasible(*run, Integer(1), path, ExactBoxType({{2.0_x, 2.0_x}})));
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL(resets, 2u);
+            SizeType visited = 0u;
+            ARIADNE_TESTING_PROVE(!visit_hybrid_discrete_paths(*run, Integer(1), [&](const HybridDiscretePath&) {
+                ++visited;
+                return false;
+            }));
+            ARIADNE_TESTING_EXPECT_EQUAL(visited, 1u);
+            ARIADNE_TESTING_PROVE(!visit_hybrid_discrete_paths(*run, Integer(2), [](const HybridDiscretePath&) { return true; }));
+        }
+
+        DiscreteTimeHybridAutomaton guarded;
+        guarded.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x + 1}));
+        guarded.new_mode(target, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
+        guarded.new_urgent_transition(mode, event, target, {next(x) = x + 3}, x >= 5 / 8_q);
+        Evolver uncertain(guarded);
+        const auto stopped = uncertain.orbit(initial(mode), termination, Semantics::LOWER);
+        const auto stopped_run = stopped.history().get<HybridDiscreteEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(stopped_run != nullptr);
+        SizeType count = 0u;
+        visit_hybrid_discrete_paths(*stopped_run, Integer(1), [&](const HybridDiscretePath&) { ++count; return true; });
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 0u);
+        uncertain.configuration().set_initial_subdivision_depth(2u);
+        const auto split = uncertain.orbit(initial(mode), termination, Semantics::LOWER);
+        const auto split_run = split.history().get<HybridDiscreteEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(split_run != nullptr);
+        visit_hybrid_discrete_paths(*split_run, Integer(1), [&](const HybridDiscretePath&) { ++count; return true; });
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 3u);
     }
 
     Void test_horizon_and_blocked() {
@@ -2632,6 +2699,7 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_hybrid_discrete_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_orbit_and_branches);
+    ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_native_hybrid_discrete_path_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_horizon_and_blocked);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_resume_clone_and_budget);
     ARIADNE_TESTING_ADD_TEST(TestHybridDiscreteTimeEvolver, test_ordinary_and_hybrid_joint_input_resume);

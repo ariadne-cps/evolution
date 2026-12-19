@@ -455,7 +455,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
         initial.entries[0u].result = 10;
         initial.entries.push_back({
             1, EvolutionEntryOrigin{0u, 2u},
-             11
+            11
         });
         const auto root = run.history.create_root(std::move(initial), EvolutionTrajectoryMetadata{});
         EvolutionTrajectoryMetadata left_meta, right_meta;
@@ -473,7 +473,7 @@ class TestOrbitHistory : public Testing::ContextFixture {
         replacement.entries[0u].result = 12;
         replacement.entries.push_back({
             5, EvolutionEntryOrigin{0u, 0u},
-             std::nullopt
+            std::nullopt
         });
         const auto merged = run.history.add_child(root, std::move(replacement), std::move(replacement_meta));
         const auto root_id = GenealogyCheckpointId{

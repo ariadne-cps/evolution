@@ -276,7 +276,10 @@ class EvolutionGenealogyView {
             const EvolutionCheckpointId source{id.native.trajectory, entry.origin->entry};
             result.incoming.push_back({
                 {id.root_index, source},
-                id, GenealogyEdgeKind::CONTINUATION, entry.origin->successor, operation(tree, source, entry.origin->successor)
+                id,
+                GenealogyEdgeKind::CONTINUATION,
+                entry.origin->successor,
+                operation(tree, source, entry.origin->successor)
             });
         } else if (id.native.entry == 0u) {
             const auto& metadata = tree.metadata(id.native.trajectory);
@@ -284,7 +287,10 @@ class EvolutionGenealogyView {
                 for (const auto& source: metadata.recombined_checkpoints)
                     result.incoming.push_back({
                         {id.root_index, source},
-                        id, GenealogyEdgeKind::RECOMBINATION, std::nullopt, GenealogyOperation::RECOMBINATION
+                        id,
+                        GenealogyEdgeKind::RECOMBINATION,
+                        std::nullopt,
+                        GenealogyOperation::RECOMBINATION
                     });
             } else if (metadata.origin) {
                 const auto parent = tree.parent(id.native.trajectory);
@@ -293,7 +299,10 @@ class EvolutionGenealogyView {
                 const EvolutionCheckpointId source{*parent, metadata.origin->entry};
                 result.incoming.push_back({
                     {id.root_index, source},
-                    id, GenealogyEdgeKind::BRANCH, metadata.origin->successor, operation(tree, source, metadata.origin->successor)
+                    id,
+                    GenealogyEdgeKind::BRANCH,
+                    metadata.origin->successor,
+                    operation(tree, source, metadata.origin->successor)
                 });
             }
         }

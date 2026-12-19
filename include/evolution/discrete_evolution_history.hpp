@@ -170,7 +170,8 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
     Trajectory seed;
     seed.entries.push_back({
         {Integer(0), initial},
-        std::nullopt, std::nullopt
+        std::nullopt,
+        std::nullopt
     });
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;

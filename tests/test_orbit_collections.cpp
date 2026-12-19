@@ -198,7 +198,7 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         trajectory.entries.push_back({source, std::nullopt, Result{{{source, EvolutionSetKind::REACH}, {successor, EvolutionSetKind::INTERMEDIATE}}}});
         trajectory.entries.push_back({
             successor, EvolutionEntryOrigin{0u, 0u},
-             std::nullopt
+            std::nullopt
         });
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;
@@ -212,7 +212,7 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         history.metadata(root).pending_entries = 0u;
         stored.entries.push_back({
             successor, EvolutionEntryOrigin{0u, 1u},
-             Result{{{successor, EvolutionSetKind::FINAL}}}
+            Result{{{successor, EvolutionSetKind::FINAL}}}
         });
         Orbit<LabelledEnclosure> projected(source);
         project_evolution_trajectory(projected, stored);

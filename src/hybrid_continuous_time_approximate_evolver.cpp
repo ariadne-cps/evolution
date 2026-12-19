@@ -95,7 +95,8 @@ EvolutionCheckpointId initialize_history(HistoryEvolver::Forest::TreeRun& tree,
     EvolutionTrajectory<HistoryEvolver::Checkpoint, HistoryEvolver::CommittedResult> seed;
     seed.entries.push_back({
         {HybridTime(0.0_x, 0), 0u, point},
-        std::nullopt, std::nullopt
+        std::nullopt,
+        std::nullopt
     });
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;

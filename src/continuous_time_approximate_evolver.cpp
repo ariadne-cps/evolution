@@ -179,7 +179,8 @@ auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const ApproximateL
         EvolutionTrajectory<Checkpoint, CommittedResult> seed;
         seed.entries.push_back({
             {0u, FloatDP(0, dp), labelled[indexed.first]},
-            std::nullopt, std::nullopt
+            std::nullopt,
+            std::nullopt
         });
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;

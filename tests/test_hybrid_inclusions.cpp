@@ -2026,6 +2026,24 @@ class TestHybridInclusions : public Testing::ContextFixture {
                             witnessed = true;
                         }
                         ARIADNE_TESTING_PROVE(witnessed);
+                        if (crossing) {
+                            // The legal analytic prefix x(t)=t contains
+                            // (t,x)=(1/128,1/128), strictly before the
+                            // certified first contact at 1/64. A boundary
+                            // section alone cannot represent this prefix.
+                            const ExactIntervalType early(0.0078125_x, 0.0078125_x);
+                            bool prefix_observed = false;
+                            for (const auto& reach: orbit.reach()) {
+                                if (reach.location() != source)
+                                    continue;
+                                if (definitely(subset(early, cast_exact_interval(reach.time_range()))) &&
+                                    definitely(subset(early, cast_exact_interval(reach.range_of(RealExpression(x)))))) {
+                                    prefix_observed = true;
+                                    break;
+                                }
+                            }
+                            ARIADNE_TESTING_PROVE(prefix_observed);
+                        }
                         // No fabricated LOWER alternatives after the forced
                         // guard. UPPER may retain additional outer candidates.
                         if (crossing && semantics == Semantics::LOWER)

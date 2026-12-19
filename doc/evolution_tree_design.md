@@ -2416,3 +2416,24 @@ section and reset but not the complete preceding flow tube. A clock-range
 union alone cannot certify that those sections enclose an uninterrupted
 physical witness. That numerical publication/evidence issue must be
 addressed before using such paths for existential STL conclusions.
+
+## Retaining the certified first-contact flow prefix
+
+The existing first-contact certificate for inclusion tubes proves a legal
+continuous prefix for each actual incoming trajectory up to an admitted
+contact. Previously only the guard-restricted contact enclosure and reset
+were published. This lost the earlier physical-time observations needed
+by trajectory consumers, even though the numerical tube was already
+available. Publish that tube as a REACH contribution, restricted by the
+existing necessary source flow conditions. The first-contact proof, not
+these outer restrictions, justifies retaining the prefix. This enclosure
+may contain spurious points; it is not evidence that flow continues past
+the first contact. The common prefix is published once, and only after
+at least one reset has passed the existing admission checks. The original
+contact and reset outputs are preserved. No new event algorithm, semantic
+flag, solver or projection format is introduced.
+
+The native/clocked equation and inclusion parity regression now also
+requires an observation at an analytic point strictly before the urgent
+contact, using both the physical clock and the state range. The existing
+positive reset and negative guard/invariant regressions are unchanged.

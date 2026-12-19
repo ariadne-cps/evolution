@@ -123,6 +123,19 @@ bool try_publish_lower_certified_crossings(
             HybridEnclosure reset = witnessed_crossing;
             if (!apply_admitted_transition_reset(system, reset, crossing, Semantics::LOWER))
                 continue;
+            if (!published) {
+                // A certified first contact proves a physical source
+                // prefix, not merely a feasible boundary section. Keep
+                // the numerical tube enclosing that prefix, subject to
+                // the existing necessary flow restrictions. These do not
+                // supply the LOWER proof (the first-contact certificate
+                // above does). The tube may overapproximate the prefix;
+                // it does not certify post-contact flow. Share it once
+                // across all admitted reset alternatives.
+                HybridEnclosure prefix = tube;
+                apply_outer_flow_blockers(prefix, transitions);
+                result.record_reach(prefix);
+            }
             result.record_reach(witnessed_crossing);
             result.record_intermediate(reset);
             result.transition_to(reset, crossing.event, crossing.event_kind);

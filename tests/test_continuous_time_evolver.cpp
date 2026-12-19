@@ -40,6 +40,7 @@
 #include "algebra/vector.hpp"
 #include "drawing/labelled_figure.hpp"
 #include "evolution/continuous_time_evolver.hpp"
+#include "evolution/continuous_trajectory_evidence.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/genealogy_time_slice.hpp"
 #include "evolution/orbit.hpp"
@@ -281,6 +282,54 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_WITHIN(bounds.lower_bound().raw().get_d(), -0.75 + static_cast<double>(i), 1e-8);
             ARIADNE_TESTING_EXPECT_WITHIN(bounds.upper_bound().raw().get_d(), 0.25 + static_cast<double>(i), 1e-8);
         }
+    }
+
+    Void test_continuous_lower_trajectory_evidence() {
+        RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        TaylorPicardIntegrator integrator(step_maximum_error = 1e-8);
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        auto& config = evolver.configuration();
+        config.set_maximum_step_size(0.125);
+        config.set_enable_reconditioning(false);
+        const Rational horizon(1, 4);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        config.set_initial_subdivision_depth(1u);
+        const auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        const auto candidates = continuous_lower_witness_candidates(lower, horizon);
+        ARIADNE_TESTING_REQUIRE(candidates.size() == 2u);
+        for (const auto& candidate: candidates) {
+            const auto& seed = lower.history.object(candidate.seed.trajectory).entries.front().work.second;
+            ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(lower, horizon, candidate, seed.parameter_domain()));
+            ARIADNE_TESTING_PROVE(!continuous_witness_seed_feasible(lower, horizon, candidate, ExactBoxType({{2.0_x, 2.0_x}})));
+            ARIADNE_TESTING_PROVE(!continuous_witness_seed_feasible(lower, Rational(1, 2), candidate, seed.parameter_domain()));
+        }
+        const auto upper = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(continuous_lower_witness_candidates(upper, horizon).empty());
+        auto malformed = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        const auto branch = malformed.history.children(malformed.history.root().value()).front();
+        malformed.history.object(branch).entries.back().work.first = Dyadic(0.5_x);
+        ARIADNE_TESTING_EXPECT_EQUAL(continuous_lower_witness_candidates(malformed, horizon).size(), 1u);
+
+        config.set_initial_subdivision_depth(0u);
+        config.set_maximum_enclosure_radius(0.125);
+        const auto stopped = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(continuous_lower_witness_candidates(stopped, horizon).empty());
+        const auto zero = evolver.evolution_history(initial, Real(0), Semantics::LOWER);
+        const auto zero_candidates = continuous_lower_witness_candidates(zero, Rational(0));
+        ARIADNE_TESTING_REQUIRE(zero_candidates.size() == 1u);
+        ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(zero, Rational(0), zero_candidates.front(), initial.parameter_domain()));
+
+        auto constrained = initial;
+        const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
+        constrained.new_positive_state_constraint(coordinate - Real(1 / 4_q));
+        constrained.new_negative_state_constraint(coordinate - Real(1 / 2_q));
+        const auto constrained_run = evolver.evolution_history(constrained, Real(0), Semantics::LOWER);
+        const auto constrained_candidates = continuous_lower_witness_candidates(constrained_run, Rational(0));
+        ARIADNE_TESTING_REQUIRE(constrained_candidates.size() == 1u);
+        const auto candidate = constrained_candidates.front();
+        ARIADNE_TESTING_PROVE(!continuous_witness_seed_feasible(constrained_run, Rational(0), candidate, initial.parameter_domain()));
+        ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(constrained_run, Rational(0), candidate, ExactBoxType({{0.375_x, 0.375_x}})));
     }
 
     Void test_ordinary_recombination_at_native_time() {
@@ -1288,6 +1337,7 @@ int main(int argc, const char* argv[]) {
     ARIADNE_TESTING_SUITE("test_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_genealogical_unsplit_initial);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_initial_partition_precedes_propagation);
+    ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_continuous_lower_trajectory_evidence);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_ordinary_recombination_at_native_time);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_recombination_respects_independent_adaptive_clocks);
     ARIADNE_TESTING_ADD_TEST(TestContinuousTimeEvolver, test_adaptive_history_does_not_inherit_subthreshold_steps);

@@ -2354,3 +2354,23 @@ Regressions cover a constrained interior seed, a sign-flipping equation
 that cannot have independently selected positive witnesses at successive
 ticks, rejected infeasible boxes, and a single inclusion input history
 with the correct current-input auxiliary at every tick.
+
+## Whole-path witness evidence for ordinary continuous LOWER
+
+The native continuous LOWER run can certify a witness-bearing path without
+requiring the same numerical coordinates in all charts. A complete admitted
+path is audited for singleton endpoint clocks, positive flow durations,
+reach-clock coverage, canonical linear continuation and same-clock
+reconditioning. A stopped or malformed sibling cannot invalidate another
+complete path. Numerical flow and chart-replacement guarantees belong to
+the validated evolver; topology alone does not supply these guarantees.
+
+A feasible nonempty parameter box in the actual admitted initial source
+establishes a physical seed witness, using validated constraint ranges.
+The native LOWER continuation preserves a physical trajectory within the
+whole path's reach and endpoint enclosures. The seed box is not a parameter
+restriction on later charts, since continuous integration can introduce or
+change coordinates. This is intentionally a sufficient coarse certificate;
+a formula that is inconclusive on the whole path may remain inconclusive
+even if a particular physical trajectory satisfies it. No reached outer
+point or independently chosen time-section is treated as an existence proof.

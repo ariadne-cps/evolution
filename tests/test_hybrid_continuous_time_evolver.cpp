@@ -276,6 +276,52 @@ class TestHybridEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(saw_target);
     }
 
+    Void test_native_lower_path_evidence() {
+        ContinuousTimeHybridAutomaton system;
+        const DiscreteLocation target(2);
+        system.new_mode(q, {dot(x) = 0, dot(y) = 0});
+        system.new_mode(target, {dot(x) = 0, dot(y) = 0});
+        system.new_transition(q, e, target, {next(x) = x + 3, next(y) = y}, x >= -1, EventKind::URGENT);
+        _set_evolver(system);
+        evolver_ptr->configuration().set_maximum_step_size(0.125);
+        evolver_ptr->configuration().set_initial_subdivision_depth(1u);
+        const HybridBoxSet initial(q, {-0.25_dec <= x <= 0.25_dec, -0.125_dec <= y <= 0.125_dec});
+        const Rational horizon(1, 4);
+        const auto orbit = evolver_ptr->orbit(initial, HybridTime(0.25_x, 3), Semantics::LOWER);
+        const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(run != nullptr);
+        SizeType count = 0u;
+        visit_hybrid_continuous_lower_paths(*run, horizon, [&](const HybridContinuousPath& path) {
+            ++count;
+            const auto first = path.checkpoints.front(), last = path.checkpoints.back();
+            const auto& seed = run->history->object(first.trajectory).entries.at(first.entry).work.enclosure;
+            const auto& end = run->history->object(last.trajectory).entries.at(last.entry);
+            ARIADNE_TESTING_PROVE(end.result->contributions.at(path.final_ordinal).enclosure.location() == target);
+            ARIADNE_TESTING_PROVE(hybrid_continuous_witness_seed_feasible(*run, horizon, path, seed.continuous_set().reduced_domain()));
+            ARIADNE_TESTING_PROVE(!hybrid_continuous_witness_seed_feasible(*run, Rational(1, 2), path, seed.continuous_set().reduced_domain()));
+            ARIADNE_TESTING_PROVE(!hybrid_continuous_witness_seed_feasible(*run, horizon, path, ExactBoxType({{4, 4}, {0, 0}})));
+            return true;
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 2u);
+        count = 0u;
+        visit_hybrid_continuous_lower_paths(*run, horizon, [&](const HybridContinuousPath&) {
+            ++count;
+            return false;
+        });
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 1u);
+        const auto stopped = evolver_ptr->orbit(initial, HybridTime(0.25_x, 0), Semantics::LOWER);
+        const auto stopped_run = stopped.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(stopped_run != nullptr);
+        count = 0u;
+        visit_hybrid_continuous_lower_paths(*stopped_run, horizon, [&](const HybridContinuousPath&) { ++count; return true; });
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 0u);
+        const auto upper = evolver_ptr->orbit(initial, HybridTime(0.25_x, 3), Semantics::UPPER);
+        const auto upper_run = upper.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(upper_run != nullptr);
+        visit_hybrid_continuous_lower_paths(*upper_run, horizon, [&](const HybridContinuousPath&) { ++count; return true; });
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 0u);
+    }
+
     Void test_components_and_copy_ownership();
     Void test_default_timing_and_policies();
     Void test_impact_and_optional_transition();
@@ -1535,6 +1581,7 @@ Void TestHybridEvolver::test_transverse_linear_crossing() {
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_hybrid_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_native_upper_path_evidence);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_native_lower_path_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_components_and_copy_ownership);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_default_timing_and_policies);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_impact_and_optional_transition);

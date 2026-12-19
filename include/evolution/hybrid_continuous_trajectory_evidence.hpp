@@ -23,7 +23,7 @@
  */
 
 /** @file evolution/hybrid_continuous_trajectory_evidence.hpp
- *  @brief Native continuous hybrid outer path evidence.
+ *  @brief Native continuous hybrid trajectory evidence.
  */
 
 #ifndef ARIADNE_HYBRID_CONTINUOUS_TRAJECTORY_EVIDENCE_HPP
@@ -33,9 +33,11 @@
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "evolution/hybrid_evolution_tree.hpp"
+#include "evolution/trajectory_seed_evidence.hpp"
 #include "numeric/rational.hpp"
 
 namespace Ariadne {
@@ -49,6 +51,7 @@ namespace Ariadne {
 struct HybridContinuousPath {
     std::vector<EvolutionCheckpointId> checkpoints;
     std::size_t final_ordinal;
+    friend bool operator==(const HybridContinuousPath&, const HybridContinuousPath&) = default;
 };
 
 namespace EvolutionDetail {
@@ -62,9 +65,39 @@ inline std::optional<RationalInterval> hybrid_continuous_evidence_clock(const Hy
     return RationalInterval(Rational(l), Rational(u));
 }
 
-} // namespace EvolutionDetail
+/** @brief Necessary coverage of elapsed clock time by recorded flow tubes.
+ *  @details The native LOWER step supplies the physical continuation proof.
+ *  A union of outer clock intervals alone never establishes existence.
+ */
+inline bool hybrid_continuous_prefix_recorded(const HybridEvolutionCommittedResult& local,
+                                               const Rational& first, const Rational& last) {
+    if (last < first)
+        return false;
+    if (last == first)
+        return true;
+    std::vector<RationalInterval> clocks;
+    for (const auto& contribution: local.contributions) {
+        if (contribution.kind != EvolutionSetKind::REACH || definitely(contribution.enclosure.is_empty()))
+            continue;
+        const auto clock = hybrid_continuous_evidence_clock(contribution.enclosure);
+        if (!clock)
+            return false;
+        clocks.push_back(*clock);
+    }
+    std::sort(clocks.begin(), clocks.end(), [](const auto& a, const auto& b) {
+        return a.lower_bound() < b.lower_bound();
+    });
+    Rational covered = first;
+    for (const auto& clock: clocks) {
+        if (clock.lower_bound() > covered)
+            break;
+        if (clock.upper_bound() > covered)
+            covered = clock.upper_bound();
+    }
+    return covered >= last;
+}
 
-/** @brief Stream outer paths of the native UPPER run to an absolute physical horizon.
+/** @brief Shared traversal of native hybrid horizon paths.
  *  @details The numerical coverage guarantee is the producer's UPPER
  *  semantics. This read-only audit requires a singleton initial clock,
  *  canonical provenance and exact horizon finals. A local final and
@@ -73,17 +106,19 @@ inline std::optional<RationalInterval> hybrid_continuous_evidence_clock(const Hy
  *  replacement. Outer local reach contributions can be shared by all
  *  outgoing alternatives; they are not branch-specific inner images.
  *  Unsupported or prematurely stopped paths prevent a complete cover.
- *  Visitor cancellation returns false. No physical existence is inferred.
+ *  LOWER excludes recombination and incomplete flow observations; its
+ *  candidates are not a complete cover. Visitor cancellation returns false.
+ *  No physical existence is inferred from this traversal alone.
  */
 template<class Visitor>
-bool visit_hybrid_continuous_upper_paths(const HybridContinuousEvolutionRun& run,
-                                         const Rational& terminal, Visitor&& visitor) {
-    using EvolutionDetail::hybrid_continuous_evidence_clock;
+bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
+                                   const Rational& terminal, Visitor&& visitor) {
     using Kind = HybridEvolutionSuccessorKind;
     if (!is_finite(terminal))
         throw std::invalid_argument("Nonfinite hybrid continuous horizon");
-    if (run.semantics != Semantics::UPPER || !run.history)
+    if ((run.semantics != Semantics::UPPER && run.semantics != Semantics::LOWER) || !run.history)
         return false;
+    const bool lower = run.semantics == Semantics::LOWER;
     const auto& history = *run.history;
     validate_evolution_history(history);
     const auto root = history.root();
@@ -105,8 +140,12 @@ bool visit_hybrid_continuous_upper_paths(const HybridContinuousEvolutionRun& run
         const auto node = nodes[i];
         const auto children = history.children(node);
         nodes.insert(nodes.end(), children.begin(), children.end());
-        for (const auto source: history.metadata(node).recombined_checkpoints)
+        for (const auto source: history.metadata(node).recombined_checkpoints) {
+            // A recombination only has outer coverage semantics.
+            if (lower)
+                return false;
             replacements[&entry_at(source)].push_back({node, 0u});
+        }
     }
 
     struct Frame {
@@ -167,6 +206,12 @@ bool visit_hybrid_continuous_upper_paths(const HybridContinuousEvolutionRun& run
                         complete = false;
                         continue;
                     }
+                    if (lower && (entry.work.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS
+                            ? clock->lower_bound() != terminal || clock->upper_bound() != terminal
+                            : !hybrid_continuous_prefix_recorded(local, clock->lower_bound(), terminal))) {
+                        complete = false;
+                        continue;
+                    }
                     has_final = true;
                     emitted = true;
                     if (!visitor(HybridContinuousPath{path, j}))
@@ -222,13 +267,70 @@ bool visit_hybrid_continuous_upper_paths(const HybridContinuousEvolutionRun& run
                 valid = false;
                 break;
         }
+        if (valid && lower && successor.kind != Kind::INITIAL_SUBDIVISION) {
+            if (entry.work.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS ||
+                successor.kind == Kind::RECONDITIONING) {
+                // Starting-event processing and chart replacement consume
+                // no physical time. Do not invent a swept interval from them.
+                valid = destination_clock->lower_bound() >= source_clock->lower_bound() &&
+                        destination_clock->upper_bound() <= source_clock->upper_bound();
+            } else {
+                valid = hybrid_continuous_prefix_recorded(local, source_clock->lower_bound(),
+                                                           destination_clock->upper_bound());
+            }
+        }
         if (!valid) {
             complete = false;
             continue;
         }
         stack.push_back({successor.checkpoint});
     }
-    return complete && emitted;
+    return !lower && complete && emitted;
+}
+
+} // namespace EvolutionDetail
+
+/** @brief Visit complete native UPPER paths; return true only for a complete cover. */
+template<class Visitor>
+bool visit_hybrid_continuous_upper_paths(const HybridContinuousEvolutionRun& run,
+                                         const Rational& terminal, Visitor&& visitor) {
+    if (run.semantics != Semantics::UPPER)
+        return false;
+    return EvolutionDetail::visit_hybrid_continuous_paths(run, terminal, std::forward<Visitor>(visitor));
+}
+
+/** @brief Visit complete native LOWER paths, independently of stopped siblings.
+ *  @details Each native branch retains its reached-subset guarantee.
+ *  Structural clock/flow checks exclude incomplete observations, not
+ *  replace the numerical proof. The visitor can stop at its own budget.
+ */
+template<class Visitor>
+void visit_hybrid_continuous_lower_paths(const HybridContinuousEvolutionRun& run,
+                                         const Rational& terminal, Visitor&& visitor) {
+    if (run.semantics == Semantics::LOWER)
+        EvolutionDetail::visit_hybrid_continuous_paths(run, terminal, std::forward<Visitor>(visitor));
+}
+
+/** @brief Certify a nonempty admitted source for a complete native LOWER path.
+ *  @details This certifies the whole path, not a restriction of later
+ *  numerical charts to the selected source parameters. No coordinate
+ *  correspondence is assumed across resets or reconditioning.
+ */
+inline bool hybrid_continuous_witness_seed_feasible(const HybridContinuousEvolutionRun& run,
+                                                    const Rational& terminal, const HybridContinuousPath& path,
+                                                    const ExactBoxType& box) {
+    if (run.semantics != Semantics::LOWER || path.checkpoints.empty())
+        return false;
+    bool found = false;
+    visit_hybrid_continuous_lower_paths(run, terminal, [&](const HybridContinuousPath& candidate) {
+        found = candidate == path;
+        return !found;
+    });
+    if (!found)
+        return false;
+    const auto id = path.checkpoints.front();
+    const auto& seed = run.history->object(id.trajectory).entries.at(id.entry).work.enclosure;
+    return EvolutionDetail::trajectory_seed_box_feasible(seed.continuous_set(), box);
 }
 
 } // namespace Ariadne

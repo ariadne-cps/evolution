@@ -2437,3 +2437,23 @@ The native/clocked equation and inclusion parity regression now also
 requires an observation at an analytic point strictly before the urgent
 contact, using both the physical clock and the state range. The existing
 positive reset and negative guard/invariant regressions are unchanged.
+
+## Continuous hybrid LOWER horizon witnesses
+
+Reuse the existing checkpoint traversal for native LOWER paths. Unlike
+UPPER, LOWER never follows recombination; stopped siblings do not prevent
+visiting other horizon candidates. Starting-event processing and numerical
+chart replacement consume no time. Each advancing edge and final requires
+recorded REACH clock intervals covering the elapsed outer clock span.
+This check is necessary, not a new numerical existence proof. It can
+conservatively exclude a valid but insufficiently observed path.
+
+Physical existence is established from a nonempty feasible box in the
+admitted initial chart together with the producer's certified LOWER
+continuations. The observation remains the whole path, including the
+source prefix and both sides of resets. No restriction of later charts,
+interpolation, or independent time-section witness selection is justified
+by seed refinement. No new event criterion or producer classification
+is introduced. Regression checks exact-time urgent reset paths, sibling
+admission, premature stops, invalid source boxes, wrong semantics, budget
+cancellation and independent permissive inclusion continuations.

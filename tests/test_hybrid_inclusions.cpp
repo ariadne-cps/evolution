@@ -31,6 +31,7 @@
 
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_evolution_tree.hpp"
+#include "evolution/hybrid_continuous_trajectory_evidence.hpp"
 #include "function/taylor_model.hpp"
 #include "integration/integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
@@ -3028,6 +3029,17 @@ class TestHybridInclusions : public Testing::ContextFixture {
                 }
             }
             ARIADNE_TESTING_PROVE(source_final && early_reset && late_reset);
+            const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
+            ARIADNE_TESTING_REQUIRE(run != nullptr);
+            SizeType paths = 0u;
+            visit_hybrid_continuous_lower_paths(*run, Rational(1, 16), [&](const HybridContinuousPath& path) {
+                ++paths;
+                const auto id = path.checkpoints.front();
+                const auto& seed = run->history->object(id.trajectory).entries.at(id.entry).work.enclosure;
+                ARIADNE_TESTING_PROVE(hybrid_continuous_witness_seed_feasible(*run, Rational(1, 16), path, seed.continuous_set().reduced_domain()));
+                return true;
+            });
+            ARIADNE_TESTING_EXPECT_EQUAL(paths, 3u);
         }
     }
 

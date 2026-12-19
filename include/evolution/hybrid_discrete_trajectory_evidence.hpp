@@ -128,7 +128,7 @@ bool visit_hybrid_discrete_paths(const HybridDiscreteEvolutionRun& run,
             }
 
             if (work.index != first + Integer(path.size()) ||
-                (work.index == first) == work.incoming_branch.has_value()) {
+                (work.index == first ? work.incoming_branch.has_value() : !work.incoming_branch.has_value())) {
                 complete = false;
                 pop();
                 continue;

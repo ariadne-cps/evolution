@@ -146,7 +146,8 @@ class TestHybridContinuousTimeApproximateEvolver : public Ariadne::Testing::Cont
             ARIADNE_TESTING_EXPECT_EQUAL(prefix[i + 1u].origin->successor, 0u);
             ARIADNE_TESTING_REQUIRE(prefix[i].result->duration.has_value());
             ARIADNE_TESTING_PROVE(same(prefix[i + 1u].work.time.continuous_time() -
-                                      prefix[i].work.time.continuous_time(), *prefix[i].result->duration));
+                                           prefix[i].work.time.continuous_time(),
+                                       *prefix[i].result->duration));
         }
         const auto& before = prefix.back();
         ARIADNE_TESTING_REQUIRE(before.result.has_value());

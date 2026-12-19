@@ -74,7 +74,7 @@ std::vector<EvolutionCheckpointId> recombine_ordinary_frontier(
             ++end;
         }
         std::vector<EvolutionCheckpointId> group(frontier.begin() + static_cast<std::ptrdiff_t>(first),
-                                                  frontier.begin() + static_cast<std::ptrdiff_t>(end));
+                                                 frontier.begin() + static_cast<std::ptrdiff_t>(end));
         first = end;
         if (group.size() < 2u) {
             ready.push_back(group.front());
@@ -97,7 +97,7 @@ std::vector<EvolutionCheckpointId> recombine_ordinary_frontier(
             for (const auto index: output.source_indices)
                 metadata.recombined_checkpoints.push_back(group[index]);
             replacements.push_back({make_work(representative, LabelledEnclosure(
-                                        output.enclosure, labels.state_space(), labels.auxiliary_space())),
+                                                                  output.enclosure, labels.state_space(), labels.auxiliary_space())),
                                     std::move(metadata)});
         }
         const auto next = publish_recombination(history, group, std::move(replacements));

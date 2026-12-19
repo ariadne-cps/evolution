@@ -34,12 +34,12 @@
 #include <utility>
 #include <vector>
 
-#include "evolution/ordinary_recombination.hpp"
 #include "evolution/evolution_history.hpp"
-#include "evolution/initial_subdivision.hpp"
-#include "evolution/genealogy_operation.hpp"
 #include "evolution/genealogy_observation.hpp"
+#include "evolution/genealogy_operation.hpp"
+#include "evolution/initial_subdivision.hpp"
 #include "evolution/orbit.hpp"
+#include "evolution/ordinary_recombination.hpp"
 #include "numeric/integer.hpp"
 
 namespace Ariadne {
@@ -78,11 +78,16 @@ struct DiscreteEvolutionResult {
     /** @brief Report the recorded stopping decision, without certifying coverage. */
     GenealogyStopReason genealogy_stop_reason() const {
         switch (kind) {
-            case DiscreteEvolutionStepKind::ADVANCE: return GenealogyStopReason::NONE;
-            case DiscreteEvolutionStepKind::INITIAL_SUBDIVISION: return GenealogyStopReason::NONE;
-            case DiscreteEvolutionStepKind::HORIZON: return GenealogyStopReason::HORIZON;
-            case DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT: return GenealogyStopReason::LOWER_SIZE_LIMIT;
-            default: return GenealogyStopReason::UNKNOWN;
+            case DiscreteEvolutionStepKind::ADVANCE:
+                return GenealogyStopReason::NONE;
+            case DiscreteEvolutionStepKind::INITIAL_SUBDIVISION:
+                return GenealogyStopReason::NONE;
+            case DiscreteEvolutionStepKind::HORIZON:
+                return GenealogyStopReason::HORIZON;
+            case DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT:
+                return GenealogyStopReason::LOWER_SIZE_LIMIT;
+            default:
+                return GenealogyStopReason::UNKNOWN;
         }
     }
 
@@ -90,9 +95,12 @@ struct DiscreteEvolutionResult {
     GenealogyOperation genealogy_operation(std::size_t ordinal) const {
         (void)successors.at(ordinal);
         switch (kind) {
-            case DiscreteEvolutionStepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
-            case DiscreteEvolutionStepKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
-            default: return GenealogyOperation::UNKNOWN;
+            case DiscreteEvolutionStepKind::ADVANCE:
+                return GenealogyOperation::PROGRESSION;
+            case DiscreteEvolutionStepKind::INITIAL_SUBDIVISION:
+                return GenealogyOperation::INITIAL_SUBDIVISION;
+            default:
+                return GenealogyOperation::UNKNOWN;
         }
     }
 
@@ -131,7 +139,7 @@ struct DiscreteEvolutionRun {
     Orbit<LabelledEnclosure> project_orbit() const {
         const auto root = history.root().value();
         Orbit<LabelledEnclosure> orbit(history.object(root).entries.front().work.enclosure,
-                                      TimeDomainType::DISCRETE, semantics);
+                                       TimeDomainType::DISCRETE, semantics);
         for (const auto& id: publication_order) {
             const auto& result = history.object(id.trajectory).entries.at(id.entry).result.value();
             for (const auto& contribution: result.contributions)
@@ -140,7 +148,6 @@ struct DiscreteEvolutionRun {
         return orbit;
     }
 };
-
 
 /** @brief Admit optional initial pieces, then execute the native discrete evolution.
  *  @details With explicit UPPER recombination, advance the pending frontier
@@ -161,7 +168,10 @@ DiscreteEvolutionRun run_discrete_evolution_history(const LabelledEnclosure& ini
     DiscreteEvolutionRun run{Semantics::NONE, {}, {}};
     using Trajectory = EvolutionTrajectory<DiscreteEvolutionCheckpoint, DiscreteEvolutionCommittedResult>;
     Trajectory seed;
-    seed.entries.push_back({{Integer(0), initial}, std::nullopt, std::nullopt});
+    seed.entries.push_back({
+        {Integer(0), initial},
+        std::nullopt, std::nullopt
+    });
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;
     const auto root = run.history.create_root(std::move(seed), metadata);

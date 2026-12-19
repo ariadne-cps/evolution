@@ -150,7 +150,8 @@ bool visit_hybrid_discrete_paths(const HybridDiscreteEvolutionRun& run,
             for (std::size_t i = 0u; valid && i != local.contributions.size(); ++i) {
                 const auto& contribution = local.contributions[i];
                 const auto kind = at_horizon && i + 1u == expected ? EvolutionSetKind::FINAL
-                                 : i == 0u ? EvolutionSetKind::REACH : EvolutionSetKind::INTERMEDIATE;
+                                : i == 0u                          ? EvolutionSetKind::REACH
+                                                                   : EvolutionSetKind::INTERMEDIATE;
                 valid = contribution.kind == kind && contribution.enclosure.location() == work.enclosure.location() &&
                         hybrid_discrete_evidence_at(contribution.enclosure, work.index);
             }

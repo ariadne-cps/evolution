@@ -71,23 +71,23 @@ template<class W, class R>
 struct EvolutionEntry {
     W work;                                     //!< System-specific checkpoint.
     std::optional<EvolutionEntryOrigin> origin; //!< Same-trajectory predecessor; absent for the seed.
-    std::optional<R> result;                     //!< Absent until processing succeeds.
+    std::optional<R> result;                    //!< Absent until processing succeeds.
 };
 
 /** @brief One trajectory's history, with explicit replacement of pending entries. */
 template<class W, class R>
 struct EvolutionTrajectory {
     std::vector<EvolutionEntry<W, R>> entries; //!< Seed followed by continuations and numerical pieces.
-    std::vector<std::size_t> retired_entries;   //!< Unprocessed checkpoints replaced by recombination.
+    std::vector<std::size_t> retired_entries;  //!< Unprocessed checkpoints replaced by recombination.
 };
 
 /** @brief Common local completion and origin metadata, independent of physical dynamics.
  *  @note Neither completion nor provenance is an existence or coverage certificate.
  */
 struct EvolutionTrajectoryMetadata {
-    std::optional<EvolutionEntryOrigin> origin;            //!< Parent entry/successor producing the seed, absent for root or replacement.
+    std::optional<EvolutionEntryOrigin> origin;                //!< Parent entry/successor producing the seed, absent for root or replacement.
     std::vector<EvolutionCheckpointId> recombined_checkpoints; //!< Exact multiple-source provenance of a replacement.
-    std::size_t pending_entries = 0u;                       //!< Number of still-pending local work items.
+    std::size_t pending_entries = 0u;                          //!< Number of still-pending local work items.
 
     /** @brief All local pieces processed or retired; independent of descendants. */
     bool complete() const noexcept { return pending_entries == 0u; }
@@ -263,10 +263,10 @@ namespace EvolutionDetail {
  *  A failure after mutation invalidates the run; there is no rollback.
  */
 template<class W, class R, class M, class S, class Placement, class TakeWork, class Commit>
-    requires (!std::is_same_v<R, std::remove_cvref_t<S>>) &&
-             requires(S&& result, Commit& commit, const std::vector<EvolutionCheckpointId>& ids) {
-                 { commit(std::move(result), ids) } -> std::same_as<R>;
-             }
+    requires(!std::is_same_v<R, std::remove_cvref_t<S>>) &&
+            requires(S&& result, Commit& commit, const std::vector<EvolutionCheckpointId>& ids) {
+                { commit(std::move(result), ids) } -> std::same_as<R>;
+            }
 std::vector<EvolutionCheckpointId> publish_canonical_step(
     EvolutionHistory<W, R, M>& history, EvolutionCheckpointId id, S&& result,
     Placement placement, TakeWork take_work, Commit commit) {
@@ -409,10 +409,10 @@ std::vector<EvolutionCheckpointId> publish_recombination(
  *  On failure discard the unsuccessful run.
  */
 template<class W, class R, class M, class S>
-    requires (!std::is_same_v<R, S>) &&
-             requires(S&& result, const std::vector<EvolutionCheckpointId>& ids) {
-                 { std::move(result).commit(ids) } -> std::same_as<R>;
-             }
+    requires(!std::is_same_v<R, S>) &&
+            requires(S&& result, const std::vector<EvolutionCheckpointId>& ids) {
+                { std::move(result).commit(ids) } -> std::same_as<R>;
+            }
 std::vector<EvolutionCheckpointId> publish_evolution_step(
     EvolutionHistory<W, R, M>& history, std::vector<EvolutionCheckpointId>& publication_order,
     EvolutionCheckpointId id, S result, bool branches) {

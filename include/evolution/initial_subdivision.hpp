@@ -30,8 +30,8 @@
 
 #include <cstddef>
 #include <limits>
-#include <stdexcept>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -50,7 +50,7 @@ namespace Ariadne::EvolutionDetail {
  */
 template<class E, class ContinuousChart>
 std::optional<std::vector<E>>
-initial_subdivision_pieces(const E& initial, ContinuousChart continuous_chart) {
+    initial_subdivision_pieces(const E& initial, ContinuousChart continuous_chart) {
     auto source = initial;
     const auto& chart = continuous_chart(source);
     if (chart.number_of_parameters() == 0u || definitely(chart.is_empty()))
@@ -71,7 +71,7 @@ initial_subdivision_pieces(const E& initial, ContinuousChart continuous_chart) {
 
 /** @brief Partition an ordinary labelled initial source. */
 inline std::optional<std::vector<LabelledEnclosure>>
-initial_subdivision_pieces(const LabelledEnclosure& initial) {
+    initial_subdivision_pieces(const LabelledEnclosure& initial) {
     return initial_subdivision_pieces(initial, [](const LabelledEnclosure& enclosure) -> const Enclosure& {
         return enclosure.euclidean_set();
     });
@@ -92,7 +92,9 @@ std::vector<EvolutionCheckpointId> publish_initial_admission(
         throw std::invalid_argument("Initial admission requires a positive checkpoint budget");
     std::size_t created = 1u;
     std::vector<EvolutionCheckpointId> admitted;
-    std::vector<std::pair<EvolutionCheckpointId, std::size_t>> pending{{root, depth}};
+    std::vector<std::pair<EvolutionCheckpointId, std::size_t>> pending{
+        {root, depth}
+    };
     while (!pending.empty()) {
         const auto [id, remaining] = pending.back();
         pending.pop_back();

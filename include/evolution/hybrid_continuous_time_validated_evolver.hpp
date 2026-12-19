@@ -642,7 +642,6 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
     //! \brief Enable reconditioning of basic sets (false by default).
     Bool _enable_reconditioning;
 
-
   public:
     const RealType& flow_accuracy() const { return _flow_accuracy; }
     //! \brief Construct the _integrator of the evolver, then set the _flow_accuracy.
@@ -679,7 +678,6 @@ class HybridContinuousTimeEvolverBaseConfiguration<ValidatedTag> : public Config
 
     const Bool& enable_reconditioning() const { return _enable_reconditioning; }
     Void set_enable_reconditioning(const Bool value) { _enable_reconditioning = value; }
-
 
   public:
     /** @brief Perform the specified evolution operation. */

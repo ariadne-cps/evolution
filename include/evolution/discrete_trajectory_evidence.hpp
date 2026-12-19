@@ -75,7 +75,7 @@ struct DiscreteHorizonEvidence {
  *  deliberately not handled by this full-horizon query.
  */
 inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolutionRun& run,
-                                                          const Integer& horizon) {
+                                                         const Integer& horizon) {
     if (horizon < Integer(0))
         throw std::invalid_argument("Discrete evidence horizon must be nonnegative");
     validate_evolution_history(run.history);
@@ -134,8 +134,7 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
             const auto& tick = entry.work.tick;
             bool valid = tick >= Integer(0) && tick <= horizon;
             if (!entry.result) {
-                const bool retired = std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(), i)
-                                     != trajectory.retired_entries.end();
+                const bool retired = std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(), i) != trajectory.retired_entries.end();
                 // The structural audit already requires every retired entry
                 // to be represented by an explicit replacement.
                 if (!valid || !retired || run.semantics == Semantics::LOWER || tick <= Integer(0) || tick >= horizon)
@@ -175,7 +174,10 @@ inline DiscreteHorizonEvidence discrete_horizon_evidence(const DiscreteEvolution
                             local.contributions.size() == 1u && local.contributions.front().kind == EvolutionSetKind::FINAL &&
                             i + 1u == trajectory.entries.size();
                     if (valid && linear && run.semantics == Semantics::LOWER)
-                        evidence.lower_candidates.push_back({{node, 0u}, {node, i}});
+                        evidence.lower_candidates.push_back({
+                            {node, 0u},
+                            {node,  i}
+                        });
                     break;
                 case DiscreteEvolutionStepKind::LOWER_SIZE_LIMIT:
                 default:
@@ -214,9 +216,9 @@ inline std::optional<std::vector<ExactBoxType>> discrete_witness_parameter_boxes
     const DiscreteWitnessCandidate& candidate, const ExactBoxType& terminal_parameters) {
     const auto evidence = discrete_horizon_evidence(run, horizon);
     const auto found = std::find_if(evidence.lower_candidates.begin(), evidence.lower_candidates.end(),
-        [&](const DiscreteWitnessCandidate& item) {
-            return item.seed == candidate.seed && item.terminal == candidate.terminal;
-        });
+                                    [&](const DiscreteWitnessCandidate& item) {
+                                        return item.seed == candidate.seed && item.terminal == candidate.terminal;
+                                    });
     if (found == evidence.lower_candidates.end() || terminal_parameters.is_empty() ||
         !definitely(terminal_parameters.is_bounded()))
         return std::nullopt;
@@ -300,7 +302,8 @@ inline std::optional<std::vector<UpperIntervalType>> discrete_witness_ranges(
         const auto& enclosure = entries[k].work.enclosure;
         const auto map = enclosure.argument_function(
             arguments, enclosure_has_parameter_arguments(arguments) ? enclosure.constant_parameter_count()
-                       : enclosure_has_input_arguments(arguments) ? enclosure.auxiliary_parameter_count() : 0u);
+                       : enclosure_has_input_arguments(arguments)   ? enclosure.auxiliary_parameter_count()
+                                                                    : 0u);
         if (map.result_size() != observable.argument_size())
             throw std::invalid_argument("Discrete witness observable argument size mismatch");
         const auto function = compose(observable, map);

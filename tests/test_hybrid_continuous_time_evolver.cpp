@@ -299,7 +299,10 @@ class TestHybridEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(end.result->contributions.at(path.final_ordinal).enclosure.location() == target);
             ARIADNE_TESTING_PROVE(hybrid_continuous_witness_seed_feasible(*run, horizon, path, seed.continuous_set().reduced_domain()));
             ARIADNE_TESTING_PROVE(!hybrid_continuous_witness_seed_feasible(*run, Rational(1, 2), path, seed.continuous_set().reduced_domain()));
-            ARIADNE_TESTING_PROVE(!hybrid_continuous_witness_seed_feasible(*run, horizon, path, ExactBoxType({{4, 4}, {0, 0}})));
+            ARIADNE_TESTING_PROVE(!hybrid_continuous_witness_seed_feasible(*run, horizon, path, ExactBoxType({
+                                                                                                    {4, 4},
+                                                                                                    {0, 0}
+            })));
             return true;
         });
         ARIADNE_TESTING_EXPECT_EQUAL(count, 2u);
@@ -449,11 +452,14 @@ Void TestHybridEvolver::test_default_timing_and_policies() {
     // A wide UPPER source is propagated as one enclosure, even when
     // the configured LOWER size limit is smaller than its radius.
     ARIADNE_TESTING_REQUIRE(upper.final().size() == 1u);
-    const ExactBoxType translated({{-0.125_x, 0.375_x}, {-ExactDouble(0.01), ExactDouble(0.01)}});
+    const ExactBoxType translated({
+        {          -0.125_x,           0.375_x},
+        {-ExactDouble(0.01), ExactDouble(0.01)}
+    });
     ARIADNE_TESTING_PROVE(definitely(subset(translated, cast_exact_box(upper.final()[0u].state_bounding_box()))));
     expect_final(upper, ExactBoxType({
                             {-ExactDouble(0.126), ExactDouble(0.376)},
-                            {-ExactDouble(0.02), ExactDouble(0.02)}
+                            { -ExactDouble(0.02),  ExactDouble(0.02)}
     }),
                  0.125, 0u);
     auto lower = evolver.orbit(box, HybridTime(0.125_x, 3), Semantics::LOWER);

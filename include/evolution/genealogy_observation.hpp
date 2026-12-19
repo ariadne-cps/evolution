@@ -33,8 +33,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <typeindex>
 #include <type_traits>
+#include <typeindex>
 #include <vector>
 
 #include "evolution/evolution_contribution.hpp"
@@ -77,7 +77,11 @@ class GenealogyNativeRef {
 
 /** @brief Physical observation representation, independent of concrete evolver. */
 enum class GenealogyStateKind : std::uint8_t {
-    UNKNOWN, ORDINARY_ENCLOSURE, HYBRID_ENCLOSURE, ORDINARY_SAMPLE, HYBRID_SAMPLE
+    UNKNOWN,
+    ORDINARY_ENCLOSURE,
+    HYBRID_ENCLOSURE,
+    ORDINARY_SAMPLE,
+    HYBRID_SAMPLE
 };
 
 /** @brief Native clock representation, not a conversion to an approximate scalar. */
@@ -106,8 +110,7 @@ struct GenealogyObservation {
     static GenealogyObservation make(const std::shared_ptr<const void>& owner,
                                      GenealogyStateKind state_kind, S& state,
                                      GenealogyClockKind clock_kind, T& clock) {
-        return {state_kind, clock_kind, GenealogyNativeRef::alias(owner, state),
-                GenealogyNativeRef::alias(owner, clock), {}};
+        return {state_kind, clock_kind, GenealogyNativeRef::alias(owner, state), GenealogyNativeRef::alias(owner, clock), {}};
     }
 };
 

@@ -27,9 +27,9 @@
  */
 
 #include <memory>
+#include <stdexcept>
 #include <utility>
 #include <vector>
-#include <stdexcept>
 
 #include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "evolution/discrete_trajectory_evidence.hpp"
@@ -50,7 +50,9 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             List<PrimedRealAssignment>{next(x) = x + u},
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver evolver(inclusion);
-        const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0.0_x, 0.0_x}
+        }));
         using Bounds = std::vector<std::pair<double, double>>;
         const auto check_collection = [&](const auto& collection, const Bounds& expected) {
             ARIADNE_TESTING_REQUIRE(collection.size() == expected.size());
@@ -92,9 +94,17 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             ARIADNE_TESTING_PROVE(projected.time_domain_type() == TimeDomainType::DISCRETE);
             ARIADNE_TESTING_PROVE(!projected.has_history());
             // x[0]=0, x[n+1]=x[n]+u[n], independent u[n] in [-1,1].
-            check_collection(projected.reach(), {{-1.0, 1.0}, {-2.0, 2.0}});
-            check_collection(projected.intermediate(), {{-1.0, 1.0}, {-2.0, 2.0}});
-            check_collection(projected.final(), {{-2.0, 2.0}});
+            check_collection(projected.reach(), {
+                                                    {-1.0, 1.0},
+                                                    {-2.0, 2.0}
+            });
+            check_collection(projected.intermediate(), {
+                                                           {-1.0, 1.0},
+                                                           {-2.0, 2.0}
+            });
+            check_collection(projected.final(), {
+                                                    {-2.0, 2.0}
+            });
             ARIADNE_TESTING_REQUIRE(projected.final().size() == 1u);
             const auto extent = projected.final()[0u].euclidean_set().bounding_box()[0u];
             ARIADNE_TESTING_PROVE(extent.lower_bound().raw().get_d() <= -2.0);
@@ -103,7 +113,9 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
 
         // A wide source remains one enclosure, retaining the full independent input box.
         evolver.configuration().set_maximum_enclosure_radius(0.75);
-        const auto wide = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto wide = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const auto run_wide = evolver.evolution_history(wide, Integer(1), Semantics::UPPER);
         const auto root_wide = run_wide.history.root().value();
         ARIADNE_TESTING_PROVE(run_wide.history.children(root_wide).empty());
@@ -113,7 +125,9 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
         ARIADNE_TESTING_EXPECT_EQUAL(path[1u].work.enclosure.number_of_parameters(), 2u);
         ARIADNE_TESTING_PROVE(path[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
         const auto projected = run_wide.project_orbit();
-        const Bounds expected{{-2.0, 2.0}};
+        const Bounds expected{
+            {-2.0, 2.0}
+        };
         check_collection(projected.reach(), expected);
         check_collection(projected.intermediate(), expected);
         check_collection(projected.final(), expected);
@@ -132,12 +146,18 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             ARIADNE_TESTING_PROVE(branch[1u].work.enclosure.variable_kinds()[1u] == EnclosureVariableKind::INPUT);
         }
         const auto pieces = partitioned.project_orbit();
-        check_collection(pieces.final(), {{-2.0, 1.0}, {-1.0, 2.0}});
+        check_collection(pieces.final(), {
+                                             {-2.0, 1.0},
+                                             {-1.0, 2.0}
+        });
         // Both initial halves of this exact box are admissible LOWER sources.
         const auto lower_partitioned = evolver.evolution_history(wide, Integer(1), Semantics::LOWER);
         const auto lower_root = lower_partitioned.history.root().value();
         ARIADNE_TESTING_EXPECT_EQUAL(lower_partitioned.history.children(lower_root).size(), 2u);
-        check_collection(lower_partitioned.project_orbit().final(), {{-2.0, 1.0}, {-1.0, 2.0}});
+        check_collection(lower_partitioned.project_orbit().final(), {
+                                                                        {-2.0, 1.0},
+                                                                        {-1.0, 2.0}
+        });
     }
 
     Void test_discrete_inclusion_horizon_evidence() {
@@ -146,7 +166,9 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             List<PrimedRealAssignment>{next(x) = x + u},
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver evolver(inclusion);
-        const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0.0_x, 0.0_x}
+        }));
         const auto upper = evolver.evolution_history(initial, Integer(3), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(upper.semantics == Semantics::UPPER);
         ARIADNE_TESTING_PROVE(upper.project_orbit().semantics() == Semantics::UPPER);
@@ -173,14 +195,20 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             List<RealAssignment>{let(a) = x + u},
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver evolver(inclusion);
-        const auto initial = evolver.enclosure(ExactBoxType({{0.0_x, 0.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0.0_x, 0.0_x}
+        }));
         const auto run = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
         const auto evidence = discrete_horizon_evidence(run, Integer(2));
         ARIADNE_TESTING_REQUIRE(evidence.lower_candidates.size() == 1u);
         const auto candidate = evidence.lower_candidates.front();
         // x0=0, u0=1/2, u1=-1/4, u2=3/4.
-        const ExactBoxType parameters({{0.0_x, 0.0_x}, {0.5_x, 0.5_x},
-                                      {-0.25_x, -0.25_x}, {0.75_x, 0.75_x}});
+        const ExactBoxType parameters({
+            {  0.0_x,   0.0_x},
+            {  0.5_x,   0.5_x},
+            {-0.25_x, -0.25_x},
+            { 0.75_x,  0.75_x}
+        });
         const auto boxes = discrete_witness_parameter_boxes(run, Integer(2), candidate, parameters);
         ARIADNE_TESTING_REQUIRE(boxes.has_value() && boxes->size() == 3u);
         for (SizeType i = 0u; i != boxes->size(); ++i)
@@ -210,7 +238,9 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             List<PrimedRealAssignment>{next(x) = x + u},
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver evolver(inclusion);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         evolver.configuration().set_initial_subdivision_depth(1u);
         evolver.configuration().set_recombination_group_size(2u);
         const auto merged = evolver.orbit(initial, Integer(2), Semantics::UPPER);
@@ -230,7 +260,9 @@ class TestDiscreteTimeInclusionEvolver : public Ariadne::Testing::ContextFixture
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver auxiliary_evolver(with_auxiliary);
         auxiliary_evolver.configuration().set_initial_subdivision_depth(1u);
-        const auto seed = auxiliary_evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto seed = auxiliary_evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const auto separate = auxiliary_evolver.orbit(seed, Integer(2), Semantics::UPPER);
         auxiliary_evolver.configuration().set_recombination_group_size(2u);
         const auto unsupported = auxiliary_evolver.orbit(seed, Integer(2), Semantics::UPPER);

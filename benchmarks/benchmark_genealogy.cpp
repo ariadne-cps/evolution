@@ -83,32 +83,32 @@ List<ArgumentParser> argument_parsers(Options& options) {
     List<ArgumentParser> parsers;
     auto string_arg = [&](const String& name, const String& description, std::string& setting) {
         parsers.append(make_valued_argument_parser("", name, description,
-            [&setting](const String& value) -> VoidFunction {
-                const std::string parsed(value);
-                if (parsed.empty())
-                    throw std::invalid_argument("expected nonempty text");
-                return [&setting, parsed] { setting = parsed; };
-            }));
+                                                   [&setting](const String& value) -> VoidFunction {
+                                                       const std::string parsed(value);
+                                                       if (parsed.empty())
+                                                           throw std::invalid_argument("expected nonempty text");
+                                                       return [&setting, parsed] { setting = parsed; };
+                                                   }));
     };
     auto positive = [&](const String& name, const String& description, double& setting) {
         parsers.append(make_valued_argument_parser("", name, description,
-            [&setting](const String& value) -> VoidFunction {
-                const std::string token(value);
-                std::size_t used = 0u;
-                const double parsed = std::stod(token, &used);
-                if (used != token.size() || !std::isfinite(parsed) || parsed <= 0.0)
-                    throw std::invalid_argument("expected finite positive number");
-                return [&setting, parsed] { setting = parsed; };
-            }));
+                                                   [&setting](const String& value) -> VoidFunction {
+                                                       const std::string token(value);
+                                                       std::size_t used = 0u;
+                                                       const double parsed = std::stod(token, &used);
+                                                       if (used != token.size() || !std::isfinite(parsed) || parsed <= 0.0)
+                                                           throw std::invalid_argument("expected finite positive number");
+                                                       return [&setting, parsed] { setting = parsed; };
+                                                   }));
     };
     auto count = [&](const String& name, const String& description, unsigned& setting) {
         parsers.append(make_valued_argument_parser("", name, description,
-            [&setting](const String& value) -> VoidFunction {
-                const unsigned parsed = Bench::parse_unsigned<unsigned>(value);
-                if (parsed == 0u)
-                    throw std::invalid_argument("expected positive integer");
-                return [&setting, parsed] { setting = parsed; };
-            }));
+                                                   [&setting](const String& value) -> VoidFunction {
+                                                       const unsigned parsed = Bench::parse_unsigned<unsigned>(value);
+                                                       if (parsed == 0u)
+                                                           throw std::invalid_argument("expected positive integer");
+                                                       return [&setting, parsed] { setting = parsed; };
+                                                   }));
     };
     string_arg("scenario", "discrete-equation, discrete-inclusion, continuous-equation, continuous-inclusion, hybrid-urgent, hybrid-permissive", options.scenario);
     string_arg("mode", "verify, tree-native or tree-projected", options.mode);
@@ -140,7 +140,7 @@ Memory memory_snapshot() {
         result.resident_bytes = resident_pages * static_cast<std::uint64_t>(page_size);
 #endif
 #if defined(__linux__) || defined(__APPLE__)
-    struct rusage usage {};
+    struct rusage usage{};
     if (getrusage(RUSAGE_SELF, &usage) == 0 && usage.ru_maxrss >= 0) {
         auto peak = static_cast<std::uint64_t>(usage.ru_maxrss);
 #if defined(__linux__)
@@ -186,10 +186,17 @@ NativeCounts native_counts(const OrbitType& orbit) {
         ++counts.checkpoints;
         counts.edges += entry.incoming.size();
         switch (entry.status) {
-            case GenealogyCheckpointStatus::COMMITTED: ++counts.committed; break;
-            case GenealogyCheckpointStatus::PENDING: ++counts.pending; break;
-            case GenealogyCheckpointStatus::RETIRED: ++counts.retired; break;
-            default: throw std::runtime_error("Unknown checkpoint status");
+            case GenealogyCheckpointStatus::COMMITTED:
+                ++counts.committed;
+                break;
+            case GenealogyCheckpointStatus::PENDING:
+                ++counts.pending;
+                break;
+            case GenealogyCheckpointStatus::RETIRED:
+                ++counts.retired;
+                break;
+            default:
+                throw std::runtime_error("Unknown checkpoint status");
         }
         const auto local = view->local_result(entry.id);
         if (local.has_value() != (entry.status == GenealogyCheckpointStatus::COMMITTED))
@@ -198,10 +205,17 @@ NativeCounts native_counts(const OrbitType& orbit) {
             return;
         for (const auto& contribution: local->contributions) {
             switch (contribution.kind) {
-                case EvolutionSetKind::REACH: ++counts.outputs.reach; break;
-                case EvolutionSetKind::INTERMEDIATE: ++counts.outputs.intermediate; break;
-                case EvolutionSetKind::FINAL: ++counts.outputs.final; break;
-                default: throw std::runtime_error("Unknown contribution kind");
+                case EvolutionSetKind::REACH:
+                    ++counts.outputs.reach;
+                    break;
+                case EvolutionSetKind::INTERMEDIATE:
+                    ++counts.outputs.intermediate;
+                    break;
+                case EvolutionSetKind::FINAL:
+                    ++counts.outputs.final;
+                    break;
+                default:
+                    throw std::runtime_error("Unknown contribution kind");
             }
         }
     });
@@ -346,10 +360,17 @@ void run_tree_case(const Options& options, unsigned warmups, Tree tree_run) {
                 std::ostringstream stream;
                 stream << *enclosure;
                 switch (contribution.kind) {
-                    case EvolutionSetKind::REACH: reach.push_back(stream.str()); break;
-                    case EvolutionSetKind::INTERMEDIATE: intermediate.push_back(stream.str()); break;
-                    case EvolutionSetKind::FINAL: final.push_back(stream.str()); break;
-                    default: throw std::runtime_error("Unknown contribution kind");
+                    case EvolutionSetKind::REACH:
+                        reach.push_back(stream.str());
+                        break;
+                    case EvolutionSetKind::INTERMEDIATE:
+                        intermediate.push_back(stream.str());
+                        break;
+                    case EvolutionSetKind::FINAL:
+                        final.push_back(stream.str());
+                        break;
+                    default:
+                        throw std::runtime_error("Unknown contribution kind");
                 }
             }
         });
@@ -371,7 +392,9 @@ void run_tree_case(const Options& options, unsigned warmups, Tree tree_run) {
 template<class Evolver, class Horizon>
 void ordinary_case(Evolver& evolver, const Horizon& horizon, Semantics semantics,
                    const Options& options, unsigned warmups) {
-    const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+    const auto initial = evolver.enclosure(ExactBoxType({
+        {-1.0_x, 1.0_x}
+    }));
     const auto tree_run = [&] { return evolver.orbit(initial, horizon, semantics); };
     run_tree_case<typename Evolver::EnclosureType>(options, warmups, tree_run);
 }
@@ -390,8 +413,8 @@ void hybrid_case(const Options& options, unsigned warmups, Semantics semantics) 
     system.new_mode(source, {dot(x) = 1, dot(y) = 0});
     system.new_mode(target, {dot(x) = 0, dot(y) = 0});
     system.new_transition(source, DiscreteEvent("jump"), target,
-        {next(x) = x, next(y) = y}, x >= 0,
-        options.scenario == "hybrid-urgent" ? EventKind::URGENT : EventKind::PERMISSIVE);
+                          {next(x) = x, next(y) = y}, x >= 0,
+                          options.scenario == "hybrid-urgent" ? EventKind::URGENT : EventKind::PERMISSIVE);
 
     HybridContinuousTimeEvolver<ValidatedTag> tree(system);
     const TaylorPicardIntegrator integrator(StepMaximumError(options.accuracy));
@@ -400,11 +423,13 @@ void hybrid_case(const Options& options, unsigned warmups, Semantics semantics) 
     tree.configuration().set_maximum_enclosure_radius(ApproximateDouble(options.radius));
     tree.set_evolution_backend_factory(TreeHybridEvolutionBackendFactory(
         ParentCheckpointAdmissionPolicy{}, NoRecombinationPolicy{}));
-    const auto initial = tree.enclosure(HybridExactBox(source, RealSpace({x, y}),
-        ExactBoxType({{-0.5_x, -0.25_x}, {0.0_x, 0.0_x}})));
+    const auto initial = tree.enclosure(HybridExactBox(source, RealSpace({
+                                                                   x, y
+    }),
+                                                       ExactBoxType({{-0.5_x, -0.25_x}, {0.0_x, 0.0_x}})));
     const HybridTime horizon(ExactDouble(options.duration), 2u);
     run_tree_case<HybridEnclosure>(options, warmups,
-        [&] { return tree.orbit(initial, horizon, semantics); });
+                                   [&] { return tree.orbit(initial, horizon, semantics); });
 }
 
 } // namespace
@@ -433,7 +458,7 @@ int main(int argc, const char* argv[]) {
             ordinary_case(evolver, Integer(options.ticks), semantics, options, cli.warmups());
         } else if (options.scenario == "discrete-inclusion") {
             const DifferenceAlgebraicInclusion system(List<PrimedRealAssignment>{next(x) = x + u},
-                RealVariablesBox({Real(-1 / 128_q) <= u <= Real(1 / 128_q)}));
+                                                      RealVariablesBox({Real(-1 / 128_q) <= u <= Real(1 / 128_q)}));
             DiscreteTimeInclusionEvolver evolver(system);
             evolver.configuration().set_maximum_enclosure_radius(options.radius);
             ordinary_case(evolver, Integer(options.ticks), semantics, options, cli.warmups());
@@ -444,10 +469,10 @@ int main(int argc, const char* argv[]) {
             continuous_case(evolver, semantics, options, cli.warmups());
         } else if (options.scenario == "continuous-inclusion") {
             const OrdinaryDifferentialAlgebraicInclusion system({dot(x) = u},
-                RealVariablesBox({Real(-1 / 128_q) <= u <= Real(1 / 128_q)}));
+                                                                RealVariablesBox({Real(-1 / 128_q) <= u <= Real(1 / 128_q)}));
             TaylorPicardIntegrator integrator(StepMaximumError(options.accuracy));
             ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator,
-                ConstantApproximation(), ConstantApproximation());
+                                                        ConstantApproximation(), ConstantApproximation());
             continuous_case(evolver, semantics, options, cli.warmups());
         } else if (options.scenario == "hybrid-urgent" || options.scenario == "hybrid-permissive") {
             hybrid_case(options, cli.warmups(), semantics);

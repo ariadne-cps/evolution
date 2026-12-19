@@ -35,14 +35,14 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
-#include "evolution/genealogy_operation.hpp"
-#include "evolution/genealogy_observation.hpp"
 #include "evolution/evolution_history.hpp"
-#include "evolution/hybrid_time.hpp"
-#include "evolution/hybrid_orbit.hpp"
 #include "evolution/evolver.decl.hpp"
+#include "evolution/genealogy_observation.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/hybrid_continuous_time_evolver_interface.hpp"
+#include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_set.hpp"
+#include "evolution/hybrid_time.hpp"
 #include "evolution/input_sampling.hpp"
 #include "evolution/sampling_counts.hpp"
 #include "logging/logging.hpp"
@@ -99,8 +99,14 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
 
     /** @brief Actual sampled operation or reason for stopping. */
     enum class StepKind : std::uint8_t {
-        FLOW, RESET, TIME_HORIZON, JUMP_LIMIT, TIME_AND_JUMP_LIMIT,
-        TERMINATING_EVENT, INVARIANT_OR_PROGRESS, LIMIT_UNRESOLVED
+        FLOW,
+        RESET,
+        TIME_HORIZON,
+        JUMP_LIMIT,
+        TIME_AND_JUMP_LIMIT,
+        TERMINATING_EVENT,
+        INVARIANT_OR_PROGRESS,
+        LIMIT_UNRESOLVED
     };
 
     /** @brief Outgoing numerical operation, without validated evidence.
@@ -120,15 +126,24 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
         /** @brief Report the recorded stopping decision, without certifying coverage. */
         GenealogyStopReason genealogy_stop_reason() const {
             switch (kind) {
-                case StepKind::FLOW: return GenealogyStopReason::NONE;
-                case StepKind::RESET: return GenealogyStopReason::NONE;
-                case StepKind::TIME_HORIZON: return GenealogyStopReason::TIME_LIMIT;
-                case StepKind::JUMP_LIMIT: return GenealogyStopReason::JUMP_LIMIT;
-                case StepKind::TIME_AND_JUMP_LIMIT: return GenealogyStopReason::TIME_AND_JUMP_LIMIT;
-                case StepKind::TERMINATING_EVENT: return GenealogyStopReason::TERMINATING_EVENT;
-                case StepKind::INVARIANT_OR_PROGRESS: return GenealogyStopReason::INVARIANT_OR_PROGRESS;
-                case StepKind::LIMIT_UNRESOLVED: return GenealogyStopReason::LIMIT_UNRESOLVED;
-                default: return GenealogyStopReason::UNKNOWN;
+                case StepKind::FLOW:
+                    return GenealogyStopReason::NONE;
+                case StepKind::RESET:
+                    return GenealogyStopReason::NONE;
+                case StepKind::TIME_HORIZON:
+                    return GenealogyStopReason::TIME_LIMIT;
+                case StepKind::JUMP_LIMIT:
+                    return GenealogyStopReason::JUMP_LIMIT;
+                case StepKind::TIME_AND_JUMP_LIMIT:
+                    return GenealogyStopReason::TIME_AND_JUMP_LIMIT;
+                case StepKind::TERMINATING_EVENT:
+                    return GenealogyStopReason::TERMINATING_EVENT;
+                case StepKind::INVARIANT_OR_PROGRESS:
+                    return GenealogyStopReason::INVARIANT_OR_PROGRESS;
+                case StepKind::LIMIT_UNRESOLVED:
+                    return GenealogyStopReason::LIMIT_UNRESOLVED;
+                default:
+                    return GenealogyStopReason::UNKNOWN;
             }
         }
 
@@ -136,9 +151,12 @@ class HybridContinuousTimeEvolver<ApproximateTag> : public HybridContinuousTimeE
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
             (void)successors.at(ordinal);
             switch (kind) {
-                case StepKind::FLOW: return GenealogyOperation::PROGRESSION;
-                case StepKind::RESET: return GenealogyOperation::TRANSITION;
-                default: return GenealogyOperation::UNKNOWN;
+                case StepKind::FLOW:
+                    return GenealogyOperation::PROGRESSION;
+                case StepKind::RESET:
+                    return GenealogyOperation::TRANSITION;
+                default:
+                    return GenealogyOperation::UNKNOWN;
             }
         }
         /** @brief Commit the outgoing operation and installed successor identities. */

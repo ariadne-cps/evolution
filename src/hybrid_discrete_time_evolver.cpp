@@ -150,7 +150,8 @@ HybridDiscreteTimeLowerExploration HybridDiscreteTimeEvolver<ValidatedTag>::expl
                 step.successors.push_back({choice, std::move(successor)});
             }
             return step;
-        }, this->configuration().initial_subdivision_depth());
+        },
+        this->configuration().initial_subdivision_depth());
 }
 
 Orbit<HybridEnclosure> HybridDiscreteTimeEvolver<ValidatedTag>::orbit(

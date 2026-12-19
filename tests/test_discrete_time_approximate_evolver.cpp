@@ -117,7 +117,13 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
             RealSpace({x}), FloatDPApproximationPoint({0.0_x}, dp));
         const Evolver::InitialType initial{point, point};
         const auto expected_calls = std::vector<RecordingInputSampling::Call>{
-            {0u, 0u}, {1u, 0u}, {0u, 1u}, {0u, 2u}, {1u, 1u}, {1u, 2u}};
+            {0u, 0u},
+            {1u, 0u},
+            {0u, 1u},
+            {0u, 2u},
+            {1u, 1u},
+            {1u, 2u}
+        };
         const auto run = evolver.evolution_history(initial, Integer(2));
         ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::DISCRETE);
@@ -165,7 +171,8 @@ class TestDiscreteTimeApproximateEvolver : public Testing::ContextFixture {
             const auto local = view->local_result(checkpoint.id);
             ARIADNE_TESTING_REQUIRE(local.has_value());
             ARIADNE_TESTING_PROVE(local->stop_reason == (source.work.index == Integer(2)
-                ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE));
+                                                             ? GenealogyStopReason::HORIZON
+                                                             : GenealogyStopReason::NONE));
             const auto edges = view->successors(checkpoint.id);
             ARIADNE_TESTING_REQUIRE(edges.size() == source.result->successors.size());
             for (std::size_t ordinal = 0u; ordinal != edges.size(); ++ordinal) {

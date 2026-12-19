@@ -27,10 +27,10 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <atomic>
 #include <stdexcept>
 
 #include "evolution/input_sampling.hpp"
@@ -313,7 +313,8 @@ class TestApproximateInclusions : public Testing::ContextFixture {
                     ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->entry, j);
                     ARIADNE_TESTING_EXPECT_EQUAL(destination.origin->successor, 0u);
                     ARIADNE_TESTING_PROVE(same(destination.work.time.continuous_time() -
-                                              entry.work.time.continuous_time(), *entry.result->duration));
+                                                   entry.work.time.continuous_time(),
+                                               *entry.result->duration));
                 } else {
                     ARIADNE_TESTING_PROVE(entry.result->kind == Hybrid::StepKind::TIME_HORIZON);
                     ARIADNE_TESTING_PROVE(entry.result->successors.empty());

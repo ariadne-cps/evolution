@@ -26,9 +26,9 @@
  *  @brief Test vector field evolver behavior and numerical invariants.
  */
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
-#include <algorithm>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -83,7 +83,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         evolver.configuration().set_maximum_enclosure_radius(0.75);
         evolver.configuration().set_maximum_step_size(0.125);
         evolver.configuration().set_enable_reconditioning(false);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         struct RestoreConcurrency {
             std::size_t previous = ThreadManager::instance().concurrency();
             ~RestoreConcurrency() { ThreadManager::instance().set_concurrency(previous); }
@@ -122,8 +124,12 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_EXPECT_WITHIN(actual[i].second, expected[i].second, 1e-8);
                 }
             };
-            check_bounds(projected.reach(), {{-1.0, 1.125}});
-            const Bounds endpoints{{-0.875, 1.125}};
+            check_bounds(projected.reach(), {
+                                                {-1.0, 1.125}
+            });
+            const Bounds endpoints{
+                {-0.875, 1.125}
+            };
             check_bounds(projected.intermediate(), endpoints);
             check_bounds(projected.final(), endpoints);
             for (const auto& enclosure: projected.final())
@@ -177,7 +183,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(expected.has_value());
                 ARIADNE_TESTING_PROVE(local->native.get<Evolver::CommittedResult>().get() == &*expected);
                 ARIADNE_TESTING_PROVE(local->stop_reason == (expected->kind == Evolver::StepKind::HORIZON
-                    ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE));
+                                                                 ? GenealogyStopReason::HORIZON
+                                                                 : GenealogyStopReason::NONE));
                 ARIADNE_TESTING_REQUIRE(local->successor_count.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(*local->successor_count, expected->successors.size());
                 const auto outgoing = view->successors(entry.id);
@@ -226,7 +233,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         evolver.configuration().set_enable_reconditioning(false);
         evolver.configuration().set_maximum_enclosure_radius(0.25);
         evolver.configuration().set_initial_subdivision_depth(1u);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const auto orbit = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
         const auto run = orbit.history().get<Evolver::EvolutionRun>();
         ARIADNE_TESTING_REQUIRE(run != nullptr);
@@ -260,7 +269,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         }
         const auto zero = evolver.orbit(initial, Real(0), Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.final().size(), 2u);
-        const auto point = evolver.enclosure(ExactBoxType({{0, 0}}));
+        const auto point = evolver.enclosure(ExactBoxType({
+            {0, 0}
+        }));
         const auto degenerate = evolver.orbit(point, Real(0), Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(degenerate.final().size(), 1u);
         const auto lower_zero = evolver.orbit(initial, Real(0), Semantics::LOWER);
@@ -293,7 +304,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         config.set_maximum_step_size(0.125);
         config.set_enable_reconditioning(false);
         const Rational horizon(1, 4);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         config.set_initial_subdivision_depth(1u);
         const auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
         const auto candidates = continuous_lower_witness_candidates(lower, horizon);
@@ -301,7 +314,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         for (const auto& candidate: candidates) {
             const auto& seed = lower.history.object(candidate.seed.trajectory).entries.front().work.second;
             ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(lower, horizon, candidate, seed.parameter_domain()));
-            ARIADNE_TESTING_PROVE(!continuous_witness_seed_feasible(lower, horizon, candidate, ExactBoxType({{2.0_x, 2.0_x}})));
+            ARIADNE_TESTING_PROVE(!continuous_witness_seed_feasible(lower, horizon, candidate, ExactBoxType({
+                                                                                                   {2.0_x, 2.0_x}
+            })));
             ARIADNE_TESTING_PROVE(!continuous_witness_seed_feasible(lower, Rational(1, 2), candidate, seed.parameter_domain()));
         }
         const auto upper = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
@@ -329,7 +344,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(constrained_candidates.size() == 1u);
         const auto candidate = constrained_candidates.front();
         ARIADNE_TESTING_PROVE(!continuous_witness_seed_feasible(constrained_run, Rational(0), candidate, initial.parameter_domain()));
-        ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(constrained_run, Rational(0), candidate, ExactBoxType({{0.375_x, 0.375_x}})));
+        ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(constrained_run, Rational(0), candidate, ExactBoxType({
+                                                                                                            {0.375_x, 0.375_x}
+        })));
     }
 
     Void test_ordinary_recombination_at_native_time() {
@@ -342,7 +359,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         config.set_maximum_step_size(0.125);
         config.set_enable_reconditioning(false);
         config.set_initial_subdivision_depth(1u);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         ARIADNE_TESTING_EXPECT_EQUAL(config.recombination_group_size(), 0u);
         ARIADNE_TESTING_EXPECT_EXCEPTION(config.set_recombination_group_size(1u));
         const auto separate = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
@@ -373,7 +392,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(retired, 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(replacements, 1u);
         ARIADNE_TESTING_REQUIRE(merged.final().size() == 1u);
-        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.75_x, 1.25_x}}),
+        ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                         {-0.75_x, 1.25_x}
+        }),
                                      cast_exact_box(merged.final()[0u].euclidean_set().bounding_box())));
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(merged.final()[0u].time_function().range()),
                                      ExactIntervalType(0.25_x, 0.25_x)));
@@ -427,7 +448,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             config.set_maximum_step_size(0.5);
             config.set_enable_reconditioning(false);
             config.set_initial_subdivision_depth(1u);
-            const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+            const auto initial = evolver.enclosure(ExactBoxType({
+                {-1.0_x, 1.0_x}
+            }));
             const auto baseline = evolver.evolution_history(initial, Real(0.5_x), Semantics::UPPER);
             validate_evolution_history(baseline.history);
             ARIADNE_TESTING_REQUIRE(baseline.project_orbit().final().size() == 2u);
@@ -476,7 +499,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(replacements, meet ? 1u : 0u);
             const auto projected = result.project_orbit();
             ARIADNE_TESTING_REQUIRE(projected.final().size() == (meet ? 1u : 2u));
-            ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-1.0_x, 1.0_x}}),
+            ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                             {-1.0_x, 1.0_x}
+            }),
                                          cast_exact_box(projected.final().bounding_box().euclidean_set())));
             if (!meet) {
                 ARIADNE_TESTING_EXPECT_EQUAL(actual.left.size(), expected.left.size());
@@ -535,14 +560,17 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         for (bool enabled: {true, false, true}) {
             integrator.proposals->clear();
             evolver.configuration().set_enable_adaptive_step_proposal(enabled);
-            const auto result = evolver.orbit(evolver.enclosure(ExactBoxType({{0, 0}})), Real(0.75_x), Semantics::UPPER);
+            const auto result = evolver.orbit(evolver.enclosure(ExactBoxType({
+                                                  {0, 0}
+            })),
+                                              Real(0.75_x), Semantics::UPPER);
             ARIADNE_TESTING_EXPECT_EQUAL(result.reach().size(), 6u);
             ARIADNE_TESTING_REQUIRE(integrator.proposals->size() == 6u);
             const std::vector<StepSizeType> expected_proposals = enabled
-                ? std::vector<StepSizeType>{StepSizeType(0.5_x), StepSizeType(0.125_x), StepSizeType(0.125_x),
-                                            StepSizeType(0.125_x), StepSizeType(0.125_x), StepSizeType(0.125_x)}
-                : std::vector<StepSizeType>{StepSizeType(0.5_x), StepSizeType(0.5_x), StepSizeType(0.5_x),
-                                            StepSizeType(0.375_x), StepSizeType(0.25_x), StepSizeType(0.125_x)};
+                                                                   ? std::vector<StepSizeType>{StepSizeType(0.5_x), StepSizeType(0.125_x), StepSizeType(0.125_x),
+                                                                                               StepSizeType(0.125_x), StepSizeType(0.125_x), StepSizeType(0.125_x)}
+                                                                   : std::vector<StepSizeType>{StepSizeType(0.5_x), StepSizeType(0.5_x), StepSizeType(0.5_x),
+                                                                                               StepSizeType(0.375_x), StepSizeType(0.25_x), StepSizeType(0.125_x)};
             for (std::size_t i = 0u; i != expected_proposals.size(); ++i)
                 ARIADNE_TESTING_EXPECT_EQUAL(integrator.proposals->at(i), expected_proposals[i]);
             ARIADNE_TESTING_REQUIRE(result.final().size() == 1u);
@@ -561,8 +589,8 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
                     ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
                     ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
                     ARIADNE_TESTING_PROVE(entries[i].work.step_history.has_value() == enabled);
-                    ARIADNE_TESTING_REQUIRE(entries[i-1u].result->successors.size() == 1u);
-                    ARIADNE_TESTING_PROVE(entries[i-1u].result->successors.front() == (EvolutionCheckpointId{root, i}));
+                    ARIADNE_TESTING_REQUIRE(entries[i - 1u].result->successors.size() == 1u);
+                    ARIADNE_TESTING_PROVE(entries[i - 1u].result->successors.front() == (EvolutionCheckpointId{root, i}));
                 }
             }
             ARIADNE_TESTING_PROVE(entries.back().result->kind == ContinuousTimeEvolver<ValidatedTag>::StepKind::HORIZON);
@@ -640,9 +668,9 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(!entries[0u].work.previous_carried_step);
             for (std::size_t i = 1u; i != entries.size(); ++i) {
                 ARIADNE_TESTING_PROVE(static_cast<bool>(entries[i].work.previous_carried_step));
-                ARIADNE_TESTING_REQUIRE(entries[i-1u].result.has_value());
-                ARIADNE_TESTING_REQUIRE(entries[i-1u].result->successors.size() == 1u);
-                ARIADNE_TESTING_PROVE(entries[i-1u].result->successors.front() ==
+                ARIADNE_TESTING_REQUIRE(entries[i - 1u].result.has_value());
+                ARIADNE_TESTING_REQUIRE(entries[i - 1u].result->successors.size() == 1u);
+                ARIADNE_TESTING_PROVE(entries[i - 1u].result->successors.front() ==
                                       (EvolutionCheckpointId{run.history.root().value(), i}));
                 ARIADNE_TESTING_EXPECT_EQUAL(solver.carried->at(i - 1u), 1);
             }

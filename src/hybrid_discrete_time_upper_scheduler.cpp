@@ -45,7 +45,8 @@ HybridDiscreteTimeUpperExploration HybridDiscreteTimeUpperScheduler::evolve(
         HybridDiscreteTimeUpperTerminalKind::BLOCKED, Semantics::UPPER,
         [&](const HybridEnclosure& source, const Integer& index, SizeType) {
             return HybridDiscreteTimeStepExecutor::execute_certified(automaton, source, index);
-        }, initial_subdivision_depth);
+        },
+        initial_subdivision_depth);
 }
 
 HybridDiscreteTimeUpperOrbitProjection HybridDiscreteTimeUpperScheduler::project_orbit(

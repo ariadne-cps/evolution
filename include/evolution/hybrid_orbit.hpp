@@ -218,13 +218,31 @@ class Orbit<HybridEnclosure>
     TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Declared semantics of the producing evolution, not a coverage certificate. */
     Semantics semantics() const { return _semantics; }
-    Void adjoin_reach(const EnclosureType& set) { _require_flat(); this->_reach.adjoin(set); }
-    Void adjoin_intermediate(const EnclosureType& set) { _require_flat(); this->_intermediate.adjoin(set); }
-    Void adjoin_final(const EnclosureType& set) { _require_flat(); this->_final.adjoin(set); }
+    Void adjoin_reach(const EnclosureType& set) {
+        _require_flat();
+        this->_reach.adjoin(set);
+    }
+    Void adjoin_intermediate(const EnclosureType& set) {
+        _require_flat();
+        this->_intermediate.adjoin(set);
+    }
+    Void adjoin_final(const EnclosureType& set) {
+        _require_flat();
+        this->_final.adjoin(set);
+    }
 
-    Void adjoin_reach(const EnclosureListType& set) { _require_flat(); this->_reach.adjoin(set); }
-    Void adjoin_intermediate(const EnclosureListType& set) { _require_flat(); this->_intermediate.adjoin(set); }
-    Void adjoin_final(const EnclosureListType& set) { _require_flat(); this->_final.adjoin(set); }
+    Void adjoin_reach(const EnclosureListType& set) {
+        _require_flat();
+        this->_reach.adjoin(set);
+    }
+    Void adjoin_intermediate(const EnclosureListType& set) {
+        _require_flat();
+        this->_intermediate.adjoin(set);
+    }
+    Void adjoin_final(const EnclosureListType& set) {
+        _require_flat();
+        this->_final.adjoin(set);
+    }
 
     const EnclosureType& initial() const { return this->_initial; }
     const EnclosureListType& reach() const { return _projection ? _projection->get().reach() : _reach; }

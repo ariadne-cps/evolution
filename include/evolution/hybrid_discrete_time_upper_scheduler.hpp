@@ -38,8 +38,8 @@
 #include <vector>
 
 #include "evolution/evolution_history.hpp"
-#include "evolution/genealogy_operation.hpp"
 #include "evolution/genealogy_observation.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/hybrid_discrete_time_step_executor.hpp"
 #include "evolution/hybrid_orbit.hpp"
 
@@ -84,9 +84,12 @@ struct HybridDiscreteEvolutionCheckpoint {
         if (!incoming_branch)
             return GenealogyOperation::UNKNOWN;
         switch (incoming_branch->kind) {
-            case HybridDiscreteTimeBranchKind::PROGRESSION: return GenealogyOperation::PROGRESSION;
-            case HybridDiscreteTimeBranchKind::TRANSITION: return GenealogyOperation::TRANSITION;
-            default: return GenealogyOperation::UNKNOWN;
+            case HybridDiscreteTimeBranchKind::PROGRESSION:
+                return GenealogyOperation::PROGRESSION;
+            case HybridDiscreteTimeBranchKind::TRANSITION:
+                return GenealogyOperation::TRANSITION;
+            default:
+                return GenealogyOperation::UNKNOWN;
         }
     }
 };
@@ -115,27 +118,36 @@ struct HybridDiscreteEvolutionResult {
     /** @brief Report the recorded stopping decision, without certifying coverage. */
     GenealogyStopReason genealogy_stop_reason() const {
         switch (kind) {
-            case HybridDiscreteEvolutionStepKind::ADVANCE: return GenealogyStopReason::NONE;
-            case HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION: return GenealogyStopReason::NONE;
-            case HybridDiscreteEvolutionStepKind::HORIZON: return GenealogyStopReason::HORIZON;
-            case HybridDiscreteEvolutionStepKind::BLOCKED: return GenealogyStopReason::BLOCKED;
-            case HybridDiscreteEvolutionStepKind::UNCERTIFIED: return GenealogyStopReason::UNCERTIFIED;
-            default: return GenealogyStopReason::UNKNOWN;
+            case HybridDiscreteEvolutionStepKind::ADVANCE:
+                return GenealogyStopReason::NONE;
+            case HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION:
+                return GenealogyStopReason::NONE;
+            case HybridDiscreteEvolutionStepKind::HORIZON:
+                return GenealogyStopReason::HORIZON;
+            case HybridDiscreteEvolutionStepKind::BLOCKED:
+                return GenealogyStopReason::BLOCKED;
+            case HybridDiscreteEvolutionStepKind::UNCERTIFIED:
+                return GenealogyStopReason::UNCERTIFIED;
+            default:
+                return GenealogyStopReason::UNKNOWN;
         }
     }
 
     /** @brief Numerical meaning of a transient next-index branch. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const
-        requires std::is_same_v<Successor, HybridDiscreteEvolutionCheckpoint> {
+        requires std::is_same_v<Successor, HybridDiscreteEvolutionCheckpoint>
+    {
         const auto& destination = successors.at(ordinal);
         return kind == HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION
-            ? GenealogyOperation::INITIAL_SUBDIVISION : destination.incoming_operation();
+                 ? GenealogyOperation::INITIAL_SUBDIVISION
+                 : destination.incoming_operation();
     }
 
     /** @brief Resolve committed branch provenance through its canonical destination. */
     template<class History>
     GenealogyOperation genealogy_operation(std::size_t ordinal, const History& history) const
-        requires std::is_same_v<Successor, EvolutionCheckpointId> {
+        requires std::is_same_v<Successor, EvolutionCheckpointId>
+    {
         const auto& target = successors.at(ordinal);
         if (kind == HybridDiscreteEvolutionStepKind::INITIAL_SUBDIVISION)
             return GenealogyOperation::INITIAL_SUBDIVISION;

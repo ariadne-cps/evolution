@@ -30,8 +30,8 @@
 #include <optional>
 
 #include "evolution/hybrid_continuous_time_evolver.hpp"
-#include "evolution/hybrid_evolution_tree.hpp"
 #include "evolution/hybrid_continuous_trajectory_evidence.hpp"
+#include "evolution/hybrid_evolution_tree.hpp"
 #include "function/taylor_model.hpp"
 #include "integration/integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"

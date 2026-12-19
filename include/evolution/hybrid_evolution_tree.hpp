@@ -30,10 +30,10 @@
 #define ARIADNE_HYBRID_EVOLUTION_TREE_HPP
 
 #include "evolution/enclosure_recombiner.hpp"
-#include "evolution/hybrid_evolution_backend.hpp"
-#include "evolution/scalings.hpp"
 #include "evolution/evolution_history.hpp"
 #include "evolution/genealogy_observation.hpp"
+#include "evolution/hybrid_evolution_backend.hpp"
+#include "evolution/scalings.hpp"
 
 namespace Ariadne {
 
@@ -64,15 +64,24 @@ struct HybridEvolutionCommittedResult {
     /** @brief Report the recorded stopping decision, without certifying coverage. */
     GenealogyStopReason genealogy_stop_reason() const {
         switch (stop_reason) {
-            case HybridEvolutionStopReason::NONE: return GenealogyStopReason::NONE;
-            case HybridEvolutionStopReason::NO_CONTINUATION: return GenealogyStopReason::NO_CONTINUATION;
-            case HybridEvolutionStopReason::EMPTY: return GenealogyStopReason::EMPTY;
-            case HybridEvolutionStopReason::PAST_HORIZON: return GenealogyStopReason::PAST_HORIZON;
-            case HybridEvolutionStopReason::TIME_LIMIT: return GenealogyStopReason::TIME_LIMIT;
-            case HybridEvolutionStopReason::DISCRETE_LIMIT: return GenealogyStopReason::JUMP_LIMIT;
-            case HybridEvolutionStopReason::TERMINATING_EVENT: return GenealogyStopReason::TERMINATING_EVENT;
-            case HybridEvolutionStopReason::LOWER_SIZE_LIMIT: return GenealogyStopReason::LOWER_SIZE_LIMIT;
-            default: return GenealogyStopReason::UNKNOWN;
+            case HybridEvolutionStopReason::NONE:
+                return GenealogyStopReason::NONE;
+            case HybridEvolutionStopReason::NO_CONTINUATION:
+                return GenealogyStopReason::NO_CONTINUATION;
+            case HybridEvolutionStopReason::EMPTY:
+                return GenealogyStopReason::EMPTY;
+            case HybridEvolutionStopReason::PAST_HORIZON:
+                return GenealogyStopReason::PAST_HORIZON;
+            case HybridEvolutionStopReason::TIME_LIMIT:
+                return GenealogyStopReason::TIME_LIMIT;
+            case HybridEvolutionStopReason::DISCRETE_LIMIT:
+                return GenealogyStopReason::JUMP_LIMIT;
+            case HybridEvolutionStopReason::TERMINATING_EVENT:
+                return GenealogyStopReason::TERMINATING_EVENT;
+            case HybridEvolutionStopReason::LOWER_SIZE_LIMIT:
+                return GenealogyStopReason::LOWER_SIZE_LIMIT;
+            default:
+                return GenealogyStopReason::UNKNOWN;
         }
     }
 

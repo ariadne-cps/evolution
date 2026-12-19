@@ -84,7 +84,9 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         config.set_enable_reconditioning(false);
         config.set_initial_subdivision_depth(1u);
         config.set_recombination_group_size(2u);
-        const auto initial = evolver.enclosure(ExactBoxType({{-0.125_x, 0.125_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-0.125_x, 0.125_x}
+        }));
         const auto orbit = evolver.orbit(initial, Real(0.125_x), Semantics::UPPER);
         const auto view = orbit.history().genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
@@ -96,7 +98,9 @@ class TestContinuousInclusions : public Ariadne::Testing::ContextFixture {
         });
         ARIADNE_TESTING_EXPECT_EQUAL(edges, 2u);
         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
-        ARIADNE_TESTING_PROVE(subset(ExactBoxType({{-0.25_x, 0.25_x}}),
+        ARIADNE_TESTING_PROVE(subset(ExactBoxType({
+                                         {-0.25_x, 0.25_x}
+        }),
                                      cast_exact_box(orbit.final()[0u].euclidean_set().bounding_box())));
     }
 

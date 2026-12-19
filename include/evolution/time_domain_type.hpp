@@ -22,7 +22,6 @@
  *  along with Ariadne Evolution. If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 /** @file evolution/time_domain_type.hpp
  *  @brief Classification of the temporal domain of a dynamical evolution.
  */
@@ -33,7 +32,9 @@
 namespace Ariadne {
 
 /** @brief Discrete or continuous evolution, independently of numerical paradigm and hybrid structure. */
-enum class TimeDomainType { UNSPECIFIED, DISCRETE, CONTINUOUS };
+enum class TimeDomainType { UNSPECIFIED,
+                            DISCRETE,
+                            CONTINUOUS };
 
 } // namespace Ariadne
 

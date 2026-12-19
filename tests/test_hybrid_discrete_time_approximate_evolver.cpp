@@ -27,14 +27,13 @@
  */
 
 // Keep the concrete evolver header first to detect missing direct dependencies.
-#include "evolution/hybrid_discrete_time_approximate_evolver.hpp"
-
 #include <memory>
-#include <utility>
-#include <vector>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
+#include "evolution/hybrid_discrete_time_approximate_evolver.hpp"
 #include "logging/test_runner.hpp"
 #include "system/discrete_time_hybrid_automaton.hpp"
 
@@ -125,7 +124,13 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
         // Transition successors precede progression successors. Only the
         // source inclusion samples inputs, using global frontier indices.
         const std::vector<RecordedFrontierSampling::Call> calls{
-            {0u, 0u}, {1u, 0u}, {1u, 1u}, {3u, 1u}, {1u, 2u}, {4u, 2u}};
+            {0u, 0u},
+            {1u, 0u},
+            {1u, 1u},
+            {3u, 1u},
+            {1u, 2u},
+            {4u, 2u}
+        };
         struct ExpectedPath {
             SizeType initial_index;
             double middle;
@@ -134,11 +139,12 @@ class TestHybridDiscreteTimeApproximateEvolver : public Testing::ContextFixture 
             bool second_jump;
         };
         const std::vector<ExpectedPath> expected_paths{
-            {0u, 11.0, 11.0, true, false},
-            {0u, 2.0, 1.0, false, false},
-            {1u, 11.0, 11.0, true, false},
-            {1u, 0.0, 10.0, false, true},
-            {1u, 0.0, -1.0, false, false}};
+            {0u, 11.0, 11.0,  true, false},
+            {0u,  2.0,  1.0, false, false},
+            {1u, 11.0, 11.0,  true, false},
+            {1u,  0.0, 10.0, false,  true},
+            {1u,  0.0, -1.0, false, false}
+        };
         const auto run = evolver.evolution_history(initial, Integer(2));
         ARIADNE_TESTING_PROVE(run.semantics() == Semantics::NONE);
         ARIADNE_TESTING_PROVE(run.time_domain_type() == TimeDomainType::DISCRETE);

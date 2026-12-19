@@ -35,11 +35,11 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
-#include "evolution/enclosure.hpp"
 #include "evolution/discrete_evolution_history.hpp"
-#include "evolution/ordinary_recombination_configuration.hpp"
+#include "evolution/enclosure.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
+#include "evolution/ordinary_recombination_configuration.hpp"
 #include "function/function_interface.hpp"
 #include "logging/logging.hpp"
 #include "system/difference_algebraic_equation.hpp"

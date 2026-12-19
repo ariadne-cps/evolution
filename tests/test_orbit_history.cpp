@@ -27,12 +27,14 @@
  */
 
 // The history handle must be usable without a concrete evolver header.
-#include "evolution/orbit_history.hpp"
-#include "evolution/evolver_interface.hpp"
 #include <memory>
 #include <utility>
 #include <vector>
+
+#include "evolution/evolver_interface.hpp"
+#include "evolution/orbit_history.hpp"
 #include "logging/test_runner.hpp"
+
 #include "ariadne-testing.hpp"
 
 using namespace Ariadne;
@@ -312,7 +314,10 @@ class TestOrbitHistory : public Testing::ContextFixture {
         validate_evolution_history(history);
         ARIADNE_TESTING_PROVE(!history.metadata(root).complete());
         const auto next = publish_evolution_step(history, order, root_id, Transient{{1}}, false);
-        const auto children = publish_evolution_step(history, order, next.front(), Transient{{2, 3}}, true);
+        const auto children = publish_evolution_step(history, order, next.front(), Transient{
+                                                                                       {2, 3}
+        },
+                                                     true);
         validate_evolution_history(history);
         // Local completion is independent of still-pending descendants.
         ARIADNE_TESTING_PROVE(history.metadata(root).complete());
@@ -448,7 +453,10 @@ class TestOrbitHistory : public Testing::ContextFixture {
         TreeRun run;
         auto initial = seed(0);
         initial.entries[0u].result = 10;
-        initial.entries.push_back({1, EvolutionEntryOrigin{0u, 2u}, 11});
+        initial.entries.push_back({
+            1, EvolutionEntryOrigin{0u, 2u},
+             11
+        });
         const auto root = run.history.create_root(std::move(initial), EvolutionTrajectoryMetadata{});
         EvolutionTrajectoryMetadata left_meta, right_meta;
         left_meta.origin = EvolutionEntryOrigin{1u, 0u};
@@ -456,18 +464,36 @@ class TestOrbitHistory : public Testing::ContextFixture {
         const auto left = run.history.add_child(root, seed(2, true), std::move(left_meta));
         const auto right = run.history.add_child(root, seed(3, true), std::move(right_meta));
         EvolutionTrajectoryMetadata replacement_meta;
-        replacement_meta.recombined_checkpoints = {{left, 0u}, {right, 0u}};
+        replacement_meta.recombined_checkpoints = {
+            { left, 0u},
+            {right, 0u}
+        };
         replacement_meta.pending_entries = 1u;
         auto replacement = seed(4);
         replacement.entries[0u].result = 12;
-        replacement.entries.push_back({5, EvolutionEntryOrigin{0u, 0u}, std::nullopt});
+        replacement.entries.push_back({
+            5, EvolutionEntryOrigin{0u, 0u},
+             std::nullopt
+        });
         const auto merged = run.history.add_child(root, std::move(replacement), std::move(replacement_meta));
-        const auto root_id = GenealogyCheckpointId{0u, {root, 0u}};
-        const auto continuation_id = GenealogyCheckpointId{0u, {root, 1u}};
-        const auto left_id = GenealogyCheckpointId{0u, {left, 0u}};
-        const auto right_id = GenealogyCheckpointId{0u, {right, 0u}};
-        const auto merged_id = GenealogyCheckpointId{0u, {merged, 0u}};
-        const auto pending_id = GenealogyCheckpointId{0u, {merged, 1u}};
+        const auto root_id = GenealogyCheckpointId{
+            0u, {root, 0u}
+        };
+        const auto continuation_id = GenealogyCheckpointId{
+            0u, {root, 1u}
+        };
+        const auto left_id = GenealogyCheckpointId{
+            0u, {left, 0u}
+        };
+        const auto right_id = GenealogyCheckpointId{
+            0u, {right, 0u}
+        };
+        const auto merged_id = GenealogyCheckpointId{
+            0u, {merged, 0u}
+        };
+        const auto pending_id = GenealogyCheckpointId{
+            0u, {merged, 1u}
+        };
         auto handle = OrbitHistoryHandle::take(std::move(run));
         const auto view = handle.genealogy();
         ARIADNE_TESTING_REQUIRE(view.has_value());
@@ -520,7 +546,9 @@ class TestOrbitHistory : public Testing::ContextFixture {
         });
         ARIADNE_TESTING_EXPECT_EQUAL(checkpoints, 6u);
         ARIADNE_TESTING_EXPECT_EQUAL(edges, 6u);
-        const auto invalid = GenealogyCheckpointId{0u, {root, 99u}};
+        const auto invalid = GenealogyCheckpointId{
+            0u, {root, 99u}
+        };
         ARIADNE_TESTING_PROVE(!view->contains(invalid));
         ARIADNE_TESTING_EXPECT_EXCEPTION(view->checkpoint(invalid));
         ARIADNE_TESTING_EXPECT_EXCEPTION(view->successors(invalid));
@@ -531,7 +559,9 @@ class TestOrbitHistory : public Testing::ContextFixture {
         auto initial = seed(7);
         initial.entries.front().result = 42;
         const auto root = run.history.create_root(std::move(initial), EvolutionTrajectoryMetadata{});
-        const GenealogyCheckpointId id{0u, {root, 0u}};
+        const GenealogyCheckpointId id{
+            0u, {root, 0u}
+        };
         GenealogyNativeRef work, result;
         std::weak_ptr<const TreeRun> owner;
         {
@@ -553,7 +583,9 @@ class TestOrbitHistory : public Testing::ContextFixture {
             result = local->native;
             ARIADNE_TESTING_PROVE(result.get<int>().get() == &*native->history.object(root).entries.front().result);
             ARIADNE_TESTING_PROVE(!result.get<double>());
-            const GenealogyCheckpointId invalid{0u, {root, 999u}};
+            const GenealogyCheckpointId invalid{
+                0u, {root, 999u}
+            };
             ARIADNE_TESTING_EXPECT_EXCEPTION(view->observation(invalid));
             ARIADNE_TESTING_EXPECT_EXCEPTION(view->local_result(invalid));
         }

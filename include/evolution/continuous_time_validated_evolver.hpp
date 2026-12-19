@@ -37,15 +37,15 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
-#include "evolution/genealogy_operation.hpp"
-#include "evolution/genealogy_observation.hpp"
 #include "evolution/continuous_dynamics.hpp"
 #include "evolution/enclosure.hpp"
-#include "evolution/ordinary_recombination_configuration.hpp"
 #include "evolution/evolution_history.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
+#include "evolution/genealogy_observation.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/orbit.hpp"
+#include "evolution/ordinary_recombination_configuration.hpp"
 #include "function/function_interface.hpp"
 #include "integration/adaptive_step_proposal.hpp"
 #include "integration/coordinated_accuracy.hpp"
@@ -125,7 +125,11 @@ class ContinuousTimeEvolver<ValidatedTag>
 
     /** @brief Local continuous computation kind, independent of coverage. */
     enum class StepKind : std::uint8_t {
-        ADVANCE, INITIAL_SUBDIVISION, RECONDITIONING, HORIZON, LOWER_SIZE_LIMIT
+        ADVANCE,
+        INITIAL_SUBDIVISION,
+        RECONDITIONING,
+        HORIZON,
+        LOWER_SIZE_LIMIT
     };
 
     /** @brief Actual local contributions and ordered successors.
@@ -141,12 +145,18 @@ class ContinuousTimeEvolver<ValidatedTag>
         /** @brief Report the recorded stopping decision, without certifying coverage. */
         GenealogyStopReason genealogy_stop_reason() const {
             switch (kind) {
-                case StepKind::ADVANCE: return GenealogyStopReason::NONE;
-                case StepKind::INITIAL_SUBDIVISION: return GenealogyStopReason::NONE;
-                case StepKind::RECONDITIONING: return GenealogyStopReason::NONE;
-                case StepKind::HORIZON: return GenealogyStopReason::HORIZON;
-                case StepKind::LOWER_SIZE_LIMIT: return GenealogyStopReason::LOWER_SIZE_LIMIT;
-                default: return GenealogyStopReason::UNKNOWN;
+                case StepKind::ADVANCE:
+                    return GenealogyStopReason::NONE;
+                case StepKind::INITIAL_SUBDIVISION:
+                    return GenealogyStopReason::NONE;
+                case StepKind::RECONDITIONING:
+                    return GenealogyStopReason::NONE;
+                case StepKind::HORIZON:
+                    return GenealogyStopReason::HORIZON;
+                case StepKind::LOWER_SIZE_LIMIT:
+                    return GenealogyStopReason::LOWER_SIZE_LIMIT;
+                default:
+                    return GenealogyStopReason::UNKNOWN;
             }
         }
 
@@ -154,10 +164,14 @@ class ContinuousTimeEvolver<ValidatedTag>
         GenealogyOperation genealogy_operation(std::size_t ordinal) const {
             (void)successors.at(ordinal);
             switch (kind) {
-                case StepKind::ADVANCE: return GenealogyOperation::PROGRESSION;
-                case StepKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
-                case StepKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
-                default: return GenealogyOperation::UNKNOWN;
+                case StepKind::ADVANCE:
+                    return GenealogyOperation::PROGRESSION;
+                case StepKind::INITIAL_SUBDIVISION:
+                    return GenealogyOperation::INITIAL_SUBDIVISION;
+                case StepKind::RECONDITIONING:
+                    return GenealogyOperation::RECONDITIONING;
+                default:
+                    return GenealogyOperation::UNKNOWN;
             }
         }
 

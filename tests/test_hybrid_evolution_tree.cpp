@@ -40,6 +40,7 @@
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_evolution_tree.hpp"
 #include "function/taylor_model.hpp"
+#include "hybrid_reference_stack.hpp"
 #include "integration/coordinated_integration_controller.hpp"
 #include "integration/integrator.hpp"
 #include "integration/validated_integration_step.hpp"
@@ -48,7 +49,6 @@
 #include "threading/thread_manager.hpp"
 
 #include "ariadne-testing.hpp"
-#include "hybrid_reference_stack.hpp"
 
 using namespace Ariadne;
 using Testing::StackFactory;
@@ -208,9 +208,9 @@ class SingleCompatibleFrontierPolicy final : public HybridRecombinationGroupingP
 
   public:
     explicit SingleCompatibleFrontierPolicy(std::shared_ptr<FrontierIntegrationAudit> audit,
-                                        bool require_evolved_checkpoint = false,
-                                        bool require_reset_checkpoint = false,
-                                        bool require_native_history = false)
+                                            bool require_evolved_checkpoint = false,
+                                            bool require_reset_checkpoint = false,
+                                            bool require_native_history = false)
         : _audit(std::move(audit)),
           _require_evolved_checkpoint(require_evolved_checkpoint),
           _require_reset_checkpoint(require_reset_checkpoint),
@@ -243,7 +243,9 @@ class SingleCompatibleFrontierPolicy final : public HybridRecombinationGroupingP
             return {};
         _selected = true;
         ++_audit->selected_groups;
-        return {{groups.front()[0u], groups.front()[1u]}};
+        return {
+            {groups.front()[0u], groups.front()[1u]}
+        };
     }
 
     bool enables_recombination() const override { return true; }
@@ -255,6 +257,7 @@ class SingleCompatibleFrontierPolicy final : public HybridRecombinationGroupingP
  */
 class LocationFrontierAdmissionPolicy final : public HybridCheckpointAdmissionPolicy {
     LocationCheckpointAdmissionPolicy _location;
+
   public:
     LocationFrontierAdmissionPolicy* clone() const override { return new LocationFrontierAdmissionPolicy(*this); }
     bool admit_successor(const HybridEvolutionWorkItem& producer, const HybridEvolutionSuccessor& successor,
@@ -262,7 +265,7 @@ class LocationFrontierAdmissionPolicy final : public HybridCheckpointAdmissionPo
         return _location.admit_successor(producer, successor, derived);
     }
     std::vector<CheckpointId> select_next(const HybridEvolutionTree& tree,
-                                           const std::vector<CheckpointId>& waiting, bool batch_complete) const override {
+                                          const std::vector<CheckpointId>& waiting, bool batch_complete) const override {
         return _location.select_next(tree, waiting, batch_complete);
     }
     HybridRecombinationQueue recombination_queue() const override { return HybridRecombinationQueue::READY; }
@@ -387,7 +390,8 @@ class AuditedFrontierBackend final : public HybridEvolutionBackendInterface {
                                 continue;
                             for (const auto& successor: entry.result->successors) {
                                 const auto& destination = tree.object(successor.checkpoint.trajectory)
-                                                              .entries.at(successor.checkpoint.entry).work;
+                                                              .entries.at(successor.checkpoint.entry)
+                                                              .work;
                                 if (successor.kind != HybridEvolutionSuccessorKind::CONTINUATION ||
                                     !destination.controller || !destination.previous_carried_step)
                                     continue;
@@ -464,7 +468,7 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
 
   private:
     void compare_reference_and_tree_orbits(HybridContinuousTimeEvolver<ValidatedTag>& evolver, const HybridEnclosure& initial,
-                                const HybridTerminationCriterion& termination, Semantics semantics) {
+                                           const HybridTerminationCriterion& termination, Semantics semantics) {
         std::ostringstream original;
         original << initial;
         evolver.set_evolution_backend_factory(StackFactory{});
@@ -519,7 +523,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             } else {
                 ARIADNE_TESTING_REQUIRE(edge.successor_ordinal.has_value());
                 const auto& source = retained->history->object(edge.source.native.trajectory)
-                                         .entries.at(edge.source.native.entry).result.value();
+                                         .entries.at(edge.source.native.entry)
+                                         .result.value();
                 const auto& successor = source.successors.at(*edge.successor_ordinal);
                 ARIADNE_TESTING_PROVE(successor.checkpoint == edge.target.native);
                 const auto& destination = retained->history->object(successor.checkpoint.trajectory)
@@ -542,15 +547,20 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
                 }
                 switch (successor.kind) {
                     case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION:
-                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::INITIAL_SUBDIVISION); break;
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::INITIAL_SUBDIVISION);
+                        break;
                     case HybridEvolutionSuccessorKind::CONTINUATION:
-                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION); break;
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::PROGRESSION);
+                        break;
                     case HybridEvolutionSuccessorKind::TRANSITION:
-                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION); break;
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::TRANSITION);
+                        break;
                     case HybridEvolutionSuccessorKind::RECONDITIONING:
-                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::RECONDITIONING); break;
+                        ARIADNE_TESTING_PROVE(edge.operation == GenealogyOperation::RECONDITIONING);
+                        break;
                     default:
-                        ARIADNE_TESTING_PROVE(false); break;
+                        ARIADNE_TESTING_PROVE(false);
+                        break;
                 }
             }
         });
@@ -670,8 +680,10 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         evolver.configuration().set_maximum_enclosure_radius(1.0_x);
         evolver.configuration().set_enable_reconditioning(false);
         evolver.configuration().set_initial_subdivision_depth(2u);
-        const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({x, y}),
-                                                               ExactBoxType({{-1, 1}, {0, 0}})));
+        const auto initial = evolver.enclosure(HybridExactBox(q, RealSpace({
+                                                                     x, y
+        }),
+                                                              ExactBoxType({{-1, 1}, {0, 0}})));
         const auto cloned = std::unique_ptr<HybridContinuousTimeEvolver<ValidatedTag>>(evolver.clone());
         ARIADNE_TESTING_EXPECT_EQUAL(cloned->configuration().initial_subdivision_depth(), 2u);
         for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
@@ -804,7 +816,11 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(audit->valid_provenance);
         ARIADNE_TESTING_REQUIRE(orbit.final().size() == 1u);
         const auto box = cast_exact_box(orbit.final()[0u].state_bounding_box());
-        ARIADNE_TESTING_PROVE(definitely(subset(ExactBoxType({{-0.96875_x, 1.03125_x}, {0, 0}}), box)));
+        ARIADNE_TESTING_PROVE(definitely(subset(ExactBoxType({
+                                                    {-0.96875_x, 1.03125_x},
+                                                    {         0,         0}
+        }),
+                                                box)));
     }
 
     void test_real_frontier_recombination_radius_rejection_preserves_work() {
@@ -1012,13 +1028,13 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
             lower_represented = lower_represented ||
                                 definitely(subset(ExactBoxType({
                                                       {0.5_x, 0.5_x},
-                                                      {    -1,     -1}
+                                                      {   -1,    -1}
             }),
                                                   box));
             upper_represented = upper_represented ||
                                 definitely(subset(ExactBoxType({
                                                       {0.5_x, 0.5_x},
-                                                      {     1,      1}
+                                                      {    1,     1}
             }),
                                                   box));
         }
@@ -1115,7 +1131,8 @@ class TestHybridEvolutionTree : public Testing::ContextFixture {
         // processing as positive labels, so zero-time work remains observable.
         const auto dispatch_label = [](const HybridEvolutionWorkItem& item) {
             return item.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS
-                ? -label(item) : label(item);
+                     ? -label(item)
+                     : label(item);
         };
         const auto advance = [&](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics&) {
             const int value = label(item);

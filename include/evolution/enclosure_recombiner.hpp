@@ -50,7 +50,11 @@ bool ordinary_recombination_eligible(const LabelledEnclosure&);
 
 /** @brief Structural or numerical reason to reject a candidate replacement. */
 enum class RecombinationRejection : std::uint8_t {
-    NONE, NO_REDUCTION, DISCARDED_SOURCE, RADIUS_LIMIT, INCOMPLETE_PROVENANCE
+    NONE,
+    NO_REDUCTION,
+    DISCARDED_SOURCE,
+    RADIUS_LIMIT,
+    INCOMPLETE_PROVENANCE
 };
 
 /** @brief Check the common acceptance contract before publishing replacements.

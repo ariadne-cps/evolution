@@ -40,8 +40,8 @@
 #include <vector>
 
 #include "evolution/evolution_history.hpp"
-#include "evolution/genealogy_operation.hpp"
 #include "evolution/genealogy_observation.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/time_domain_type.hpp"
 
 namespace Ariadne {
@@ -59,10 +59,14 @@ struct GenealogyCheckpointId {
 };
 
 /** @brief Local processing status, not a physical termination or proof status. */
-enum class GenealogyCheckpointStatus : std::uint8_t { PENDING, COMMITTED, RETIRED };
+enum class GenealogyCheckpointStatus : std::uint8_t { PENDING,
+                                                      COMMITTED,
+                                                      RETIRED };
 
 /** @brief The recorded computational relationship between two checkpoints. */
-enum class GenealogyEdgeKind : std::uint8_t { CONTINUATION, BRANCH, RECOMBINATION };
+enum class GenealogyEdgeKind : std::uint8_t { CONTINUATION,
+                                              BRANCH,
+                                              RECOMBINATION };
 
 /** @brief One directed provenance edge; recombination has no successor ordinal. */
 struct GenealogyEdge {
@@ -103,7 +107,9 @@ class EvolutionGenealogyView {
         for (std::size_t i = 0u; i != _trees.size(); ++i) {
             const auto& tree = _trees[i];
             if (const auto root = tree.root(tree.address))
-                result.push_back({i, {*root, 0u}});
+                result.push_back({
+                    i, {*root, 0u}
+                });
         }
         return result;
     }
@@ -263,27 +269,32 @@ class EvolutionGenealogyView {
         const auto& entry = trajectory.entries.at(id.native.entry);
         const auto retired = std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(),
                                        id.native.entry) != trajectory.retired_entries.end();
-        GenealogyCheckpoint result{id, entry.result ? GenealogyCheckpointStatus::COMMITTED :
-                                    retired ? GenealogyCheckpointStatus::RETIRED : GenealogyCheckpointStatus::PENDING, {}};
+        GenealogyCheckpoint result{id, entry.result ? GenealogyCheckpointStatus::COMMITTED : retired ? GenealogyCheckpointStatus::RETIRED
+                                                                                                     : GenealogyCheckpointStatus::PENDING,
+                                   {}};
         if (entry.origin) {
             const EvolutionCheckpointId source{id.native.trajectory, entry.origin->entry};
-            result.incoming.push_back({{id.root_index, source}, id,
-                                       GenealogyEdgeKind::CONTINUATION, entry.origin->successor,
-                                       operation(tree, source, entry.origin->successor)});
+            result.incoming.push_back({
+                {id.root_index, source},
+                id, GenealogyEdgeKind::CONTINUATION, entry.origin->successor, operation(tree, source, entry.origin->successor)
+            });
         } else if (id.native.entry == 0u) {
             const auto& metadata = tree.metadata(id.native.trajectory);
             if (!metadata.recombined_checkpoints.empty()) {
                 for (const auto& source: metadata.recombined_checkpoints)
-                    result.incoming.push_back({{id.root_index, source}, id, GenealogyEdgeKind::RECOMBINATION,
-                                               std::nullopt, GenealogyOperation::RECOMBINATION});
+                    result.incoming.push_back({
+                        {id.root_index, source},
+                        id, GenealogyEdgeKind::RECOMBINATION, std::nullopt, GenealogyOperation::RECOMBINATION
+                    });
             } else if (metadata.origin) {
                 const auto parent = tree.parent(id.native.trajectory);
                 if (!parent)
                     throw std::logic_error("Genealogy branch has no parent trajectory");
                 const EvolutionCheckpointId source{*parent, metadata.origin->entry};
-                result.incoming.push_back({{id.root_index, source}, id,
-                                           GenealogyEdgeKind::BRANCH, metadata.origin->successor,
-                                           operation(tree, source, metadata.origin->successor)});
+                result.incoming.push_back({
+                    {id.root_index, source},
+                    id, GenealogyEdgeKind::BRANCH, metadata.origin->successor, operation(tree, source, metadata.origin->successor)
+                });
             }
         }
         return result;
@@ -292,89 +303,86 @@ class EvolutionGenealogyView {
     template<class W, class R, class M>
     void add_tree(const EvolutionHistory<W, R, M>& tree) {
         using Tree = EvolutionHistory<W, R, M>;
-        _trees.push_back({
-            &tree,
-            [](const void* address) { return static_cast<const Tree*>(address)->root(); },
-            [](const void* address, EvolutionCheckpointId id) {
-                const auto& native = *static_cast<const Tree*>(address);
-                return native.contains(id.trajectory) && id.entry < native.object(id.trajectory).entries.size();
-            },
-            [](const void* address, GenealogyCheckpointId id) {
-                return describe(*static_cast<const Tree*>(address), id);
-            },
-            [](const void* address, EvolutionCheckpointId id, const std::shared_ptr<const void>& owner) {
-                const auto& native = *static_cast<const Tree*>(address);
-                const auto& work = native.object(id.trajectory).entries.at(id.entry).work;
-                GenealogyObservation observation;
-                if constexpr (requires { work.genealogy_observation(owner); })
-                    observation = work.genealogy_observation(owner);
-                observation.native_checkpoint = GenealogyNativeRef::alias(owner, work);
-                return observation;
-            },
-            [](const void* address, EvolutionCheckpointId id, const std::shared_ptr<const void>& owner,
-               [[maybe_unused]] TimeDomainType domain) -> std::optional<GenealogyLocalResult> {
-                const auto& native = *static_cast<const Tree*>(address);
-                const auto& local = native.object(id.trajectory).entries.at(id.entry).result;
-                if (!local)
-                    return std::nullopt;
-                GenealogyLocalResult result{GenealogyNativeRef::alias(owner, *local), std::nullopt, {}};
-                if constexpr (requires { local->successors.size(); })
-                    result.successor_count = local->successors.size();
-                if constexpr (requires { static_cast<GenealogyStopReason>(local->genealogy_stop_reason()); })
-                    result.stop_reason = static_cast<GenealogyStopReason>(local->genealogy_stop_reason());
-                if constexpr (requires {
-                    local->contributions.size();
-                    static_cast<EvolutionSetKind>(local->contributions.at(std::size_t{}).kind);
-                    local->contributions.at(std::size_t{}).enclosure;
-                }) {
-                    result.contributions.reserve(local->contributions.size());
-                    for (const auto& contribution: local->contributions) {
-                        GenealogyContribution output{static_cast<EvolutionSetKind>(contribution.kind),
-                                                     GenealogyNativeRef::alias(owner, contribution.enclosure), {}};
-                        if constexpr (requires { GenealogyNativeRef::alias(owner, contribution.enclosure.time_function()); }) {
-                            if (domain == TimeDomainType::CONTINUOUS)
-                                output.continuous_time_function =
-                                    GenealogyNativeRef::alias(owner, contribution.enclosure.time_function());
-                        }
-                        if constexpr (requires { GenealogyNativeRef::alias(owner, *local->contribution_tick);
+        _trees.push_back({&tree,
+                          [](const void* address) { return static_cast<const Tree*>(address)->root(); },
+                          [](const void* address, EvolutionCheckpointId id) {
+                              const auto& native = *static_cast<const Tree*>(address);
+                              return native.contains(id.trajectory) && id.entry < native.object(id.trajectory).entries.size();
+                          },
+                          [](const void* address, GenealogyCheckpointId id) {
+                              return describe(*static_cast<const Tree*>(address), id);
+                          },
+                          [](const void* address, EvolutionCheckpointId id, const std::shared_ptr<const void>& owner) {
+                              const auto& native = *static_cast<const Tree*>(address);
+                              const auto& work = native.object(id.trajectory).entries.at(id.entry).work;
+                              GenealogyObservation observation;
+                              if constexpr (requires { work.genealogy_observation(owner); })
+                                  observation = work.genealogy_observation(owner);
+                              observation.native_checkpoint = GenealogyNativeRef::alias(owner, work);
+                              return observation;
+                          },
+                          [](const void* address, EvolutionCheckpointId id, const std::shared_ptr<const void>& owner,
+                             [[maybe_unused]] TimeDomainType domain) -> std::optional<GenealogyLocalResult> {
+                              const auto& native = *static_cast<const Tree*>(address);
+                              const auto& local = native.object(id.trajectory).entries.at(id.entry).result;
+                              if (!local)
+                                  return std::nullopt;
+                              GenealogyLocalResult result{GenealogyNativeRef::alias(owner, *local), std::nullopt, {}};
+                              if constexpr (requires { local->successors.size(); })
+                                  result.successor_count = local->successors.size();
+                              if constexpr (requires { static_cast<GenealogyStopReason>(local->genealogy_stop_reason()); })
+                                  result.stop_reason = static_cast<GenealogyStopReason>(local->genealogy_stop_reason());
+                              if constexpr (requires {
+                                                local->contributions.size();
+                                                static_cast<EvolutionSetKind>(local->contributions.at(std::size_t{}).kind);
+                                                local->contributions.at(std::size_t{}).enclosure;
+                                            }) {
+                                  result.contributions.reserve(local->contributions.size());
+                                  for (const auto& contribution: local->contributions) {
+                                      GenealogyContribution output{static_cast<EvolutionSetKind>(contribution.kind),
+                                                                   GenealogyNativeRef::alias(owner, contribution.enclosure),
+                                                                   {}};
+                                      if constexpr (requires { GenealogyNativeRef::alias(owner, contribution.enclosure.time_function()); }) {
+                                          if (domain == TimeDomainType::CONTINUOUS)
+                                              output.continuous_time_function =
+                                                  GenealogyNativeRef::alias(owner, contribution.enclosure.time_function());
+                                      }
+                                      if constexpr (requires { GenealogyNativeRef::alias(owner, *local->contribution_tick);
                                                  local->contribution_tick.has_value(); }) {
-                            if (domain == TimeDomainType::DISCRETE && local->contribution_tick.has_value())
-                                output.discrete_tick = GenealogyNativeRef::alias(owner, *local->contribution_tick);
-                        }
-                        result.contributions.push_back(std::move(output));
-                    }
-                }
-                return result;
-            },
-            [](const void* address, std::size_t index, const Visitor& visitor) {
-                const auto& native = *static_cast<const Tree*>(address);
-                const auto root = native.root();
-                if (!root)
-                    return;
-                std::vector<DerivationTreeNodeId> pending{*root};
-                while (!pending.empty()) {
-                    const auto node = pending.back();
-                    pending.pop_back();
-                    const auto& entries = native.object(node).entries;
-                    for (std::size_t i = 0u; i != entries.size(); ++i)
-                        visitor(describe(native, {index, {node, i}}));
-                    const auto children = native.children(node);
-                    pending.insert(pending.end(), children.rbegin(), children.rend());
-                }
-            },
-            [](const void* address) {
-                if constexpr (requires(const R& result) {
-                    static_cast<EvolutionCheckpointId>(result.successors.at(std::size_t{}));
-                } || requires(const R& result) {
-                    static_cast<EvolutionCheckpointId>(result.successors.at(std::size_t{}).checkpoint);
-                }) {
-                    validate_evolution_history(*static_cast<const Tree*>(address));
-                } else {
-                    (void)address;
-                    throw std::logic_error("Cannot validate opaque genealogy successor identities");
-                }
-            }
-        });
+                                          if (domain == TimeDomainType::DISCRETE && local->contribution_tick.has_value())
+                                              output.discrete_tick = GenealogyNativeRef::alias(owner, *local->contribution_tick);
+                                      }
+                                      result.contributions.push_back(std::move(output));
+                                  }
+                              }
+                              return result;
+                          },
+                          [](const void* address, std::size_t index, const Visitor& visitor) {
+                              const auto& native = *static_cast<const Tree*>(address);
+                              const auto root = native.root();
+                              if (!root)
+                                  return;
+                              std::vector<DerivationTreeNodeId> pending{*root};
+                              while (!pending.empty()) {
+                                  const auto node = pending.back();
+                                  pending.pop_back();
+                                  const auto& entries = native.object(node).entries;
+                                  for (std::size_t i = 0u; i != entries.size(); ++i)
+                                      visitor(describe(native, {
+                                                                   index, {node, i}
+                                      }));
+                                  const auto children = native.children(node);
+                                  pending.insert(pending.end(), children.rbegin(), children.rend());
+                              }
+                          },
+                          [](const void* address) {
+                              if constexpr (requires(const R& result) { static_cast<EvolutionCheckpointId>(result.successors.at(std::size_t{})); } || requires(const R& result) { static_cast<EvolutionCheckpointId>(result.successors.at(std::size_t{}).checkpoint); }) {
+                                  validate_evolution_history(*static_cast<const Tree*>(address));
+                              } else {
+                                  (void)address;
+                                  throw std::logic_error("Cannot validate opaque genealogy successor identities");
+                              }
+                          }});
     }
 
     template<class W, class R, class M>

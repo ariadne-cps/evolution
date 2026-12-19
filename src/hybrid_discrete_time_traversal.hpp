@@ -93,7 +93,10 @@ Exploration traverse_discrete_hybrid(
     auto run = std::make_shared<HybridDiscreteEvolutionRun>();
     run->semantics = semantics;
     EvolutionTrajectory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionCommittedResult> seed;
-    seed.entries.push_back({{initial_index, std::move(prepared), std::nullopt}, std::nullopt, std::nullopt});
+    seed.entries.push_back({
+        {initial_index, std::move(prepared), std::nullopt},
+        std::nullopt, std::nullopt
+    });
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;
     const auto root = run->history.create_root(std::move(seed), metadata);
@@ -114,7 +117,8 @@ Exploration traverse_discrete_hybrid(
             for (auto& piece: *pieces)
                 local.successors.push_back({work.index, std::move(piece), std::nullopt});
             return local;
-        }, maximum_nodes);
+        },
+        maximum_nodes);
 
     // Keep breadth-first indexed projection and numerical execution. Initial
     // partition edges belong to the projection but their sources are already
@@ -123,7 +127,9 @@ Exploration traverse_discrete_hybrid(
         EvolutionCheckpointId id;
         std::optional<SizeType> parent;
     };
-    std::vector<Pending> pending{{{root, 0u}, std::nullopt}};
+    std::vector<Pending> pending{
+        {{root, 0u}, std::nullopt}
+    };
     std::vector<SizeType> ready;
     for (SizeType position = 0u; position < pending.size(); ++position) {
         const auto id = pending[position].id;
@@ -159,7 +165,8 @@ Exploration traverse_discrete_hybrid(
                 throw std::length_error("Discrete hybrid evolution exceeds node budget");
             if (step.successors.empty()) {
                 local.kind = semantics == Semantics::UPPER
-                    ? HybridDiscreteEvolutionStepKind::BLOCKED : HybridDiscreteEvolutionStepKind::UNCERTIFIED;
+                               ? HybridDiscreteEvolutionStepKind::BLOCKED
+                               : HybridDiscreteEvolutionStepKind::UNCERTIFIED;
             }
             for (auto& successor: step.successors) {
                 check_discrete_hybrid_index(successor.enclosure, step.successor_index);
@@ -174,8 +181,8 @@ Exploration traverse_discrete_hybrid(
         // and transitions derive children; predicate certainty alone is not
         // a whole-trajectory continuation or coverage certificate.
         const bool branches = local.successors.size() > 1u ||
-            (local.successors.size() == 1u &&
-             local.successors[0u].incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION);
+                              (local.successors.size() == 1u &&
+                               local.successors[0u].incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION);
         const auto next = publish_evolution_step(run->history, run->publication_order, id, std::move(local), branches);
         for (const auto child: next) {
             ready.push_back(pending.size());

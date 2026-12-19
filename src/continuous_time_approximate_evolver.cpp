@@ -168,7 +168,7 @@ auto ContinuousTimeEvolver<ApproximateTag>::_canonical_initial(const Approximate
 auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const ApproximateListPointType& initial_points, const TerminationType& termination) const -> EvolutionRun {
     const auto canonical = _canonical_initial(initial_points);
     const auto labelled = make_state_auxiliary_point(canonical, _system->state_space(), _system->auxiliary_space(),
-                                                      _system->state_auxiliary_space(), _auxiliary_function, _system->has_explicit_time());
+                                                     _system->state_auxiliary_space(), _auxiliary_function, _system->has_explicit_time());
     EvolutionRun run;
     // Allocate all independent histories before scheduling. Each worker
     // exclusively owns one tree and its publication order.
@@ -177,13 +177,15 @@ auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const ApproximateL
     HistoryWorkload workload([&](const Pair<SizeType, ApproximatePointType>& indexed) {
         auto& tree = run.forest.roots[indexed.first];
         EvolutionTrajectory<Checkpoint, CommittedResult> seed;
-        seed.entries.push_back({{0u, FloatDP(0, dp), labelled[indexed.first]}, std::nullopt, std::nullopt});
+        seed.entries.push_back({
+            {0u, FloatDP(0, dp), labelled[indexed.first]},
+            std::nullopt, std::nullopt
+        });
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;
         const auto root = tree.history.create_root(std::move(seed), metadata);
         EvolutionCheckpointId id{root, 0u};
-        _simulate_path(indexed, termination, [&](Checkpoint successor, const ApproximateTimeType& duration,
-                                                Vector<FloatDPApproximation> inputs) {
+        _simulate_path(indexed, termination, [&](Checkpoint successor, const ApproximateTimeType& duration, Vector<FloatDPApproximation> inputs) {
             StepResult local{duration, std::move(inputs), {}};
             local.successors.push_back(std::move(successor));
             const auto next = publish_evolution_step(tree.history, tree.publication_order, id, std::move(local), false);
@@ -200,7 +202,8 @@ auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const ApproximateL
 
 auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const UpperBoxType& box, const TerminationType& termination) const -> EvolutionRun {
     return evolution_history(EvolutionDetail::sample_vector_field_initial_points(
-                                 box, _system->state_space(), _configuration->sampling_counts()), termination);
+                                 box, _system->state_space(), _configuration->sampling_counts()),
+                             termination);
 }
 
 auto ContinuousTimeEvolver<ApproximateTag>::evolution_history(const RealBoxType& box, const TerminationType& termination) const -> EvolutionRun {

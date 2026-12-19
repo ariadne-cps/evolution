@@ -111,7 +111,8 @@ class TestContinuousTimeApproximateEvolver : public Ariadne::Testing::ContextFix
                 ARIADNE_TESTING_EXPECT_EQUAL(entry.work.time.get_d(), j == 3u ? 0.625 : static_cast<double>(j) * 0.25);
                 ARIADNE_TESTING_PROVE(entry.result->inputs.size() == 0u);
                 ARIADNE_TESTING_PROVE(entry.result->genealogy_stop_reason() == (j == 3u
-                    ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE));
+                                                                                    ? GenealogyStopReason::HORIZON
+                                                                                    : GenealogyStopReason::NONE));
                 ARIADNE_TESTING_PROVE(tree.publication_order[j].trajectory == root);
                 ARIADNE_TESTING_EXPECT_EQUAL(tree.publication_order[j].entry, j);
                 if (j != 0u) {

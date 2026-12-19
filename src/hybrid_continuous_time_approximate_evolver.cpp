@@ -93,15 +93,17 @@ using HistoryEvolver = HybridContinuousTimeEvolver<ApproximateTag>;
 EvolutionCheckpointId initialize_history(HistoryEvolver::Forest::TreeRun& tree,
                                          const HistoryEvolver::HybridApproximatePointType& point) {
     EvolutionTrajectory<HistoryEvolver::Checkpoint, HistoryEvolver::CommittedResult> seed;
-    seed.entries.push_back({{HybridTime(0.0_x, 0), 0u, point}, std::nullopt, std::nullopt});
+    seed.entries.push_back({
+        {HybridTime(0.0_x, 0), 0u, point},
+        std::nullopt, std::nullopt
+    });
     EvolutionTrajectoryMetadata metadata;
     metadata.pending_entries = 1u;
     return {tree.history.create_root(std::move(seed), metadata), 0u};
 }
 
 HistoryEvolver::StepResult local_result(HistoryEvolver::StepKind kind) {
-    return {kind, std::nullopt, std::nullopt, std::nullopt,
-            Vector<FloatDPApproximation>(0u, FloatDPApproximation(0, dp)), {}};
+    return {kind, std::nullopt, std::nullopt, std::nullopt, Vector<FloatDPApproximation>(0u, FloatDPApproximation(0, dp)), {}};
 }
 
 EvolutionCheckpointId record_step(HistoryEvolver::Forest::TreeRun& tree, EvolutionCheckpointId id,
@@ -268,8 +270,8 @@ void HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
     List<DiscreteEvent> event_trace;
 
     const auto initial = make_hybrid_state_auxiliary_point(location, point, continuous_state_space,
-                                                            continuous_auxiliary_space, continuous_state_auxiliary_space,
-                                                            auxiliary_function, system.time_variable(location).has_value());
+                                                           continuous_auxiliary_space, continuous_state_auxiliary_space,
+                                                           auxiliary_function, system.time_variable(location).has_value());
     history.forest.roots.resize(1u);
     auto id = initialize_history(history.forest.roots[0u], initial);
 
@@ -345,8 +347,8 @@ void HybridContinuousTimeEvolver<ApproximateTag>::_simulate_single(
         }
         point = next_point;
         auto sample = make_hybrid_state_auxiliary_point(location, point,
-                                                              continuous_state_space, continuous_auxiliary_space, continuous_state_auxiliary_space,
-                                                              auxiliary_function, system.time_variable(location).has_value(), FloatDPApproximation(t.continuous_time(), dp));
+                                                        continuous_state_space, continuous_auxiliary_space, continuous_state_auxiliary_space,
+                                                        auxiliary_function, system.time_variable(location).has_value(), FloatDPApproximation(t.continuous_time(), dp));
         id = record_step(history.forest.roots[0u], id, std::move(local), {t, continuous_step, std::move(sample)});
     }
     finish_history(history.forest.roots[0u], id, termination_kind(t, tmax, event_trace, termination, reached_time_horizon, blocked));
@@ -420,7 +422,7 @@ void HybridContinuousTimeEvolver<ApproximateTag>::_simulate_list(
     }
 
     const auto initial = make_hybrid_state_auxiliary_point_list(location, point_list, continuous_state_space,
-                                                                   continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system);
+                                                                continuous_auxiliary_space, continuous_state_auxiliary_space, auxiliary_function, system);
     std::vector<EvolutionCheckpointId> ids;
     history.forest.roots.resize(initial.size());
     for (SizeType i = 0u; i != initial.size(); ++i)
@@ -525,7 +527,8 @@ auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const Hybrid
 
 auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridUpperBox& box, DiscreteLocation loc, HybridSpace space, const TerminationType& termination) const -> EvolutionRun {
     return evolution_history(EvolutionDetail::sample_hybrid_initial_points(
-        box.euclidean_set(space[loc]), loc, _sys_ptr->continuous_state_space(loc), _configuration->sampling_counts()), termination);
+                                 box.euclidean_set(space[loc]), loc, _sys_ptr->continuous_state_space(loc), _configuration->sampling_counts()),
+                             termination);
 }
 
 auto HybridContinuousTimeEvolver<ApproximateTag>::evolution_history(const HybridBoundedConstraintSet& initial, const TerminationType& termination) const -> EvolutionRun {

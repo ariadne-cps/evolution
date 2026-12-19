@@ -36,12 +36,12 @@
 #include "evolution/hybrid_continuous_time_evolver.hpp"
 #include "evolution/hybrid_evolution_backend.hpp"
 #include "evolution/hybrid_evolution_tree.hpp"
+#include "hybrid_reference_stack.hpp"
 #include "logging/test_runner.hpp"
 #include "system/hybrid_automata.hpp"
 #include "threading/thread_manager.hpp"
 
 #include "ariadne-testing.hpp"
-#include "hybrid_reference_stack.hpp"
 
 using namespace Ariadne;
 using Testing::StackFactory;

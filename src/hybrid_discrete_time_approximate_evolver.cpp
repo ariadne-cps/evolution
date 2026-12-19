@@ -263,7 +263,8 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
     if (!system().has_mode(location))
         throw std::invalid_argument("Hybrid approximate initial location does not exist");
     return evolution_history(EvolutionDetail::sample_hybrid_initial_points(
-                                 box, location, system().state_space(location), configuration().sampling_counts()), horizon);
+                                 box, location, system().state_space(location), configuration().sampling_counts()),
+                             horizon);
 }
 
 auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
@@ -279,7 +280,9 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;
         const auto root = tree.history.create_root(std::move(seed), metadata);
-        pending.push_back({i, {root, 0u}});
+        pending.push_back({
+            i, {root, 0u}
+        });
     }
     // One global breadth-first frontier, not a separate scheduler per root:
     // the sampling policy's path index is assigned in global frontier order.
@@ -303,7 +306,7 @@ auto HybridDiscreteTimeEvolver<ApproximateTag>::evolution_history(
                 local.successors.push_back(_advance(work, branch, successors.size() + local.successors.size(), tick + 1u));
             }
             const bool branches = local.successors.size() > 1u ||
-                local.successors.front().incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION;
+                                  local.successors.front().incoming_branch->kind == HybridDiscreteTimeBranchKind::TRANSITION;
             const auto next = publish_evolution_step(tree.history, tree.publication_order, item.id, std::move(local), branches);
             for (const auto id: next)
                 successors.push_back({item.initial_index, id});

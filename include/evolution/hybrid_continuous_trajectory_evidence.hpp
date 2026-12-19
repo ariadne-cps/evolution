@@ -70,7 +70,7 @@ inline std::optional<RationalInterval> hybrid_continuous_evidence_clock(const Hy
  *  A union of outer clock intervals alone never establishes existence.
  */
 inline bool hybrid_continuous_prefix_recorded(const HybridEvolutionCommittedResult& local,
-                                               const Rational& first, const Rational& last) {
+                                              const Rational& first, const Rational& last) {
     if (last < first)
         return false;
     if (last == first)
@@ -181,8 +181,8 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
                 continue;
             }
             const bool admission = entry.result && !entry.result->successors.empty() &&
-                std::all_of(entry.result->successors.begin(), entry.result->successors.end(),
-                    [](const auto& successor) { return successor.kind == Kind::INITIAL_SUBDIVISION; });
+                                   std::all_of(entry.result->successors.begin(), entry.result->successors.end(),
+                                               [](const auto& successor) { return successor.kind == Kind::INITIAL_SUBDIVISION; });
             if (admission) {
                 if (!path.empty() || !entry.result->contributions.empty() ||
                     clock->lower_bound() != first->lower_bound() || clock->upper_bound() != first->upper_bound()) {
@@ -282,7 +282,7 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
                         destination_clock->upper_bound() <= source_clock->upper_bound();
             } else {
                 valid = hybrid_continuous_prefix_recorded(local, source_clock->lower_bound(),
-                                                           destination_clock->upper_bound());
+                                                          destination_clock->upper_bound());
             }
         }
         if (!valid) {

@@ -48,7 +48,7 @@ class StackBackend : public HybridEvolutionBackendInterface {
   public:
     explicit StackBackend(const HybridEnclosure& initial, Semantics declared_semantics = Semantics::NONE)
         : _orbit(initial, TimeDomainType::UNSPECIFIED, declared_semantics), _pending{
-                               {initial, HybridEvolutionPhase::PROCESS_STARTING_EVENTS}
+                                                                                {initial, HybridEvolutionPhase::PROCESS_STARTING_EVENTS}
     } {}
     Void run(const StepFunction& advance) override {
         while (!_pending.empty()) {

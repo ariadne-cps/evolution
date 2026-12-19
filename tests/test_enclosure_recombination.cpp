@@ -146,8 +146,8 @@ class TestEnclosureRecombination : public Testing::ContextFixture {
 
     void test_shared_recombination_configuration_and_acceptance() {
         using EvolutionDetail::OrdinaryRecombinationConfiguration;
-        using EvolutionDetail::RecombinationRejection;
         using EvolutionDetail::recombination_rejection;
+        using EvolutionDetail::RecombinationRejection;
         using Reason = RecombinationRejection;
         OrdinaryRecombinationConfiguration settings;
         ARIADNE_TESTING_EXPECT_EQUAL(settings.group_size(), 0u);
@@ -170,7 +170,9 @@ class TestEnclosureRecombination : public Testing::ContextFixture {
         Enclosure first(domain, EffectiveVectorMultivariateFunction{s}, config);
         EnclosureRecombinationResult result;
         ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::NO_REDUCTION);
-        result.outputs.push_back({first, {0u, 1u}});
+        result.outputs.push_back({
+            first, {0u, 1u}
+        });
         ARIADNE_TESTING_PROVE(recombination_rejection(result, 1u) == Reason::NO_REDUCTION);
         ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::NONE);
         result.discarded_sources.append(0u);
@@ -187,7 +189,9 @@ class TestEnclosureRecombination : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(recombination_rejection(result, 2u) == Reason::INCOMPLETE_PROVENANCE);
         // Several outputs may cover different portions of the same source.
         result.outputs.front().source_indices = {0u, 1u};
-        result.outputs.push_back({first, {1u, 2u}});
+        result.outputs.push_back({
+            first, {1u, 2u}
+        });
         ARIADNE_TESTING_PROVE(recombination_rejection(result, 3u) == Reason::NONE);
         result.outputs.back().source_indices.clear();
         ARIADNE_TESTING_PROVE(recombination_rejection(result, 3u) == Reason::INCOMPLETE_PROVENANCE);

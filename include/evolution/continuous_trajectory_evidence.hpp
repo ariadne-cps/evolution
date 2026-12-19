@@ -69,7 +69,6 @@ inline bool continuous_evidence_at(const LabelledEnclosure& enclosure, const Rat
     return clock && clock->lower_bound() == time && clock->upper_bound() == time;
 }
 
-
 } // namespace EvolutionDetail
 
 /** @brief Enumerate complete native LOWER paths reaching the requested relative horizon.
@@ -153,7 +152,10 @@ inline std::vector<ContinuousWitnessCandidate> continuous_lower_witness_candidat
                         continuous_evidence_at(local.contributions.front().enclosure, first + tick) &&
                         !definitely(local.contributions.front().enclosure.is_empty());
                 if (valid)
-                    result.push_back({{node, 0u}, {node, i}});
+                    result.push_back({
+                        {node, 0u},
+                        {node,  i}
+                    });
                 break;
             }
             if (local.successors.size() != 1u || i + 1u == entries.size() ||

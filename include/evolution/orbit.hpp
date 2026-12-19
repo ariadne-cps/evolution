@@ -42,8 +42,8 @@
 #include "drawing/labelled_point.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/evolver_interface.hpp"
-#include "evolution/time_domain_type.hpp"
 #include "evolution/orbit_history.hpp"
+#include "evolution/time_domain_type.hpp"
 #include "numeric/numeric.hpp"
 #include "set/curve.hpp"
 #include "set/function_set.hpp"
@@ -272,13 +272,31 @@ class Orbit<LabelledEnclosure>
     TimeDomainType time_domain_type() const { return _time_domain_type; }
     /** @brief Generating enclosure semantics, not a certificate of complete coverage. */
     Semantics semantics() const { return _semantics; }
-    virtual Void adjoin_reach(const EnclosureType& set) { _require_flat(); this->_reach.adjoin(set); }
-    virtual Void adjoin_intermediate(const EnclosureType& set) { _require_flat(); this->_intermediate.adjoin(set); }
-    virtual Void adjoin_final(const EnclosureType& set) { _require_flat(); this->_final.adjoin(set); }
+    virtual Void adjoin_reach(const EnclosureType& set) {
+        _require_flat();
+        this->_reach.adjoin(set);
+    }
+    virtual Void adjoin_intermediate(const EnclosureType& set) {
+        _require_flat();
+        this->_intermediate.adjoin(set);
+    }
+    virtual Void adjoin_final(const EnclosureType& set) {
+        _require_flat();
+        this->_final.adjoin(set);
+    }
 
-    virtual Void adjoin_reach(const EnclosureListType& set) { _require_flat(); this->_reach.adjoin(set); }
-    virtual Void adjoin_intermediate(const EnclosureListType& set) { _require_flat(); this->_intermediate.adjoin(set); }
-    virtual Void adjoin_final(const EnclosureListType& set) { _require_flat(); this->_final.adjoin(set); }
+    virtual Void adjoin_reach(const EnclosureListType& set) {
+        _require_flat();
+        this->_reach.adjoin(set);
+    }
+    virtual Void adjoin_intermediate(const EnclosureListType& set) {
+        _require_flat();
+        this->_intermediate.adjoin(set);
+    }
+    virtual Void adjoin_final(const EnclosureListType& set) {
+        _require_flat();
+        this->_final.adjoin(set);
+    }
 
     const EnclosureType& initial() const { return this->_initial; }
     const EnclosureListType& reach() const { return _projection ? _projection->get().reach() : _reach; }

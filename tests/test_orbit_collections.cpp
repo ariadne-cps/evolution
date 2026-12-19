@@ -180,18 +180,26 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
     }
     Void test_ordinary_history_projection() {
         EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
-        const LabelledEnclosure source(ExactBoxType({{0, 1}, {0, 1}}), space, config);
-        const LabelledEnclosure successor(ExactBoxType({{2, 3}, {0, 1}}), space, config);
+        const LabelledEnclosure source(ExactBoxType({
+                                           {0, 1},
+                                           {0, 1}
+        }),
+                                       space, config);
+        const LabelledEnclosure successor(ExactBoxType({
+                                              {2, 3},
+                                              {0, 1}
+        }),
+                                          space, config);
         struct Result {
             std::vector<EvolutionContribution<LabelledEnclosure>> contributions;
         };
         EvolutionHistory<LabelledEnclosure, Result> history;
         EvolutionTrajectory<LabelledEnclosure, Result> trajectory;
-        trajectory.entries.push_back({source, std::nullopt, Result{{
-            {source, EvolutionSetKind::REACH},
-            {successor, EvolutionSetKind::INTERMEDIATE}
-        }}});
-        trajectory.entries.push_back({successor, EvolutionEntryOrigin{0u, 0u}, std::nullopt});
+        trajectory.entries.push_back({source, std::nullopt, Result{{{source, EvolutionSetKind::REACH}, {successor, EvolutionSetKind::INTERMEDIATE}}}});
+        trajectory.entries.push_back({
+            successor, EvolutionEntryOrigin{0u, 0u},
+             std::nullopt
+        });
         EvolutionTrajectoryMetadata metadata;
         metadata.pending_entries = 1u;
         const auto root = history.create_root(std::move(trajectory), metadata);
@@ -202,9 +210,10 @@ class TestOrbitCollections : public Ariadne::Testing::ContextFixture {
         auto& stored = history.object(root);
         stored.retired_entries.push_back(1u);
         history.metadata(root).pending_entries = 0u;
-        stored.entries.push_back({successor, EvolutionEntryOrigin{0u, 1u}, Result{{
-            {successor, EvolutionSetKind::FINAL}
-        }}});
+        stored.entries.push_back({
+            successor, EvolutionEntryOrigin{0u, 1u},
+             Result{{{successor, EvolutionSetKind::FINAL}}}
+        });
         Orbit<LabelledEnclosure> projected(source);
         project_evolution_trajectory(projected, stored);
         ARIADNE_TESTING_EXPECT_EQUAL(projected.reach().size(), 1u);

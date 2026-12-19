@@ -228,9 +228,10 @@ class TestHybridDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(end.incoming_branch.has_value());
                 if (end.incoming_branch->event)
                     ++resets;
-                ARIADNE_TESTING_PROVE(hybrid_discrete_witness_seed_feasible(*run, Integer(1), path, seed.enclosure.parameter_domain())
-                                      == (semantics == Semantics::LOWER));
-                ARIADNE_TESTING_PROVE(!hybrid_discrete_witness_seed_feasible(*run, Integer(1), path, ExactBoxType({{2.0_x, 2.0_x}})));
+                ARIADNE_TESTING_PROVE(hybrid_discrete_witness_seed_feasible(*run, Integer(1), path, seed.enclosure.parameter_domain()) == (semantics == Semantics::LOWER));
+                ARIADNE_TESTING_PROVE(!hybrid_discrete_witness_seed_feasible(*run, Integer(1), path, ExactBoxType({
+                                                                                                         {2.0_x, 2.0_x}
+                })));
             }
             ARIADNE_TESTING_EXPECT_EQUAL(resets, 2u);
             SizeType visited = 0u;

@@ -36,10 +36,10 @@
 #include <stdexcept>
 #include <vector>
 
-#include "evolution/evolver_interface.hpp"
-#include "evolution/genealogy_operation.hpp"
-#include "evolution/genealogy_observation.hpp"
 #include "evolution/evolution_contribution.hpp"
+#include "evolution/evolver_interface.hpp"
+#include "evolution/genealogy_observation.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/hybrid_crossing.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "integration/adaptive_step_proposal.hpp"
@@ -75,19 +75,24 @@ struct HybridEvolutionWorkItem {
 /** @brief Meaning of a successor, independent of the backend's storage topology. */
 enum class HybridEvolutionSuccessorKind : std::uint8_t {
     INITIAL_SUBDIVISION, //!< Initial admission only; never returned by a numerical step callback.
-    CONTINUATION,  //!< Continue local processing without deriving a trajectory.
-    TRANSITION,    //!< A reset image; resolution and provenance require event information.
-    RECONDITIONING //!< A new numerical representation without time progress.
+    CONTINUATION,        //!< Continue local processing without deriving a trajectory.
+    TRANSITION,          //!< A reset image; resolution and provenance require event information.
+    RECONDITIONING       //!< A new numerical representation without time progress.
 };
 
 /** @brief Classify a successor independently of its transient or committed payload. */
 inline GenealogyOperation hybrid_successor_operation(HybridEvolutionSuccessorKind kind) {
     switch (kind) {
-        case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION: return GenealogyOperation::INITIAL_SUBDIVISION;
-        case HybridEvolutionSuccessorKind::CONTINUATION: return GenealogyOperation::PROGRESSION;
-        case HybridEvolutionSuccessorKind::TRANSITION: return GenealogyOperation::TRANSITION;
-        case HybridEvolutionSuccessorKind::RECONDITIONING: return GenealogyOperation::RECONDITIONING;
-        default: return GenealogyOperation::UNKNOWN;
+        case HybridEvolutionSuccessorKind::INITIAL_SUBDIVISION:
+            return GenealogyOperation::INITIAL_SUBDIVISION;
+        case HybridEvolutionSuccessorKind::CONTINUATION:
+            return GenealogyOperation::PROGRESSION;
+        case HybridEvolutionSuccessorKind::TRANSITION:
+            return GenealogyOperation::TRANSITION;
+        case HybridEvolutionSuccessorKind::RECONDITIONING:
+            return GenealogyOperation::RECONDITIONING;
+        default:
+            return GenealogyOperation::UNKNOWN;
     }
 }
 

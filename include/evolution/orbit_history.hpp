@@ -32,8 +32,8 @@
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <typeindex>
 #include <type_traits>
+#include <typeindex>
 #include <utility>
 
 #include "evolution/evolution_genealogy.hpp"

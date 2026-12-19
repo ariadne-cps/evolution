@@ -40,8 +40,8 @@
 #include "drawing/labelled_figure.hpp"
 #include "evolution/discrete_time_evolver.hpp"
 #include "evolution/discrete_trajectory_evidence.hpp"
-#include "evolution/genealogy_time_slice.hpp"
 #include "evolution/enclosure.hpp"
+#include "evolution/genealogy_time_slice.hpp"
 #include "evolution/orbit.hpp"
 #include "function/constraint.hpp"
 #include "function/formula.hpp"
@@ -70,7 +70,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
         DiscreteTimeEvolver<ValidatedTag> evolver(map);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         using Bounds = std::vector<std::pair<double, double>>;
         const auto check_projection = [&](const DiscreteEvolutionRun& run, Semantics semantics,
                                           const Bounds& step_bounds, const Bounds& final_bounds) {
@@ -107,7 +109,7 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
                 ARIADNE_TESTING_REQUIRE(entries[i].origin.has_value());
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->entry, i - 1u);
                 ARIADNE_TESTING_EXPECT_EQUAL(entries[i].origin->successor, 0u);
-                const auto& successors = entries[i-1u].result->successors;
+                const auto& successors = entries[i - 1u].result->successors;
                 ARIADNE_TESTING_REQUIRE(successors.size() == 1u);
                 ARIADNE_TESTING_PROVE(successors.front() == (EvolutionCheckpointId{root, i}));
             }
@@ -115,7 +117,11 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(entries.back().result->successors.empty());
         ARIADNE_TESTING_PROVE(entries[0u].result->kind == DiscreteEvolutionStepKind::ADVANCE);
         ARIADNE_TESTING_PROVE(entries[2u].result->kind == DiscreteEvolutionStepKind::HORIZON);
-        check_projection(linear, Semantics::UPPER, {{0.0, 2.0}, {1.0, 3.0}}, {{1.0, 3.0}});
+        check_projection(linear, Semantics::UPPER, {
+                                                       {0.0, 2.0},
+                                                       {1.0, 3.0}
+        },
+                         {{1.0, 3.0}});
 
         // A retained result owns its history; a conventional projection does not.
         ARIADNE_TESTING_PROVE(!linear.project_orbit().has_history());
@@ -144,7 +150,8 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_REQUIRE(local.has_value());
             ARIADNE_TESTING_PROVE(local->native.get<DiscreteEvolutionCommittedResult>().get() == &*native_entry.result);
             ARIADNE_TESTING_PROVE(local->stop_reason == (native_entry.result->kind == DiscreteEvolutionStepKind::HORIZON
-                ? GenealogyStopReason::HORIZON : GenealogyStopReason::NONE));
+                                                             ? GenealogyStopReason::HORIZON
+                                                             : GenealogyStopReason::NONE));
             ARIADNE_TESTING_REQUIRE(local->successor_count.has_value());
             ARIADNE_TESTING_EXPECT_EQUAL(*local->successor_count, native_entry.result->successors.size());
             const auto edges = view->successors(entry.id);
@@ -155,7 +162,8 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             }
             ARIADNE_TESTING_REQUIRE(native_entry.result->contribution_tick.has_value());
             const Integer expected_tick = native_entry.result->kind == DiscreteEvolutionStepKind::HORIZON
-                ? native_entry.work.tick : native_entry.work.tick + Integer(1);
+                                            ? native_entry.work.tick
+                                            : native_entry.work.tick + Integer(1);
             ARIADNE_TESTING_REQUIRE(!local->contributions.empty());
             for (const auto& contribution: local->contributions) {
                 const auto tick = contribution.discrete_tick.get<Integer>();
@@ -195,7 +203,10 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(path[0u].result->successors.front() == (EvolutionCheckpointId{parent, 1u}));
         ARIADNE_TESTING_PROVE(path[1u].result->kind == DiscreteEvolutionStepKind::HORIZON);
         ARIADNE_TESTING_EXPECT_EQUAL(wide.publication_order.size(), 2u);
-        check_projection(wide, Semantics::UPPER, {{0.0, 2.0}}, {{0.0, 2.0}});
+        check_projection(wide, Semantics::UPPER, {
+                                                     {0.0, 2.0}
+        },
+                         {{0.0, 2.0}});
 
         // LOWER termination is computational completion, not horizon coverage.
         evolver.configuration().set_enable_premature_termination(true);
@@ -212,7 +223,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
 
         const auto zero = evolver.evolution_history(initial, Integer(0), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(zero.project_orbit().final().size(), 1u);
-        check_projection(zero, Semantics::LOWER, {}, {{-1.0, 1.0}});
+        check_projection(zero, Semantics::LOWER, {
+        },
+                         {{-1.0, 1.0}});
 
         // Explicit initial partition, never a propagation split.
         evolver.configuration().set_initial_subdivision_depth(1u);
@@ -236,24 +249,40 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_EXPECT_EQUAL(branch.back().work.tick, Integer(2));
             ARIADNE_TESTING_PROVE(partitioned.history.metadata(child).complete());
         }
-        check_projection(partitioned, Semantics::UPPER, {{0.0, 1.0}, {1.0, 2.0}, {1.0, 2.0}, {2.0, 3.0}}, {{1.0, 2.0}, {2.0, 3.0}});
+        check_projection(partitioned, Semantics::UPPER, {
+                                                            {0.0, 1.0},
+                                                            {1.0, 2.0},
+                                                            {1.0, 2.0},
+                                                            {2.0, 3.0}
+        },
+                         {{1.0, 2.0}, {2.0, 3.0}});
         const auto at_initial = evolver.evolution_history(initial, Integer(0), Semantics::UPPER);
-        check_projection(at_initial, Semantics::UPPER, {}, {{-1.0, 0.0}, {0.0, 1.0}});
+        check_projection(at_initial, Semantics::UPPER, {
+        },
+                         {{-1.0, 0.0}, {0.0, 1.0}});
         // The actual initial box has admissible states on both halves.
         // LOWER uses the same initial partition, including at zero horizon.
         const auto lower_initial = evolver.evolution_history(initial, Integer(0), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(lower_initial.history.children(lower_initial.history.root().value()).size(), 2u);
-        check_projection(lower_initial, Semantics::LOWER, {}, {{-1.0, 0.0}, {0.0, 1.0}});
+        check_projection(lower_initial, Semantics::LOWER, {
+        },
+                         {{-1.0, 0.0}, {0.0, 1.0}});
         const auto lower_partitioned = evolver.evolution_history(initial, Integer(1), Semantics::LOWER);
         ARIADNE_TESTING_EXPECT_EQUAL(lower_partitioned.history.children(lower_partitioned.history.root().value()).size(), 2u);
-        check_projection(lower_partitioned, Semantics::LOWER, {{0.0, 1.0}, {1.0, 2.0}}, {{0.0, 1.0}, {1.0, 2.0}});
+        check_projection(lower_partitioned, Semantics::LOWER, {
+                                                                  {0.0, 1.0},
+                                                                  {1.0, 2.0}
+        },
+                         {{0.0, 1.0}, {1.0, 2.0}});
     }
 
     Void test_discrete_horizon_evidence() {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
         DiscreteTimeEvolver<ValidatedTag> evolver(map);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         auto& config = evolver.configuration();
 
         const auto linear = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
@@ -308,9 +337,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         // A callback with identical topology and output roles still has
         // NONE semantics: the scheduling policy is not a numerical guarantee.
         const auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
-            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
-                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
-            });
+                                                           [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                                                               return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+                                                           });
         ARIADNE_TESTING_PROVE(opaque.semantics == Semantics::NONE);
         ARIADNE_TESTING_PROVE(opaque.project_orbit().semantics() == Semantics::NONE);
         evidence = discrete_horizon_evidence(opaque, Integer(0));
@@ -318,9 +347,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!evidence.upper_coverage_under_source_contract);
         ARIADNE_TESTING_PROVE(evidence.lower_candidates.empty());
         const auto opaque_lower = run_discrete_evolution_history(initial, Semantics::LOWER,
-            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
-                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
-            });
+                                                                 [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                                                                     return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+                                                                 });
         ARIADNE_TESTING_PROVE(opaque_lower.semantics == Semantics::NONE);
         ARIADNE_TESTING_PROVE(discrete_horizon_evidence(opaque_lower, Integer(0)).lower_candidates.empty());
         ARIADNE_TESTING_PROVE(linear.semantics == Semantics::UPPER);
@@ -333,7 +362,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = -x});
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);
-        auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
         initial.new_positive_state_constraint(coordinate - Real(1 / 4_q));
         initial.new_negative_state_constraint(coordinate - Real(1 / 2_q));
@@ -341,7 +372,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const auto evidence = discrete_horizon_evidence(run, Integer(2));
         ARIADNE_TESTING_REQUIRE(evidence.lower_candidates.size() == 1u);
         const auto candidate = evidence.lower_candidates.front();
-        const ExactBoxType witness({{0.375_x, 0.375_x}});
+        const ExactBoxType witness({
+            {0.375_x, 0.375_x}
+        });
         const auto boxes = discrete_witness_parameter_boxes(run, Integer(2), candidate, witness);
         ARIADNE_TESTING_REQUIRE(boxes.has_value() && boxes->size() == 3u);
         for (const auto& box: *boxes)
@@ -352,27 +385,39 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(ranges->at(1u).upper_bound().raw().get_d() < 0.0);
         ARIADNE_TESTING_PROVE(ranges->at(2u).lower_bound().raw().get_d() > 0.0);
         ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(
-            run, Integer(2), candidate, ExactBoxType({{0.0_x, 0.0_x}})));
+            run, Integer(2), candidate, ExactBoxType({
+                                            {0.0_x, 0.0_x}
+        })));
         ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(
-            run, Integer(2), candidate, ExactBoxType({{0.375_x, 0.75_x}})));
+            run, Integer(2), candidate, ExactBoxType({
+                                            {0.375_x, 0.75_x}
+        })));
         ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(
-            run, Integer(2), candidate, ExactBoxType({{0.375_x, 0.125_x}})));
+            run, Integer(2), candidate, ExactBoxType({
+                                            {0.375_x, 0.125_x}
+        })));
         ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(run, Integer(1), candidate, witness));
         ARIADNE_TESTING_PROVE(!discrete_witness_parameter_boxes(run, Integer(2), candidate, ExactBoxType(0u)));
 
         // Each tick of x'=-x permits a positive state in its outer
         // image, but the same nonzero initial choice cannot be
         // positive at both ticks. Never select independent witnesses.
-        const auto unconstrained = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto unconstrained = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const auto free_run = evolver.evolution_history(unconstrained, Integer(1), Semantics::LOWER);
         const auto free_evidence = discrete_horizon_evidence(free_run, Integer(1));
         ARIADNE_TESTING_REQUIRE(free_evidence.lower_candidates.size() == 1u);
-        for (const auto& point: {ExactBoxType({{-0.5_x, -0.5_x}}), ExactBoxType({{0.5_x, 0.5_x}})}) {
+        for (const auto& point: {
+                 ExactBoxType({{-0.5_x, -0.5_x}}
+                 ), ExactBoxType({  {0.5_x, 0.5_x}}
+                 )
+        }) {
             const auto trace = discrete_witness_ranges(free_run, Integer(1),
-                free_evidence.lower_candidates.front(), point, coordinate);
+                                                       free_evidence.lower_candidates.front(), point, coordinate);
             ARIADNE_TESTING_REQUIRE(trace.has_value() && trace->size() == 2u);
             ARIADNE_TESTING_PROVE(trace->at(0u).upper_bound().raw().get_d() < 0.0 ||
-                                 trace->at(1u).upper_bound().raw().get_d() < 0.0);
+                                  trace->at(1u).upper_bound().raw().get_d() < 0.0);
         }
     }
 
@@ -380,7 +425,9 @@ class TestDiscreteTimeEvolver : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
         DiscreteTimeEvolver<ValidatedTag> evolver(map);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         auto& config = evolver.configuration();
         config.set_initial_subdivision_depth(1u);
         ARIADNE_TESTING_EXPECT_EQUAL(config.recombination_group_size(), 0u);

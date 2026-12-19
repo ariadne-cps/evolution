@@ -37,17 +37,17 @@
 #include <vector>
 
 #include "evolution/configuration_interface.hpp"
-#include "evolution/genealogy_operation.hpp"
-#include "evolution/genealogy_observation.hpp"
+#include "evolution/evolution_history.hpp"
 #include "evolution/evolver.decl.hpp"
 #include "evolution/evolver_interface.hpp"
-#include "evolution/evolution_history.hpp"
-#include "evolution/orbit_history.hpp"
+#include "evolution/genealogy_observation.hpp"
+#include "evolution/genealogy_operation.hpp"
 #include "evolution/hybrid_discrete_time_step_planner.hpp"
-#include "evolution/traits.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/input_sampling.hpp"
+#include "evolution/orbit_history.hpp"
 #include "evolution/sampling_counts.hpp"
+#include "evolution/traits.hpp"
 #include "system/discrete_time_hybrid_automaton_interface.hpp"
 #include "utility/macros.hpp"
 
@@ -190,7 +190,9 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
     };
 
     /** @brief A local sampled decision, including stopped paths. */
-    enum class StepKind : std::uint8_t { ADVANCE, HORIZON, BLOCKED };
+    enum class StepKind : std::uint8_t { ADVANCE,
+                                         HORIZON,
+                                         BLOCKED };
 
     /** @brief Transient or committed sampled decision, with ordered successors.
      *  @details The canonical destination owns the incoming branch and all
@@ -204,23 +206,29 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
         /** @brief Report the recorded stopping decision, without certifying coverage. */
         GenealogyStopReason genealogy_stop_reason() const {
             switch (kind) {
-                case StepKind::ADVANCE: return GenealogyStopReason::NONE;
-                case StepKind::HORIZON: return GenealogyStopReason::HORIZON;
-                case StepKind::BLOCKED: return GenealogyStopReason::BLOCKED;
-                default: return GenealogyStopReason::UNKNOWN;
+                case StepKind::ADVANCE:
+                    return GenealogyStopReason::NONE;
+                case StepKind::HORIZON:
+                    return GenealogyStopReason::HORIZON;
+                case StepKind::BLOCKED:
+                    return GenealogyStopReason::BLOCKED;
+                default:
+                    return GenealogyStopReason::UNKNOWN;
             }
         }
 
         /** @brief Numerical meaning of a transient next-index branch. */
         GenealogyOperation genealogy_operation(std::size_t ordinal) const
-            requires std::is_same_v<Successor, Checkpoint> {
+            requires std::is_same_v<Successor, Checkpoint>
+        {
             return incoming_operation(successors.at(ordinal));
         }
 
         /** @brief Resolve the branch from its canonical destination checkpoint. */
         template<class History>
         GenealogyOperation genealogy_operation(std::size_t ordinal, const History& history) const
-            requires std::is_same_v<Successor, EvolutionCheckpointId> {
+            requires std::is_same_v<Successor, EvolutionCheckpointId>
+        {
             const auto& target = successors.at(ordinal);
             return incoming_operation(history.object(target.trajectory).entries.at(target.entry).work);
         }
@@ -238,9 +246,12 @@ class HybridDiscreteTimeEvolver<ApproximateTag> {
             if (!branch)
                 return GenealogyOperation::UNKNOWN;
             switch (branch->kind) {
-                case HybridDiscreteTimeBranchKind::PROGRESSION: return GenealogyOperation::PROGRESSION;
-                case HybridDiscreteTimeBranchKind::TRANSITION: return GenealogyOperation::TRANSITION;
-                default: return GenealogyOperation::UNKNOWN;
+                case HybridDiscreteTimeBranchKind::PROGRESSION:
+                    return GenealogyOperation::PROGRESSION;
+                case HybridDiscreteTimeBranchKind::TRANSITION:
+                    return GenealogyOperation::TRANSITION;
+                default:
+                    return GenealogyOperation::UNKNOWN;
             }
         }
     };

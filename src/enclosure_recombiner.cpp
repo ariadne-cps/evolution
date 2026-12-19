@@ -237,7 +237,8 @@ EvolutionDetail::RecombinationRejection EvolutionDetail::recombination_rejection
         }
     }
     return std::all_of(represented.begin(), represented.end(), [](bool covered) { return covered; })
-               ? Reason::NONE : Reason::INCOMPLETE_PROVENANCE;
+             ? Reason::NONE
+             : Reason::INCOMPLETE_PROVENANCE;
 }
 
 EnclosureRecombinationContext::EnclosureRecombinationContext(ExactDouble maximum_enclosure_radius)

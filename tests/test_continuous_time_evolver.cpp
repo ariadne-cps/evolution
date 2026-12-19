@@ -326,6 +326,35 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
         malformed.history.object(branch).entries.back().work.first = Dyadic(0.5_x);
         ARIADNE_TESTING_EXPECT_EQUAL(continuous_lower_witness_candidates(malformed, horizon).size(), 1u);
 
+        // Widen clock errors without changing the underlying numerical
+        // flow, states, exact relative durations or source feasibility.
+        auto rounded = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        const auto widen = [](LabelledEnclosure& enclosure) {
+            auto clock = dynamic_cast<const ValidatedScalarMultivariateTaylorFunctionModelDP&>(enclosure.time_function().reference());
+            clock.set_error(FloatDPError(0x1p-20_x, dp));
+            enclosure.set_time_function(ValidatedScalarMultivariateFunctionPatch(clock));
+        };
+        for (const auto node: rounded.history.children(rounded.history.root().value())) {
+            auto& entries = rounded.history.object(node).entries;
+            for (auto& entry: entries) {
+                if (entry.work.first != Dyadic(0u))
+                    widen(entry.work.second);
+                for (auto& contribution: entry.result->contributions) {
+                    if (contribution.kind != EvolutionSetKind::REACH)
+                        widen(contribution.enclosure);
+                }
+            }
+            const auto clock = EvolutionDetail::continuous_evidence_clock_range(entries.back().work.second);
+            ARIADNE_TESTING_REQUIRE(clock.has_value());
+            ARIADNE_TESTING_PROVE(clock->lower_bound() < clock->upper_bound());
+        }
+        const auto rounded_candidates = continuous_lower_witness_candidates(rounded, horizon);
+        ARIADNE_TESTING_REQUIRE(rounded_candidates.size() == 2u);
+        for (const auto& candidate: rounded_candidates) {
+            const auto& seed = rounded.history.object(candidate.seed.trajectory).entries.front().work.second;
+            ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(rounded, horizon, candidate, seed.parameter_domain()));
+        }
+
         config.set_initial_subdivision_depth(0u);
         config.set_maximum_enclosure_radius(0.125);
         const auto stopped = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);

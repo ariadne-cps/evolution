@@ -64,9 +64,43 @@ inline std::optional<RationalInterval> continuous_evidence_clock_range(const Lab
     return RationalInterval(Rational(l), Rational(u));
 }
 
-inline bool continuous_evidence_at(const LabelledEnclosure& enclosure, const Rational& time) {
+/** @brief Necessary compatibility with the native relative clock.
+ * The initial clock range encloses the physical start, which need not
+ * be known exactly. A rounded endpoint enclosure must not be mistaken
+ * for an exact observation, or rejected merely because it has width.
+ */
+inline bool continuous_evidence_at(const LabelledEnclosure& enclosure, const RationalInterval& initial, const Rational& tick) {
     const auto clock = continuous_evidence_clock_range(enclosure);
-    return clock && clock->lower_bound() == time && clock->upper_bound() == time;
+    return clock && clock->lower_bound() <= initial.upper_bound() + tick &&
+           clock->upper_bound() >= initial.lower_bound() + tick;
+}
+
+/** @brief Necessary outer clock coverage of the common part of an accepted step.
+ * The producer's validated flow contract, not this interval-union check,
+ * supplies physical coverage. Retain the original enclosure clock maps.
+ */
+inline bool continuous_evidence_step_covered(std::vector<RationalInterval> clocks, const RationalInterval& initial,
+                                             const Rational& begin, const Rational& end) {
+    if (clocks.empty() || end <= begin)
+        return false;
+    const Rational first = initial.upper_bound() + begin;
+    const Rational last = initial.lower_bound() + end;
+    if (last < first)
+        return true;
+    std::sort(clocks.begin(), clocks.end(), [](const auto& lhs, const auto& rhs) {
+        return lhs.lower_bound() < rhs.lower_bound();
+    });
+    Rational covered = first;
+    bool started = false;
+    for (const auto& piece: clocks) {
+        if (piece.lower_bound() > covered)
+            break;
+        if (piece.upper_bound() >= covered) {
+            started = true;
+            covered = piece.upper_bound();
+        }
+    }
+    return started && covered >= last;
 }
 
 } // namespace EvolutionDetail
@@ -95,9 +129,9 @@ inline std::vector<ContinuousWitnessCandidate> continuous_lower_witness_candidat
         return result;
     const auto& initial = history.object(*root).entries.front().work;
     const auto clock = continuous_evidence_clock_range(initial.second);
-    if (Rational(initial.first) != Rational(0) || !clock || clock->lower_bound() != clock->upper_bound())
+    if (Rational(initial.first) != Rational(0) || !clock)
         return result;
-    const Rational first = clock->lower_bound();
+    const auto& first = *clock;
     const auto space = initial.second.state_auxiliary_space();
     const auto entry_at = [&](EvolutionCheckpointId id) -> const auto& {
         return history.object(id.trajectory).entries.at(id.entry);
@@ -127,7 +161,7 @@ inline std::vector<ContinuousWitnessCandidate> continuous_lower_witness_candidat
             }
             const auto& producer = entry_at({*parent, metadata.origin->entry});
             valid = Rational(producer.work.first) == Rational(0) &&
-                    continuous_evidence_at(producer.work.second, first) &&
+                    continuous_evidence_at(producer.work.second, first, Rational(0)) &&
                     producer.result && producer.result->kind == StepKind::INITIAL_SUBDIVISION &&
                     producer.result->contributions.empty();
             admission = *parent;
@@ -138,7 +172,7 @@ inline std::vector<ContinuousWitnessCandidate> continuous_lower_witness_candidat
             const Rational tick(entry.work.first);
             if (tick < Rational(0) || !entry.result ||
                 entry.work.second.state_auxiliary_space() != space ||
-                !continuous_evidence_at(entry.work.second, first + tick) ||
+                !continuous_evidence_at(entry.work.second, first, tick) ||
                 definitely(entry.work.second.is_empty())) {
                 valid = false;
                 break;
@@ -149,7 +183,7 @@ inline std::vector<ContinuousWitnessCandidate> continuous_lower_witness_candidat
                         local.successors.empty() && local.contributions.size() == 1u &&
                         local.contributions.front().kind == EvolutionSetKind::FINAL &&
                         local.contributions.front().enclosure.state_auxiliary_space() == space &&
-                        continuous_evidence_at(local.contributions.front().enclosure, first + tick) &&
+                        continuous_evidence_at(local.contributions.front().enclosure, first, tick) &&
                         !definitely(local.contributions.front().enclosure.is_empty());
                 if (valid)
                     result.push_back({
@@ -190,7 +224,7 @@ inline std::vector<ContinuousWitnessCandidate> continuous_lower_witness_candidat
                     }
                     clocks.push_back(*range);
                 } else if (contribution.kind == EvolutionSetKind::INTERMEDIATE &&
-                           continuous_evidence_at(enclosure, first + end) &&
+                           continuous_evidence_at(enclosure, first, end) &&
                            !definitely(enclosure.is_empty())) {
                     ++endpoints;
                 } else {
@@ -198,17 +232,8 @@ inline std::vector<ContinuousWitnessCandidate> continuous_lower_witness_candidat
                     break;
                 }
             }
-            std::sort(clocks.begin(), clocks.end(), [](const auto& lhs, const auto& rhs) {
-                return lhs.lower_bound() < rhs.lower_bound();
-            });
-            Rational covered = first + tick;
-            for (const auto& piece: clocks) {
-                if (piece.lower_bound() > covered)
-                    break;
-                if (piece.upper_bound() > covered)
-                    covered = piece.upper_bound();
-            }
-            valid = valid && endpoints == 1u && covered >= first + end;
+            valid = valid && endpoints == 1u &&
+                    EvolutionDetail::continuous_evidence_step_covered(std::move(clocks), first, tick, end);
         }
     }
     return result;

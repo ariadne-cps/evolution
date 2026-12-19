@@ -33,6 +33,7 @@
 
 #include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_continuous_time_evolver.hpp"
+#include "evolution/hybrid_continuous_trajectory_evidence.hpp"
 #include "evolution/hybrid_expression_set.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_time.hpp"
@@ -213,6 +214,68 @@ class TestHybridEvolver : public Ariadne::Testing::ContextFixture {
     }
 
   public:
+    Void test_native_upper_path_evidence() {
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1, dot(y) = 0});
+        _set_evolver(system);
+        evolver_ptr->configuration().set_maximum_step_size(0.125);
+        evolver_ptr->configuration().set_initial_subdivision_depth(1u);
+        const HybridBoxSet initial(q, {-0.25_dec <= x <= 0.25_dec, -0.125_dec <= y <= 0.125_dec});
+        const auto orbit = evolver_ptr->orbit(initial, HybridTime(0.25_x, 3), Semantics::UPPER);
+        const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(run != nullptr);
+        SizeType count = 0u;
+        const bool complete = visit_hybrid_continuous_upper_paths(*run, Rational(1, 4), [&](const HybridContinuousPath& path) {
+            ++count;
+            ARIADNE_TESTING_REQUIRE(!path.checkpoints.empty());
+            const auto seed_id = path.checkpoints.front();
+            const auto terminal_id = path.checkpoints.back();
+            const auto& seed = run->history->object(seed_id.trajectory).entries.at(seed_id.entry);
+            const auto& terminal = run->history->object(terminal_id.trajectory).entries.at(terminal_id.entry);
+            ARIADNE_TESTING_PROVE(seed_id.trajectory != run->history->root().value());
+            ARIADNE_TESTING_REQUIRE(terminal.result.has_value());
+            ARIADNE_TESTING_PROVE(terminal.result->contributions.at(path.final_ordinal).kind == EvolutionSetKind::FINAL);
+            expect_time(seed.work.enclosure, 0.0);
+            expect_time(terminal.result->contributions.at(path.final_ordinal).enclosure, 0.25);
+            return true;
+        });
+        ARIADNE_TESTING_PROVE(complete);
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 2u);
+        count = 0u;
+        ARIADNE_TESTING_PROVE(!visit_hybrid_continuous_upper_paths(*run, Rational(1, 4), [&](const HybridContinuousPath&) {
+            ++count;
+            return false;
+        }));
+        ARIADNE_TESTING_EXPECT_EQUAL(count, 1u);
+        ARIADNE_TESTING_PROVE(!visit_hybrid_continuous_upper_paths(*run, Rational(1, 2), [](const HybridContinuousPath&) { return true; }));
+
+        evolver_ptr->configuration().set_initial_subdivision_depth(0u);
+        const auto lower = evolver_ptr->orbit(initial, HybridTime(0.25_x, 3), Semantics::LOWER);
+        const auto lower_run = lower.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(lower_run != nullptr);
+        ARIADNE_TESTING_PROVE(!visit_hybrid_continuous_upper_paths(*lower_run, Rational(1, 4), [](const HybridContinuousPath&) { return true; }));
+
+        ContinuousTimeHybridAutomaton reset;
+        const DiscreteLocation target(2);
+        reset.new_mode(q, {dot(x) = 0, dot(y) = 0});
+        reset.new_mode(target, {dot(x) = 0, dot(y) = 0});
+        reset.new_transition(q, e, target, {next(x) = x + 3, next(y) = y}, x >= -1, EventKind::URGENT);
+        _set_evolver(reset);
+        evolver_ptr->configuration().set_maximum_step_size(0.125);
+        const auto jumped = evolver_ptr->orbit(initial, HybridTime(0.25_x, 3), Semantics::UPPER);
+        const auto jumped_run = jumped.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(jumped_run != nullptr);
+        bool saw_target = false;
+        ARIADNE_TESTING_PROVE(visit_hybrid_continuous_upper_paths(*jumped_run, Rational(1, 4), [&](const HybridContinuousPath& path) {
+            const auto id = path.checkpoints.back();
+            const auto& end = jumped_run->history->object(id.trajectory).entries.at(id.entry);
+            const auto& final = end.result->contributions.at(path.final_ordinal).enclosure;
+            saw_target = saw_target || final.location() == target;
+            return true;
+        }));
+        ARIADNE_TESTING_PROVE(saw_target);
+    }
+
     Void test_components_and_copy_ownership();
     Void test_default_timing_and_policies();
     Void test_impact_and_optional_transition();
@@ -1471,6 +1534,7 @@ Void TestHybridEvolver::test_transverse_linear_crossing() {
 
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_hybrid_continuous_time_evolver");
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_native_upper_path_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_components_and_copy_ownership);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_default_timing_and_policies);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_impact_and_optional_transition);

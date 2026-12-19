@@ -2395,3 +2395,24 @@ The same constructive source feasibility helper is used by ordinary
 continuous evolution. The resulting evidence is deliberately whole-path
 and does not promise that tightening the seed automatically tightens
 reached numerical images.
+
+## Native continuous hybrid outer paths
+
+The UPPER hybrid continuous genealogy is consumed as a checkpoint graph.
+An admitted initial chart starts each path; local finals are emitted even
+when their computation also produced successors. Every retired checkpoint
+is followed through each accepted replacement, so a merged suffix can be
+shared by multiple original paths. A path retains the local reach pieces
+and both sides of resets as outer observations in physical time; it does
+not flatten unrelated alternatives into a single signal. A local final
+must have the requested absolute singleton clock. Incomplete or unsupported
+leaves prevent a complete outer cover, and the visitor can stop at a proof
+budget. The producer's UPPER semantics supplies the numerical guarantee;
+there is no additional image classification.
+
+LOWER is deliberately not inferred from this visitor. In particular, some
+certified inclusion first-contact paths currently publish a boundary
+section and reset but not the complete preceding flow tube. A clock-range
+union alone cannot certify that those sections enclose an uninterrupted
+physical witness. That numerical publication/evidence issue must be
+addressed before using such paths for existential STL conclusions.

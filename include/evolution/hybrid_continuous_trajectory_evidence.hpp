@@ -206,11 +206,17 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
                         complete = false;
                         continue;
                     }
-                    if (lower && (entry.work.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS
-                            ? clock->lower_bound() != terminal || clock->upper_bound() != terminal
-                            : !hybrid_continuous_prefix_recorded(local, clock->lower_bound(), terminal))) {
-                        complete = false;
-                        continue;
+                    if (lower) {
+                        bool prefix_valid;
+                        if (entry.work.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS) {
+                            prefix_valid = clock->lower_bound() == terminal && clock->upper_bound() == terminal;
+                        } else {
+                            prefix_valid = hybrid_continuous_prefix_recorded(local, clock->lower_bound(), terminal);
+                        }
+                        if (!prefix_valid) {
+                            complete = false;
+                            continue;
+                        }
                     }
                     has_final = true;
                     emitted = true;

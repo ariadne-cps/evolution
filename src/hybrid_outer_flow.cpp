@@ -198,7 +198,7 @@ Void publish_outer_jump_candidates(
 
 HybridEvolutionStepResult publish_outer_step(const HybridEnclosure& initial,
                                              const AppliedIntegrationStep& applied, const Map<DiscreteEvent, TransitionData>& invariants,
-                                             const Real& final_time, double processed_time) {
+                                             const Real& final_time, double processed_time, bool whole_source_flow) {
     HybridEvolutionStepResult result;
     HybridEnclosure endpoint = initial;
     endpoint.replace_continuous_set(applied.evolved);
@@ -231,7 +231,12 @@ HybridEvolutionStepResult publish_outer_step(const HybridEnclosure& initial,
                 if (reduced != final_slice.parameter_domain()) {
                     final_slice.restrict(reduced);
                 }
-                completed.record_final(final_slice);
+                // A full certificate with multiple slabs does not say
+                // which individual slab contains every source's horizon.
+                const bool whole_source_horizon = whole_source_flow && applied.reach.size() == 1u &&
+                                                  definitely(initial.time_range().upper_bound() <= final_time) &&
+                                                  definitely(endpoint_time.lower_bound() >= final_time);
+                completed.record_horizon_final(final_slice, final_time, whole_source_horizon);
             }
         }
         if (possibly(reach.time_range().upper_bound() > final_time))
@@ -241,7 +246,7 @@ HybridEvolutionStepResult publish_outer_step(const HybridEnclosure& initial,
     }
     if (at_horizon) {
         if (restrict_to_final_time(endpoint, final_time))
-            completed.record_final(endpoint);
+            completed.record_horizon_final(endpoint, final_time, whole_source_flow);
     } else if (possibly(endpoint_time.lower_bound() < final_time)) {
         if (possibly(endpoint_time.upper_bound() > final_time))
             endpoint.bound_time(final_time);
@@ -274,7 +279,7 @@ bool publish_lower_certified_step(
     // The full validated tube carries the same nonempty reachable subset.
     // Retain its uninterrupted flow and the existing certified optional
     // endpoint resets without adding redundant first-contact branches.
-    result = publish_outer_step(initial, applied, {}, final_time, processed_time);
+    result = publish_outer_step(initial, applied, {}, final_time, processed_time, true);
     publish_lower_permissive_endpoint_resets(
         system, initial, applied.evolved, transitions, final_time, result);
     return true;

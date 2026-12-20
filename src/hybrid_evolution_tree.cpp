@@ -639,7 +639,7 @@ class TreeHybridEvolutionBackend::Impl {
             },
             [](HybridEvolutionStepResult&& local, const std::vector<HybridEvolutionCheckpointId>& ids) {
                 HybridEvolutionCommittedResult committed{
-                    std::move(local.contributions), {}, local.stop_reason, local.continuous_evolution_time};
+                    std::move(local.contributions), {}, local.stop_reason, local.continuous_evolution_time, std::move(local.horizon_finals)};
                 committed.successors.reserve(ids.size());
                 for (std::size_t i = 0u; i != ids.size(); ++i) {
                     auto& successor = local.successors.at(i);

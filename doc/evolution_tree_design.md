@@ -2469,3 +2469,36 @@ that a branch reached it. Arbitrary callbacks and manually assembled histories
 may lack this metadata. Native consumers can inspect the run internally; public
 reasoning calls need no typed access or caller-supplied run horizon. Python
 validated orbits expose the same history value.
+
+
+## Native physical-horizon terminal selections
+
+Hybrid local and committed results retain the producer's time-selected FINAL
+contribution ordinals and original Real targets, independently of numerical
+clock rounding. Transactional equation windows rebase these ordinals when
+appending outputs. Jump-limit and event terminals remain ordinary FINALs.
+The native path audit accepts a rounded terminal only with a matching target
+record and enclosing clock range. Target identity or certified singleton
+numerical equality is required; overlapping intervals are not equality.
+LOWER additionally requires continuation evidence for rounded sections and
+retains its existing prefix audit. This does not certify every rounded
+starting-event terminal or establish relative-time monitoring when initial
+clocks vary. The legacy exact-clock terminal case remains supported.
+
+An admitted initial chart must certify that its latest possible start is no
+later than the lower bound of the target. Otherwise a final time slice alone
+cannot establish complete path coverage. The audit uses the admitted clock
+intersected with the root clock, so a wider numerical root is not itself a
+reason to discard a more precise path. The native regression checks the
+retained original target in a complete UPPER run to a non-dyadic horizon,
+and rejects missing selection metadata and rounded outer-only LOWER finals.
+
+The rounded equation endpoint certificate is supplied explicitly by the
+LOWER producer: it requires the elapsed-time map to lie inside the accepted
+flow domain and all blocking predicates to be certified on the unfiltered
+tube. Inclusion reach slices use the whole-source certificate only when one
+slab covers the target for every source; a multi-slab tube does not identify
+such a slab by itself. The legacy exact-clock fallback is restricted to its
+original singleton-initial-clock case. A native LOWER regression starts with
+a parameter-dependent clock and a non-dyadic target, and checks constructive
+seed feasibility and the producer's explicit continuation record.

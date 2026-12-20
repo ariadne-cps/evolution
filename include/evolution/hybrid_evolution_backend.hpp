@@ -120,6 +120,16 @@ using HybridEvolutionSetKind = EvolutionSetKind;
 /** @brief Explicit hybrid enclosure contribution. */
 using HybridEvolutionContribution = EvolutionContribution<HybridEnclosure>;
 
+/** @brief A FINAL selected at the producer's physical-time target.
+ *  @details The original Real target is retained independently of its
+ *  numerical enclosure. A slice of an outer tube is not a LOWER witness.
+ */
+struct HybridHorizonFinal {
+    std::size_t contribution_ordinal;
+    Real horizon;
+    bool lower_continuation; //!< Selection supported by the native LOWER continuation contract.
+};
+
 /** @brief Reason why this work item has no ordinary continuation; not an Orbit role. */
 enum class HybridEvolutionStopReason : std::uint8_t {
     NONE,
@@ -142,6 +152,7 @@ struct HybridEvolutionStepResult {
     HybridEvolutionStopReason stop_reason = HybridEvolutionStopReason::NONE; //!< Local stopping information.
 
     double continuous_evolution_time = 0.0; //!< Estimated continuous time processed once by this computation; structural steps contribute zero.
+    std::vector<HybridHorizonFinal> horizon_finals = {}; //!< Explicit time selections, indexed by contribution ordinal.
 
     /** @brief Numerical meaning of this particular successor, including mixed alternatives. */
     GenealogyOperation genealogy_operation(std::size_t ordinal) const {
@@ -154,6 +165,8 @@ struct HybridEvolutionStepResult {
     Void record_intermediate(const HybridEnclosure& set);
     /** @brief Record a terminal output without assuming there are no successors. */
     Void record_final(const HybridEnclosure& set);
+    /** @brief Record a final selected at the physical horizon. */
+    Void record_horizon_final(const HybridEnclosure& set, const Real& horizon, bool lower_continuation);
     /** @brief Record a continuation or reconditioned checkpoint. */
     Void continue_with(const HybridEnclosure& set, HybridEvolutionSuccessorKind kind = HybridEvolutionSuccessorKind::CONTINUATION);
     /** @brief Record a post-reset checkpoint with explicit event provenance. */

@@ -76,7 +76,7 @@ bool restrict_to_final_time(HybridEnclosure& enclosure, const Real& horizon,
 HybridStepPublication publish_step_contributions(
     List<HybridEnclosure>& reach_sets, HybridEndpointBranches& branches,
     const TimingData& timing_data, HybridEvolutionStepResult& result, bool internal_window,
-    const ValidatedScalarMultivariateFunctionPatch* initial_clock) {
+    const ValidatedScalarMultivariateFunctionPatch* initial_clock, bool lower_horizon_continuation) {
     LOGGING_SCOPE_CREATE;
     HybridStepPublication publication;
     if (timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME) {
@@ -90,7 +90,7 @@ HybridStepPublication publish_step_contributions(
                 !restrict_to_final_time(evolve_set, timing_data.final_time))
                 continue;
             LOGGING_PRINTLN_AT(1, "final_set=" << evolve_set);
-            result.record_final(evolve_set);
+            result.record_horizon_final(evolve_set, timing_data.final_time, lower_horizon_continuation);
             publication.finishing = true;
         }
         for (List<HybridEnclosure>::ConstIterator reach_set_iter = reach_sets.begin();
@@ -149,7 +149,7 @@ HybridStepPublication publish_step_contributions(
                 if (timing_data.finishing_kind != FinishingKind::BEFORE_FINAL_TIME &&
                     restrict_to_final_time(final_set, timing_data.final_time, initial_clock)) {
                     LOGGING_PRINTLN_AT(1, "final_set=" << final_set);
-                    result.record_final(final_set);
+                    result.record_horizon_final(final_set, timing_data.final_time, false);
                     publication.finishing = true;
                 }
             }

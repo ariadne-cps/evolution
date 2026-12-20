@@ -74,7 +74,8 @@ bool try_publish_lower_certified_crossings(
  *  Equation and inclusion producers retain their own numerical contracts.
  */
 HybridEvolutionStepResult publish_outer_step(const HybridEnclosure&, const AppliedIntegrationStep&,
-                                             const Map<DiscreteEvent, TransitionData>&, const Real& final_time, double processed_time);
+                                             const Map<DiscreteEvent, TransitionData>&, const Real& final_time, double processed_time,
+                                             bool whole_source_flow = false);
 
 /** @brief Apply the existing event policy to inclusion tube evidence.
  *  If the complete uninterrupted tube is certified, publish no-jump

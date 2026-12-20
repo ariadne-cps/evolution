@@ -865,7 +865,8 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::
         this->_apply_invariants(initial_set, transitions);
         result.stop_reason = HybridEvolutionStopReason::TIME_LIMIT;
         if (EvolutionDetail::restrict_to_final_time(initial_set, final_time)) {
-            result.record_final(initial_set);
+            const bool whole_source_horizon = semantics == Semantics::LOWER && definitely(time_range.upper_bound() <= final_time);
+            result.record_horizon_final(initial_set, final_time, whole_source_horizon);
         }
         return;
     }
@@ -1208,6 +1209,11 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_evolution_step_impl(
                     prefix_certified = EvolutionDetail::lower_flow_step_certified(source, applied, transitions) &&
                                        definitely(apply(applied.evolved.time_function(), applied.evolved.reduced_domain()).upper_bound() <= final_time);
                 }
+                const auto contribution_offset = completed.contributions.size();
+                for (auto& final: publication.horizon_finals) {
+                    final.contribution_ordinal += contribution_offset;
+                    completed.horizon_finals.push_back(std::move(final));
+                }
                 for (auto& contribution: publication.contributions)
                     completed.contributions.push_back(std::move(contribution));
                 for (auto& successor: publication.successors) {
@@ -1473,6 +1479,22 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     LOGGING_PRINTLN_AT(1, "flow_reach_set=" << reach_sets.front() << "\n")
     LOGGING_PRINTLN_AT(1, "flow_evolve_set=" << evolve_sets.front() << "\n")
 
+    // A rounded LOWER endpoint needs a whole-source continuation
+    // certificate, not merely an endpoint surviving outer restrictions.
+    // Certify the elapsed map inside the accepted flow domain and every
+    // blocking predicate on the original tube, before applying guards.
+    bool lower_horizon_continuation = semantics == Semantics::LOWER && horizon_endpoint_certified &&
+                                      timing_data.finishing_kind == FinishingKind::AT_FINAL_TIME &&
+                                      subset(cast_exact_interval(elapsed), timing_data.evolution_time_domain);
+    if (lower_horizon_continuation) {
+        for (const auto& reach: reach_sets) {
+            for (const auto& entry: transitions) {
+                if (!EvolutionDetail::lower_flow_predicate_certified(reach, entry.second))
+                    lower_horizon_continuation = false;
+            }
+        }
+    }
+
     // Apply constraints on reach and evolve sets due to invariants and urgent guards
     for (Set<DiscreteEvent>::ConstIterator event_iter = blocking_events.begin();
          event_iter != blocking_events.end(); ++event_iter) {
@@ -1509,7 +1531,7 @@ Void HybridContinuousTimeEvolverBase<ValidatedTag>::_apply_evolution_step(
     // Publish continuous contributions before transitions and their resets.
     const auto publication = EvolutionDetail::publish_step_contributions(
         reach_sets, endpoint_branches, timing_data, result, internal_window,
-        semantics == Semantics::UPPER ? &starting_set.time_function() : nullptr);
+        semantics == Semantics::UPPER ? &starting_set.time_function() : nullptr, lower_horizon_continuation);
     _step_data.progress = publication.progress;
     _step_data.finishing = publication.finishing;
 

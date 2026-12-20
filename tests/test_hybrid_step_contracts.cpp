@@ -2206,6 +2206,42 @@ class TestHybridStepContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(result.contributions[1].kind, HybridEvolutionSetKind::REACH);
         ARIADNE_TESTING_PROVE(subset(cast_exact_interval(result.contributions[0].enclosure.time_range()),
                                      ExactIntervalType(2.5_x, 2.5_x)));
+        ARIADNE_TESTING_REQUIRE(result.horizon_finals.size() == 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(result.horizon_finals.front().contribution_ordinal, 0u);
+        ARIADNE_TESTING_PROVE(!result.horizon_finals.front().lower_continuation);
+        ARIADNE_TESTING_PROVE(result.horizon_finals.front().horizon.managed_pointer() == straddling.final_time.managed_pointer());
+    }
+
+    void test_horizon_publication_records_nondyadic_target() {
+        LinearGuardScenario scenario(ExactBoxType({
+                                         {-1, -0.5_x},
+                                         { 0,      0}
+        }),
+                                     Dyadic(1));
+        auto evolved = scenario.initial;
+        evolved.apply_parameter_evolve_step(scenario.flow, scenario.timing.parameter_dependent_evolution_time);
+        auto branches = pair_endpoint_branches(List<HybridEnclosure>{evolved});
+        List<HybridEnclosure> reach{scenario.initial};
+        reach.front().apply_parameter_reach_step(scenario.flow, scenario.timing.parameter_dependent_evolution_time);
+        auto timing = scenario.timing;
+        timing.final_time = Real(Rational(8, 3));
+        timing.finishing_kind = FinishingKind::STRADDLE_FINAL_TIME;
+
+        HybridEvolutionStepResult result;
+        result.record_final(scenario.initial);
+        const auto publication = publish_step_contributions(reach, branches, timing, result);
+        ARIADNE_TESTING_PROVE(publication.finishing);
+        ARIADNE_TESTING_REQUIRE(result.horizon_finals.size() == 1u);
+        const auto& selection = result.horizon_finals.front();
+        ARIADNE_TESTING_PROVE(selection.contribution_ordinal != 0u);
+        const auto& final = result.contributions.at(selection.contribution_ordinal);
+        ARIADNE_TESTING_PROVE(final.kind == HybridEvolutionSetKind::FINAL);
+        ARIADNE_TESTING_PROVE(selection.horizon.managed_pointer() == timing.final_time.managed_pointer());
+        const auto clock = final.enclosure.time_function().range();
+        ARIADNE_TESTING_PROVE(clock.lower_bound().raw() < clock.upper_bound().raw());
+        const auto target = timing.final_time.get(dp);
+        ARIADNE_TESTING_PROVE(clock.lower_bound().raw() <= target.lower_raw());
+        ARIADNE_TESTING_PROVE(clock.upper_bound().raw() >= target.upper_raw());
     }
 
     void test_horizon_publication_keeps_correlated_arrival_constraints() {
@@ -2376,6 +2412,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_bounded_reach_preserves_dwell_and_explicit_argument_chart);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_reported_endpoint_keeps_its_own_unbounded_continuation);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_closed_reach_endpoint);
+    ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_records_nondyadic_target);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_horizon_publication_keeps_correlated_arrival_constraints);
     ARIADNE_TESTING_ADD_TEST(TestHybridStepContracts, test_outer_horizon_section_preserves_clock_cancellation_and_feasibility);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

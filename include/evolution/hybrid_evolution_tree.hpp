@@ -60,6 +60,7 @@ struct HybridEvolutionCommittedResult {
     std::vector<HybridEvolutionCommittedSuccessor> successors;
     HybridEvolutionStopReason stop_reason = HybridEvolutionStopReason::NONE;
     double continuous_evolution_time = 0.0;
+    std::vector<HybridHorizonFinal> horizon_finals = {}; //!< Time selections retained from the producer.
 
     /** @brief Report the recorded stopping decision, without certifying coverage. */
     GenealogyStopReason genealogy_stop_reason() const {

@@ -77,7 +77,8 @@ bool restrict_to_final_time(HybridEnclosure&, const Real&,
 HybridStepPublication publish_step_contributions(
     List<HybridEnclosure>& reach_sets, HybridEndpointBranches& branches,
     const TimingData&, HybridEvolutionStepResult&, bool internal_window = false,
-    const ValidatedScalarMultivariateFunctionPatch* initial_clock = nullptr);
+    const ValidatedScalarMultivariateFunctionPatch* initial_clock = nullptr,
+    bool lower_horizon_continuation = false);
 
 } // namespace Ariadne::EvolutionDetail
 #endif

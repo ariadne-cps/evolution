@@ -97,10 +97,39 @@ inline bool hybrid_continuous_prefix_recorded(const HybridEvolutionCommittedResu
     return covered >= last;
 }
 
+/** @brief Match effective targets without treating overlapping bounds as equality. */
+inline bool hybrid_same_horizon(const Real& a, const Real& b) {
+    return a.managed_pointer() == b.managed_pointer() || same(a, b);
+}
+
+/** @brief Audit one terminal selection against the requested native target. */
+inline bool hybrid_horizon_final_matches(const HybridEvolutionCommittedResult& local, std::size_t ordinal,
+                                         const Real& target, const RationalInterval& target_bounds,
+                                         const RationalInterval& clock, bool lower, bool legacy_exact_lower = true) {
+    const bool exact_clock = clock.lower_bound() == target_bounds.upper_bound() &&
+                             clock.upper_bound() == target_bounds.lower_bound();
+    for (const auto& selection: local.horizon_finals) {
+        if (selection.contribution_ordinal != ordinal)
+            continue;
+        if (!hybrid_same_horizon(selection.horizon, target))
+            return false;
+        // Exact clocks retain the previous native path contract. A rounded
+        // slice needs explicit LOWER continuation evidence, not just a
+        // nonempty outer time section.
+        if (lower && !selection.lower_continuation && !(legacy_exact_lower && exact_clock))
+            return false;
+        return clock.lower_bound() <= target_bounds.lower_bound() &&
+               clock.upper_bound() >= target_bounds.upper_bound();
+    }
+    // A terminating event or jump limit exactly at the requested instant
+    // remains usable. A rounded unmarked final is never a horizon proof.
+    return exact_clock && (!lower || legacy_exact_lower);
+}
+
 /** @brief Shared traversal of native hybrid horizon paths.
  *  @details The numerical coverage guarantee is the producer's UPPER
- *  semantics. This read-only audit requires a singleton initial clock,
- *  canonical provenance and exact horizon finals. A local final and
+ *  semantics. This read-only audit requires canonical provenance and
+ *  explicit horizon selection for rounded finals. A local final and
  *  successor are independent alternatives, not mutually exclusive roles.
  *  Recombination is traversed from each retired source to every recorded
  *  replacement. Outer local reach contributions can be shared by all
@@ -112,10 +141,13 @@ inline bool hybrid_continuous_prefix_recorded(const HybridEvolutionCommittedResu
  */
 template<class Visitor>
 bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
-                                   const Rational& terminal, Visitor&& visitor) {
+                                   const Real& target, Visitor&& visitor) {
     using Kind = HybridEvolutionSuccessorKind;
-    if (!is_finite(terminal))
+    const auto bounds = target.get(dp);
+    if (!is_finite(bounds.lower_raw()) || !is_finite(bounds.upper_raw()))
         throw std::invalid_argument("Nonfinite hybrid continuous horizon");
+    const RationalInterval target_bounds(Rational(bounds.lower_raw()), Rational(bounds.upper_raw()));
+    const Rational terminal = target_bounds.upper_bound();
     if ((run.semantics != Semantics::UPPER && run.semantics != Semantics::LOWER) || !run.history)
         return false;
     const bool lower = run.semantics == Semantics::LOWER;
@@ -128,8 +160,13 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
         return history.object(id.trajectory).entries.at(id.entry);
     };
     const auto first = hybrid_continuous_evidence_clock(entry_at({*root, 0u}).work.enclosure);
-    if (!first || first->lower_bound() != first->upper_bound() || terminal < first->lower_bound())
+    if (!first || static_cast<bool>(terminal < first->lower_bound()))
         return false;
+
+    // Preserve the old exact-clock fallback only in its original domain.
+    // A newly admitted uncertain initial clock requires explicit LOWER
+    // continuation evidence even if the terminal chart is a singleton.
+    const bool legacy_exact_lower = first->lower_bound() == first->upper_bound();
 
     // Canonical successors point to the original retired checkpoints,
     // never directly to their replacements. Index the replacement edges
@@ -175,7 +212,7 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
                 continue;
             }
             const auto clock = hybrid_continuous_evidence_clock(enclosure);
-            if (!clock || clock->upper_bound() < first->lower_bound() || clock->lower_bound() > terminal) {
+            if (!clock || static_cast<bool>(clock->upper_bound() < first->lower_bound() || clock->lower_bound() > terminal)) {
                 complete = false;
                 pop();
                 continue;
@@ -185,11 +222,24 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
                                                [](const auto& successor) { return successor.kind == Kind::INITIAL_SUBDIVISION; });
             if (admission) {
                 if (!path.empty() || !entry.result->contributions.empty() ||
-                    clock->lower_bound() != first->lower_bound() || clock->upper_bound() != first->upper_bound()) {
+                    clock->upper_bound() < first->lower_bound() || clock->lower_bound() > first->upper_bound()) {
                     complete = false;
                     pop();
                 }
                 continue;
+            }
+
+            // The producer may have admitted an initial chart whose time
+            // straddles the stopping time. Its horizon section alone does
+            // not prove that the whole admitted source starts in time.
+            // Check the admitted source rather than the wider root bound.
+            if (path.empty()) {
+                const Rational latest = clock->upper_bound() < first->upper_bound() ? clock->upper_bound() : first->upper_bound();
+                if (latest > target_bounds.lower_bound()) {
+                    complete = false;
+                    pop();
+                    continue;
+                }
             }
 
             path.push_back(frame.id);
@@ -202,14 +252,24 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
                     if (contribution.kind != EvolutionSetKind::FINAL || definitely(contribution.enclosure.is_empty()))
                         continue;
                     const auto final_clock = hybrid_continuous_evidence_clock(contribution.enclosure);
-                    if (!final_clock || final_clock->lower_bound() != terminal || final_clock->upper_bound() != terminal) {
+                    if (!final_clock || !hybrid_horizon_final_matches(local, j, target, target_bounds, *final_clock, lower, legacy_exact_lower)) {
                         complete = false;
                         continue;
                     }
                     if (lower) {
                         bool prefix_valid;
                         if (entry.work.phase == HybridEvolutionPhase::PROCESS_STARTING_EVENTS) {
-                            prefix_valid = clock->lower_bound() == terminal && clock->upper_bound() == terminal;
+                            // Starting-event processing has no swept interval.
+                            // Only a certified whole-source horizon selection
+                            // (or the legacy exact-clock case) can end here.
+                            prefix_valid = clock->lower_bound() == terminal && clock->upper_bound() == target_bounds.lower_bound();
+                            for (const auto& selection: local.horizon_finals) {
+                                if (selection.contribution_ordinal == j && selection.lower_continuation &&
+                                    hybrid_same_horizon(selection.horizon, target)) {
+                                    prefix_valid = true;
+                                    break;
+                                }
+                            }
                         } else {
                             prefix_valid = hybrid_continuous_prefix_recorded(local, clock->lower_bound(), terminal);
                         }
@@ -252,14 +312,19 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
         const auto& destination = entry_at(successor.checkpoint).work.enclosure;
         const auto source_clock = hybrid_continuous_evidence_clock(enclosure);
         const auto destination_clock = hybrid_continuous_evidence_clock(destination);
-        bool valid = source_clock && destination_clock &&
-                     destination_clock->upper_bound() >= source_clock->lower_bound();
+        bool valid = source_clock && destination_clock;
+        if (valid)
+            valid = destination_clock->upper_bound() >= source_clock->lower_bound();
+        if (!valid) {
+            complete = false;
+            continue;
+        }
         switch (successor.kind) {
             case Kind::INITIAL_SUBDIVISION:
                 valid = valid && !frame.appended && !successor.event && !successor.event_kind &&
                         destination.location() == enclosure.location() &&
-                        destination_clock->lower_bound() == first->lower_bound() &&
-                        destination_clock->upper_bound() == first->upper_bound();
+                        destination_clock->upper_bound() >= source_clock->lower_bound() &&
+                        destination_clock->lower_bound() <= source_clock->upper_bound();
                 break;
             case Kind::CONTINUATION:
             case Kind::RECONDITIONING:
@@ -299,7 +364,7 @@ bool visit_hybrid_continuous_paths(const HybridContinuousEvolutionRun& run,
 /** @brief Visit complete native UPPER paths; return true only for a complete cover. */
 template<class Visitor>
 bool visit_hybrid_continuous_upper_paths(const HybridContinuousEvolutionRun& run,
-                                         const Rational& terminal, Visitor&& visitor) {
+                                         const Real& terminal, Visitor&& visitor) {
     if (run.semantics != Semantics::UPPER)
         return false;
     return EvolutionDetail::visit_hybrid_continuous_paths(run, terminal, std::forward<Visitor>(visitor));
@@ -312,7 +377,7 @@ bool visit_hybrid_continuous_upper_paths(const HybridContinuousEvolutionRun& run
  */
 template<class Visitor>
 void visit_hybrid_continuous_lower_paths(const HybridContinuousEvolutionRun& run,
-                                         const Rational& terminal, Visitor&& visitor) {
+                                         const Real& terminal, Visitor&& visitor) {
     if (run.semantics == Semantics::LOWER)
         EvolutionDetail::visit_hybrid_continuous_paths(run, terminal, std::forward<Visitor>(visitor));
 }
@@ -323,7 +388,7 @@ void visit_hybrid_continuous_lower_paths(const HybridContinuousEvolutionRun& run
  *  correspondence is assumed across resets or reconditioning.
  */
 inline bool hybrid_continuous_witness_seed_feasible(const HybridContinuousEvolutionRun& run,
-                                                    const Rational& terminal, const HybridContinuousPath& path,
+                                                    const Real& terminal, const HybridContinuousPath& path,
                                                     const ExactBoxType& box) {
     if (run.semantics != Semantics::LOWER || path.checkpoints.empty())
         return false;

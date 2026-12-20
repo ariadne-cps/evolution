@@ -48,6 +48,12 @@ Void HybridEvolutionStepResult::record_final(const HybridEnclosure& set) {
     contributions.push_back({set, HybridEvolutionSetKind::FINAL});
 }
 
+Void HybridEvolutionStepResult::record_horizon_final(const HybridEnclosure& set, const Real& horizon, bool lower_continuation) {
+    const auto ordinal = contributions.size();
+    record_final(set);
+    horizon_finals.push_back({ordinal, horizon, lower_continuation});
+}
+
 Void HybridEvolutionStepResult::continue_with(const HybridEnclosure& set, HybridEvolutionSuccessorKind kind) {
     successors.push_back({
         {set, HybridEvolutionPhase::EVOLVE_CONTINUOUSLY},

@@ -276,6 +276,83 @@ class TestHybridEvolver : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(saw_target);
     }
 
+    Void test_native_rounded_horizon_evidence() {
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 1, dot(y) = 0});
+        _set_evolver(system);
+        evolver_ptr->configuration().set_maximum_step_size(0.125);
+        const HybridBoxSet initial(q, {-0.25_dec <= x <= 0.25_dec, -0.125_dec <= y <= 0.125_dec});
+        const Real target(Rational(1, 3));
+        const auto orbit = evolver_ptr->orbit(initial, HybridTime(target, 3), Semantics::UPPER);
+        const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(run != nullptr);
+        ARIADNE_TESTING_REQUIRE(run->requested_termination.has_value());
+        const auto& horizon = run->requested_termination->maximum_time();
+        ARIADNE_TESTING_PROVE(horizon.managed_pointer() == target.managed_pointer());
+        SizeType count = 0u;
+        ARIADNE_TESTING_PROVE(visit_hybrid_continuous_upper_paths(*run, horizon, [&](const HybridContinuousPath& path) {
+            ++count;
+            const auto id = path.checkpoints.back();
+            const auto& local = *run->history->object(id.trajectory).entries.at(id.entry).result;
+            const auto& final = local.contributions.at(path.final_ordinal).enclosure;
+            const auto clock = EvolutionDetail::hybrid_continuous_evidence_clock(final);
+            ARIADNE_TESTING_REQUIRE(clock.has_value());
+            ARIADNE_TESTING_PROVE(clock->lower_bound() < clock->upper_bound());
+            const auto bounds = horizon.get(dp);
+            const RationalInterval target_bounds(Rational(bounds.lower_raw()), Rational(bounds.upper_raw()));
+            ARIADNE_TESTING_PROVE(EvolutionDetail::hybrid_horizon_final_matches(local, path.final_ordinal, horizon, target_bounds, *clock, false));
+            // An unmarked rounded clock cannot establish the horizon.
+            auto unmarked = local;
+            unmarked.horizon_finals.clear();
+            ARIADNE_TESTING_PROVE(!EvolutionDetail::hybrid_horizon_final_matches(unmarked, path.final_ordinal, horizon, target_bounds, *clock, false));
+            // A rounded outer slice cannot certify a LOWER continuation.
+            auto outer_only = local;
+            for (auto& selection: outer_only.horizon_finals)
+                selection.lower_continuation = false;
+            ARIADNE_TESTING_PROVE(!EvolutionDetail::hybrid_horizon_final_matches(outer_only, path.final_ordinal, horizon, target_bounds, *clock, true));
+            ARIADNE_TESTING_PROVE(!EvolutionDetail::hybrid_horizon_final_matches(local, path.final_ordinal, Real(Rational(2, 3)), target_bounds, *clock, false));
+            return true;
+        }));
+        ARIADNE_TESTING_PROVE(count > 0u);
+    }
+
+    Void test_native_lower_rounded_horizon_evidence() {
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(q, {dot(x) = 0, dot(y) = 0});
+        _set_evolver(system);
+        evolver_ptr->configuration().set_maximum_step_size(0.125);
+        const ExactBoxType domain({
+            {       0, 0.03125_x},
+            {-0.015625_x, 0.015625_x}
+        });
+        auto initial = evolver_ptr->enclosure(HybridExactBox(q, RealSpace({x, y}), domain));
+        initial.set_time_function(evolver_ptr->function_factory().create_coordinate(domain, 0u));
+        const Real target(Rational(1, 12));
+        const auto orbit = evolver_ptr->orbit(initial, HybridTime(target, 3), Semantics::LOWER);
+        const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(run != nullptr);
+        ARIADNE_TESTING_REQUIRE(run->requested_termination.has_value());
+        const auto& horizon = run->requested_termination->maximum_time();
+        SizeType count = 0u;
+        visit_hybrid_continuous_lower_paths(*run, horizon, [&](const HybridContinuousPath& path) {
+            ++count;
+            const auto first = path.checkpoints.front(), last = path.checkpoints.back();
+            const auto& seed = run->history->object(first.trajectory).entries.at(first.entry).work.enclosure;
+            const auto& local = *run->history->object(last.trajectory).entries.at(last.entry).result;
+            const auto clock = EvolutionDetail::hybrid_continuous_evidence_clock(seed);
+            ARIADNE_TESTING_REQUIRE(clock.has_value());
+            ARIADNE_TESTING_PROVE(clock->lower_bound() < clock->upper_bound());
+            ARIADNE_TESTING_PROVE(hybrid_continuous_witness_seed_feasible(*run, horizon, path, seed.continuous_set().reduced_domain()));
+            const auto selected = std::find_if(local.horizon_finals.begin(), local.horizon_finals.end(), [&](const auto& selection) {
+                return selection.contribution_ordinal == path.final_ordinal;
+            });
+            ARIADNE_TESTING_REQUIRE(selected != local.horizon_finals.end());
+            ARIADNE_TESTING_PROVE(selected->lower_continuation);
+            return true;
+        });
+        ARIADNE_TESTING_PROVE(count > 0u);
+    }
+
     Void test_native_lower_path_evidence() {
         ContinuousTimeHybridAutomaton system;
         const DiscreteLocation target(2);
@@ -1587,6 +1664,8 @@ Void TestHybridEvolver::test_transverse_linear_crossing() {
 int main(int argc, char* argv[]) {
     ARIADNE_TESTING_SUITE("test_hybrid_continuous_time_evolver");
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_native_upper_path_evidence);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_native_rounded_horizon_evidence);
+    ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_native_lower_rounded_horizon_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_native_lower_path_evidence);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_components_and_copy_ownership);
     ARIADNE_TESTING_ADD_TEST(TestHybridEvolver, test_default_timing_and_policies);

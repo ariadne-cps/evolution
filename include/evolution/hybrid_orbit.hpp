@@ -96,7 +96,7 @@ class Orbit<HybridApproximatePoint>
         if (run.forest.roots.size() != 1u)
             throw std::invalid_argument("A single hybrid Orbit requires exactly one physical root");
         using T = std::remove_cvref_t<Run>;
-        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        auto handle = OrbitHistory::take(std::forward<Run>(run));
         const auto owned = handle.template get<T>();
         Orbit result(List<HybridInterpolatedCurve>{}, owned->time_domain_type());
         result._history = std::move(handle);
@@ -108,7 +108,7 @@ class Orbit<HybridApproximatePoint>
     /** @brief Whether an actual genealogy is retained. */
     bool has_history() const noexcept { return static_cast<bool>(_history); }
     /** @brief Shared read-only ownership of the sampled run. */
-    OrbitHistoryHandle history() const { return _history; }
+    OrbitHistory history() const { return _history; }
 
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
@@ -125,7 +125,7 @@ class Orbit<HybridApproximatePoint>
     Void draw(CanvasInterface& c, const Set<DiscreteLocation>& l, const Variables2d& v) const;
 
   private:
-    OrbitHistoryHandle _history;
+    OrbitHistory _history;
     std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     SharedPointer<List<HybridInterpolatedCurve>> _curves_ptr;
     TimeDomainType _time_domain_type;
@@ -142,7 +142,7 @@ class Orbit<Vector<HybridApproximatePoint>>
     template<class Run>
     static Orbit from_history(Run&& run) {
         using T = std::remove_cvref_t<Run>;
-        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        auto handle = OrbitHistory::take(std::forward<Run>(run));
         const auto owned = handle.template get<T>();
         Orbit result(Vector<HybridApproximatePoint>(0u, HybridApproximatePoint()), owned->time_domain_type());
         result._history = std::move(handle);
@@ -154,7 +154,7 @@ class Orbit<Vector<HybridApproximatePoint>>
     /** @brief Whether an actual genealogy is retained. */
     bool has_history() const noexcept { return static_cast<bool>(_history); }
     /** @brief Shared read-only ownership of the sampled run. */
-    OrbitHistoryHandle history() const { return _history; }
+    OrbitHistory history() const { return _history; }
 
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
@@ -173,7 +173,7 @@ class Orbit<Vector<HybridApproximatePoint>>
     Void draw(CanvasInterface& c, const Set<DiscreteLocation>& l, const Variables2d& v) const;
 
   private:
-    OrbitHistoryHandle _history;
+    OrbitHistory _history;
     std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     SharedPointer<Vector<List<HybridInterpolatedCurve>>> _curves_ptr;
     TimeDomainType _time_domain_type;
@@ -205,14 +205,14 @@ class Orbit<HybridEnclosure>
         if (!owned)
             throw std::invalid_argument("Cannot retain an absent hybrid evolution history");
         Orbit result(owned->initial(), owned->time_domain_type(), owned->semantics);
-        result._history = OrbitHistoryHandle::share(owned);
+        result._history = OrbitHistory::share(owned);
         result._projection = std::make_shared<EvolutionDetail::LazyOrbitProjection<Orbit>>(
             [owned]() { return owned->project_orbit(); });
         return result;
     }
 
     bool has_history() const noexcept { return static_cast<bool>(_history); }
-    OrbitHistoryHandle history() const { return _history; }
+    OrbitHistory history() const { return _history; }
 
     /** @brief Declared temporal domain of the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
@@ -258,7 +258,7 @@ class Orbit<HybridEnclosure>
             throw std::logic_error("Cannot mutate the projection of a retained evolution history");
     }
 
-    OrbitHistoryHandle _history;
+    OrbitHistory _history;
     std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     EnclosureType _initial;
     TimeDomainType _time_domain_type = TimeDomainType::UNSPECIFIED;

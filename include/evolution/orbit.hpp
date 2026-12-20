@@ -160,7 +160,7 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
     template<class Run>
     static Orbit from_history(Run&& run) {
         using T = std::remove_cvref_t<Run>;
-        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        auto handle = OrbitHistory::take(std::forward<Run>(run));
         const auto owned = handle.template get<T>();
         Orbit result(List<LabelledPoint<Approximation<F>>>{}, owned->time_domain_type());
         result._history = std::move(handle);
@@ -172,7 +172,7 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
     /** @brief Whether an actual sampled genealogy is retained. */
     bool has_history() const noexcept { return static_cast<bool>(_history); }
     /** @brief Shared read-only ownership of the sampled run. */
-    OrbitHistoryHandle history() const { return _history; }
+    OrbitHistory history() const { return _history; }
 
     /** @brief Time domain of the producing evolution, not an interpolation guarantee. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
@@ -188,7 +188,7 @@ class Orbit<List<LabelledPoint<Approximation<F>>>>
     virtual LabelledDrawable2dInterface* labelled_clone() const override { return new Orbit<List<LabelledPoint<Approximation<F>>>>(*this); }
 
   private:
-    OrbitHistoryHandle _history;
+    OrbitHistory _history;
     std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     std::shared_ptr<List<LabelledInterpolatedCurve>> _curves;
     TimeDomainType _time_domain_type;
@@ -254,7 +254,7 @@ class Orbit<LabelledEnclosure>
     template<class Run>
     static Orbit from_history(Run&& run) {
         using T = std::remove_cvref_t<Run>;
-        auto handle = OrbitHistoryHandle::take(std::forward<Run>(run));
+        auto handle = OrbitHistory::take(std::forward<Run>(run));
         const auto owned = handle.template get<T>();
         Orbit result(owned->initial(), owned->time_domain_type(), owned->semantics);
         result._history = std::move(handle);
@@ -266,7 +266,7 @@ class Orbit<LabelledEnclosure>
     /** @brief Whether this Orbit owns an actual genealogy. */
     bool has_history() const noexcept { return static_cast<bool>(_history); }
     /** @brief Shared read-only handle; may outlive this Orbit and its evolver. */
-    OrbitHistoryHandle history() const { return _history; }
+    OrbitHistory history() const { return _history; }
 
     /** @brief Time domain declared by the producing evolution. */
     TimeDomainType time_domain_type() const { return _time_domain_type; }
@@ -312,7 +312,7 @@ class Orbit<LabelledEnclosure>
             throw std::logic_error("Cannot mutate the projection of a retained evolution history");
     }
 
-    OrbitHistoryHandle _history;
+    OrbitHistory _history;
     std::shared_ptr<const EvolutionDetail::LazyOrbitProjection<Orbit>> _projection;
     ES _initial;
     TimeDomainType _time_domain_type;

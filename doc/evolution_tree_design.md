@@ -2457,3 +2457,15 @@ by seed refinement. No new event criterion or producer classification
 is introduced. Regression checks exact-time urgent reset paths, sibling
 admission, premature stops, invalid source boxes, wrong semantics, budget
 cancellation and independent permissive inclusion continuations.
+
+
+## Self-contained native termination metadata
+
+OrbitHistory is the immutable shared value returned by Orbit::history(). Native
+validated runs retain the original requested relative duration (ordinary) or
+absolute stopping index/criterion (hybrid), independently of actual terminal
+checkpoints and numerical rounding. A stopping criterion is not a certificate
+that a branch reached it. Arbitrary callbacks and manually assembled histories
+may lack this metadata. Native consumers can inspect the run internally; public
+reasoning calls need no typed access or caller-supplied run horizon. Python
+validated orbits expose the same history value.

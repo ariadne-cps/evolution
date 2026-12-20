@@ -96,6 +96,7 @@ DiscreteEvolutionRun DiscreteTimeEvolver<ValidatedTag>::evolution_history(
     const EnclosureType& initial, const TerminationType& termination, Semantics semantics) const {
     const auto prepared = _prepare_initial(initial, semantics);
     auto run = run_discrete_evolution_history(prepared, semantics, [&](const DiscreteEvolutionCheckpoint& work) { return _local_step(work, termination, semantics); }, configuration().initial_subdivision_depth(), configuration().recombination_group_size(), configuration().recombination_context(), termination);
+    run.requested_duration = termination;
     // Only the native numerical producer can assert its guarantees. An
     // unverified derived numerical step retains the runner's NONE semantics.
     if (typeid(*this) == typeid(DiscreteTimeEvolver<ValidatedTag>))

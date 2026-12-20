@@ -176,6 +176,7 @@ struct HybridDiscreteEvolutionRun {
     Semantics semantics = Semantics::NONE;
     HybridDiscreteEvolutionHistory history;
     std::vector<EvolutionCheckpointId> publication_order;
+    std::optional<Integer> requested_termination_index = std::nullopt; //!< Absolute native stopping index.
 
     const HybridEnclosure& initial() const { return history.object(history.root().value()).entries.front().work.enclosure; }
     TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }

@@ -109,6 +109,7 @@ using HybridEvolutionTree = EvolutionHistory<HybridEvolutionWorkItem, HybridEvol
 struct HybridContinuousEvolutionRun {
     Semantics semantics;
     std::shared_ptr<const HybridEvolutionTree> history;
+    std::optional<HybridTerminationCriterion> requested_termination = std::nullopt; //!< Original absolute time, jump limit and terminating events.
 
     const HybridEnclosure& initial() const { return history->object(history->root().value()).entries.front().work.enclosure; }
     TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }
@@ -515,6 +516,8 @@ class TreeHybridEvolutionBackend final : public HybridEvolutionBackendInterface 
     Void set_semantics(Semantics semantics) override;
     /** @brief Configure the bounded initial admission before run(). */
     Void set_initial_subdivision_depth(SizeType depth) override;
+    /** @brief Retain the native stopping criterion independently of progress accounting. */
+    Void set_termination_criterion(const HybridTerminationCriterion&) override;
     /** @brief Supply a finite-time progress horizon before running; omission leaves the estimate unavailable. */
     Void set_time_horizon(const Real& final_time);
     /** @brief Read set-time progress consistently with checkpoint publication and recombination. */

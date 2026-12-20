@@ -41,17 +41,18 @@
 namespace Ariadne {
 
 /** @brief Owning, type-erased access to a concrete, immutable genealogy run.
- *  @details An empty handle means no history was retained. A mismatched typed
- *  query returns an empty pointer. Presence does not imply any certificate.
+ *  @details Copies share immutable native storage. An empty value means no
+ *  history was retained, for example in a manually assembled Orbit.
+ *  Presence does not imply any certificate.
  *  This header deliberately does not depend on specific evolvers or Orbits.
  */
-class OrbitHistoryHandle {
+class OrbitHistory {
   public:
-    OrbitHistoryHandle() = default;
+    OrbitHistory() = default;
 
     /** @brief Transfer a completed run into shared read-only storage. */
     template<class Run>
-    static OrbitHistoryHandle take(Run&& run) {
+    static OrbitHistory take(Run&& run) {
         static_assert(!std::is_lvalue_reference_v<Run> && !std::is_const_v<std::remove_reference_t<Run>>,
                       "Transfer an owned, non-const evolution run");
         using T = std::remove_cvref_t<Run>;
@@ -60,10 +61,16 @@ class OrbitHistoryHandle {
 
     /** @brief Share an already immutable, completed native run without copying it. */
     template<class Run>
-    static OrbitHistoryHandle share(std::shared_ptr<const Run> run) {
-        OrbitHistoryHandle result;
+    static OrbitHistory share(std::shared_ptr<const Run> run) {
+        OrbitHistory result;
         if (run) {
             result._type = std::type_index(typeid(Run));
+            if constexpr (requires { run->time_domain_type(); })
+                result._time_domain = run->time_domain_type();
+            if constexpr (requires { static_cast<Semantics>(run->semantics()); })
+                result._semantics = run->semantics();
+            else if constexpr (requires { static_cast<Semantics>(run->semantics); })
+                result._semantics = run->semantics;
             result._run = std::move(run);
             result._view = [](const std::shared_ptr<const void>& owner) {
                 return EvolutionGenealogyView::from_run(std::static_pointer_cast<const Run>(owner));
@@ -75,7 +82,14 @@ class OrbitHistoryHandle {
     /** @brief Whether an actual history is retained. */
     explicit operator bool() const noexcept { return static_cast<bool>(_run); }
 
-    /** @brief Retrieve shared ownership of the exact native run type. */
+    /** @brief Temporal domain declared by the producing evolution. */
+    TimeDomainType time_domain_type() const noexcept { return _time_domain; }
+    /** @brief Generating semantics, not an assertion of temporal coverage. */
+    Semantics semantics() const noexcept { return _semantics; }
+
+    /** @brief Low-level native inspection for numerical consumers and diagnostics.
+     *  @details Application-level algorithms accept OrbitHistory directly.
+     */
     template<class Run>
     std::shared_ptr<const Run> get() const {
         static_assert(std::is_same_v<Run, std::remove_cvref_t<Run>>,
@@ -93,8 +107,13 @@ class OrbitHistoryHandle {
   private:
     std::optional<EvolutionGenealogyView> (*_view)(const std::shared_ptr<const void>&) = nullptr;
     std::type_index _type{typeid(void)};
+    TimeDomainType _time_domain = TimeDomainType::UNSPECIFIED;
+    Semantics _semantics = Semantics::NONE;
     std::shared_ptr<const void> _run;
 };
+
+/** @brief Compatibility name for existing low-level history users. */
+using OrbitHistoryHandle = OrbitHistory;
 
 namespace EvolutionDetail {
 

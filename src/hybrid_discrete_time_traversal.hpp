@@ -92,6 +92,7 @@ Exploration traverse_discrete_hybrid(
         automaton, initial, initial_index, termination_index, maximum_nodes);
     auto run = std::make_shared<HybridDiscreteEvolutionRun>();
     run->semantics = semantics;
+    run->requested_termination_index = termination_index;
     EvolutionTrajectory<HybridDiscreteEvolutionCheckpoint, HybridDiscreteEvolutionCommittedResult> seed;
     seed.entries.push_back({
         {initial_index, std::move(prepared), std::nullopt},

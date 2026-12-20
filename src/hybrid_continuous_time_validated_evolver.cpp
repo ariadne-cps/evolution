@@ -288,6 +288,7 @@ Orbit<HybridEnclosure>
     EvolutionDetail::prepare_hybrid_mode(this->system(), prepared);
     auto backend = _backend_factory_ptr->create(prepared, termination.maximum_time());
     backend->set_semantics(semantics);
+    backend->set_termination_criterion(termination);
     backend->set_initial_subdivision_depth(configuration().initial_subdivision_depth());
     backend->run([this, &termination, semantics](const HybridEvolutionWorkItem& item, const HybridEvolutionStatistics& statistics) {
         return this->_process_working_set(item, termination, semantics, statistics);

@@ -580,6 +580,7 @@ class TreeHybridEvolutionBackend::Impl {
     HybridEvolutionTree& history = *history_owner;
     HybridEvolutionStatistics statistics;
     HybridEvolutionProgressTracker progress_tracker;
+    std::optional<HybridTerminationCriterion> requested_termination;
     mutable std::mutex schedule_mutex;
     std::unique_ptr<const HybridRecombinationGroupingPolicy> grouping_policy;
     std::unique_ptr<const HybridCheckpointDispatchPolicy> dispatch_policy;
@@ -1133,6 +1134,12 @@ Void TreeHybridEvolutionBackend::set_initial_subdivision_depth(SizeType depth) {
     _impl->initial_subdivision_depth = depth;
 }
 
+Void TreeHybridEvolutionBackend::set_termination_criterion(const HybridTerminationCriterion& termination) {
+    if (_impl->started)
+        throw std::logic_error("Cannot change termination after the run starts");
+    _impl->requested_termination = termination;
+}
+
 Void TreeHybridEvolutionBackend::set_time_horizon(const Real& final_time) {
     if (_impl->started)
         throw std::logic_error("Cannot change the progress horizon after the run starts");
@@ -1166,7 +1173,7 @@ Orbit<HybridEnclosure> TreeHybridEvolutionBackend::release_orbit() {
         throw std::logic_error("No completed hybrid Orbit is available");
     }
     auto run = std::make_shared<const HybridContinuousEvolutionRun>(
-        HybridContinuousEvolutionRun{_impl->orbit_semantics, _impl->history_owner});
+        HybridContinuousEvolutionRun{_impl->orbit_semantics, _impl->history_owner, _impl->requested_termination});
     auto result = Orbit<HybridEnclosure>::from_history(std::move(run));
     _impl->released = true;
     return result;

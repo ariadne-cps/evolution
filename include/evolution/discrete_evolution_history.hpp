@@ -126,6 +126,7 @@ struct DiscreteEvolutionRun {
     Semantics semantics = Semantics::NONE; //!< Guarantees of the numerical producer, not the scheduling policy.
     DiscreteEvolutionHistory history;
     std::vector<EvolutionCheckpointId> publication_order;
+    std::optional<Integer> requested_duration = std::nullopt; //!< Native relative termination, when supplied by the producer.
 
     const LabelledEnclosure& initial() const { return history.object(history.root().value()).entries.front().work.enclosure; }
     TimeDomainType time_domain_type() const { return TimeDomainType::DISCRETE; }

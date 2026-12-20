@@ -150,6 +150,8 @@ Void export_orbit(pybind11::module& module, const char* name) {
     pybind11::class_<ORB, pybind11::bases<LabelledDrawable2dInterface>> orbit_class(module, name);
     orbit_class.def("time_domain_type", &ORB::time_domain_type);
     orbit_class.def("semantics", &ORB::semantics);
+    orbit_class.def("history", &ORB::history);
+    orbit_class.def("has_history", &ORB::has_history);
     orbit_class.def("initial", &ORB::initial);
     orbit_class.def("reach", &ORB::reach);
     orbit_class.def("intermediate", &ORB::intermediate);
@@ -369,6 +371,8 @@ Void export_hybrid_continuous_evolution(pybind11::module& module) {
     pybind11::class_<ValidatedOrbit>(module, "HybridEnclosureOrbit")
         .def("time_domain_type", &ValidatedOrbit::time_domain_type)
         .def("semantics", &ValidatedOrbit::semantics)
+        .def("history", &ValidatedOrbit::history)
+        .def("has_history", &ValidatedOrbit::has_history)
         .def("initial", &ValidatedOrbit::initial, reference_internal)
         .def("reach", &ValidatedOrbit::reach, reference_internal)
         .def("intermediate", &ValidatedOrbit::intermediate, reference_internal)
@@ -527,6 +531,10 @@ Void evolution_submodule(pybind11::module& module) {
     pybind11::class_<ValidatedTag>(module, "ValidatedTag");
 
     export_semantics(module);
+    pybind11::class_<OrbitHistory>(module, "OrbitHistory")
+        .def("time_domain_type", &OrbitHistory::time_domain_type)
+        .def("semantics", &OrbitHistory::semantics)
+        .def("__bool__", [](const OrbitHistory& history) { return static_cast<bool>(history); });
     export_input_sampling(module);
 
     export_enclosure(module);

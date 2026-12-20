@@ -196,6 +196,7 @@ class ContinuousTimeEvolver<ValidatedTag>
         Semantics semantics;
         History history;
         std::vector<EvolutionCheckpointId> publication_order;
+        std::optional<Real> requested_duration = std::nullopt; //!< Original relative termination, independent of rounded integration ticks.
 
         const EnclosureType& initial() const { return history.object(history.root().value()).entries.front().work.second; }
         TimeDomainType time_domain_type() const { return TimeDomainType::CONTINUOUS; }

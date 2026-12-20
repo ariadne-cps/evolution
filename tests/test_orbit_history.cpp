@@ -618,7 +618,13 @@ class TestOrbitHistory : public Testing::ContextFixture {
         const auto empty = OrbitHistoryHandle::take(ForestRun{}).genealogy();
         ARIADNE_TESTING_REQUIRE(empty.has_value());
         ARIADNE_TESTING_PROVE(empty->roots().empty());
-        ARIADNE_TESTING_PROVE(!OrbitHistoryHandle::take(7).genealogy().has_value());
+        const auto opaque = OrbitHistory::take(7);
+        ARIADNE_TESTING_PROVE(!opaque.genealogy().has_value());
+        ARIADNE_TESTING_PROVE(opaque.time_domain_type() == TimeDomainType::UNSPECIFIED);
+        ARIADNE_TESTING_PROVE(opaque.semantics() == Semantics::NONE);
+        const auto typed = OrbitHistory::take(TreeRun{});
+        ARIADNE_TESTING_PROVE(typed.time_domain_type() == TimeDomainType::CONTINUOUS);
+        ARIADNE_TESTING_PROVE(typed.semantics() == Semantics::UPPER);
         auto tree = std::make_shared<History>();
         tree->create_root(seed(9), metadata);
         auto shared = std::make_shared<const SharedRun>(SharedRun{Semantics::LOWER, tree});

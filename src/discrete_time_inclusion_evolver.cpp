@@ -79,6 +79,7 @@ DiscreteEvolutionRun DiscreteTimeInclusionEvolver::evolution_history(
     const EnclosureType& initial, const TerminationType& stop, Semantics semantics) const {
     const auto seed = _prepare_initial(initial, stop, semantics);
     auto run = run_discrete_evolution_history(seed, semantics, [&](const DiscreteEvolutionCheckpoint& work) { return _local_step(work, stop, semantics); }, configuration().initial_subdivision_depth(), configuration().recombination_group_size(), configuration().recombination_context(), stop);
+    run.requested_duration = stop;
     if (!this->system().inputs().is_empty())
         run.semantics = semantics;
     return run;

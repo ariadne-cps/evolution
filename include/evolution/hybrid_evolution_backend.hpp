@@ -42,6 +42,7 @@
 #include "evolution/genealogy_operation.hpp"
 #include "evolution/hybrid_crossing.hpp"
 #include "evolution/hybrid_orbit.hpp"
+#include "evolution/hybrid_time.hpp"
 #include "integration/adaptive_step_proposal.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "system/discrete_event.hpp"
@@ -240,6 +241,8 @@ class HybridEvolutionBackendInterface {
      *  @details Defaults to a no-op for backends that do not need semantic gating.
      */
     virtual Void set_semantics(Semantics) {}
+    /** @brief Retain the original stopping criterion when supported by the history backend. */
+    virtual Void set_termination_criterion(const HybridTerminationCriterion&) {}
     /** @brief Configure optional partition of the actual initial source before any numerical callback.
      *  @details Backends without an admission implementation must explicitly reject nonzero depth.
      */

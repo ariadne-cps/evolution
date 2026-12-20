@@ -198,7 +198,7 @@ auto ContinuousTimeEvolver<ValidatedTag>::evolution_history(
     const EnclosureType& initial_set, const TimeType& time, Semantics semantics) const -> EvolutionRun {
     LOGGING_SCOPE_CREATE
     const auto initial = _prepare_initial(initial_set, semantics);
-    EvolutionRun run{semantics, {}, {}};
+    EvolutionRun run{semantics, {}, {}, time};
     EvolutionTrajectory<TimedEnclosureType, CommittedResult> seed;
     seed.entries.push_back({TimedEnclosureType(TimeStepType(0u), initial), std::nullopt, std::nullopt});
     EvolutionTrajectoryMetadata metadata;

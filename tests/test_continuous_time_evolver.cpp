@@ -328,14 +328,14 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
 
         // Widen clock errors without changing the underlying numerical
         // flow, states, exact relative durations or source feasibility.
-        auto rounded = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        auto clock_uncertain_run = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
         const auto widen = [](LabelledEnclosure& enclosure) {
             auto clock = dynamic_cast<const ValidatedScalarMultivariateTaylorFunctionModelDP&>(enclosure.time_function().reference());
             clock.set_error(FloatDPError(0x1p-20_x, dp));
             enclosure.set_time_function(ValidatedScalarMultivariateFunctionPatch(clock));
         };
-        for (const auto node: rounded.history.children(rounded.history.root().value())) {
-            auto& entries = rounded.history.object(node).entries;
+        for (const auto node: clock_uncertain_run.history.children(clock_uncertain_run.history.root().value())) {
+            auto& entries = clock_uncertain_run.history.object(node).entries;
             for (auto& entry: entries) {
                 if (entry.work.first != Dyadic(0u))
                     widen(entry.work.second);
@@ -348,11 +348,11 @@ class TestContinuousTimeEvolver : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_REQUIRE(clock.has_value());
             ARIADNE_TESTING_PROVE(clock->lower_bound() < clock->upper_bound());
         }
-        const auto rounded_candidates = continuous_lower_witness_candidates(rounded, horizon);
+        const auto rounded_candidates = continuous_lower_witness_candidates(clock_uncertain_run, horizon);
         ARIADNE_TESTING_REQUIRE(rounded_candidates.size() == 2u);
         for (const auto& candidate: rounded_candidates) {
-            const auto& seed = rounded.history.object(candidate.seed.trajectory).entries.front().work.second;
-            ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(rounded, horizon, candidate, seed.parameter_domain()));
+            const auto& seed = clock_uncertain_run.history.object(candidate.seed.trajectory).entries.front().work.second;
+            ARIADNE_TESTING_PROVE(continuous_witness_seed_feasible(clock_uncertain_run, horizon, candidate, seed.parameter_domain()));
         }
 
         config.set_initial_subdivision_depth(0u);

@@ -151,7 +151,7 @@ struct HybridEvolutionStepResult {
     std::vector<HybridEvolutionSuccessor> successors;                        //!< Future work in production order.
     HybridEvolutionStopReason stop_reason = HybridEvolutionStopReason::NONE; //!< Local stopping information.
 
-    double continuous_evolution_time = 0.0; //!< Estimated continuous time processed once by this computation; structural steps contribute zero.
+    double continuous_evolution_time = 0.0;              //!< Estimated continuous time processed once by this computation; structural steps contribute zero.
     std::vector<HybridHorizonFinal> horizon_finals = {}; //!< Explicit time selections, indexed by contribution ordinal.
 
     /** @brief Numerical meaning of this particular successor, including mixed alternatives. */

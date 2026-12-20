@@ -321,10 +321,9 @@ class TestHybridEvolver : public Ariadne::Testing::ContextFixture {
         system.new_mode(q, {dot(x) = 0, dot(y) = 0});
         _set_evolver(system);
         evolver_ptr->configuration().set_maximum_step_size(0.125);
-        const ExactBoxType domain({
-            {       0, 0.03125_x},
-            {-0.015625_x, 0.015625_x}
-        });
+        const ExactIntervalType x_domain(0, 0.03125_x);
+        const ExactIntervalType y_domain(-0.015625_x, 0.015625_x);
+        const ExactBoxType domain({x_domain, y_domain});
         auto initial = evolver_ptr->enclosure(HybridExactBox(q, RealSpace({x, y}), domain));
         initial.set_time_function(evolver_ptr->function_factory().create_coordinate(domain, 0u));
         const Real target(Rational(1, 12));
